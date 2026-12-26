@@ -23,6 +23,12 @@ In multiplayer, **Clearing** and **Hand** open and close independently. Scroll t
 
 The forest opens in **Painted E** by default. Choose **Original** in the game menu, practice toolbar or field guide to switch styles. The device remembers your choice. Use the players menu to inspect another player's public forest. Fan out your hand, compact it or hide it for a wider view of the forest. **Card view** switches back to the flat board. Practice and multiplayer both fall back to cards when WebGL 2 or a model fails to load. The forest respects the device's reduced-motion preference.
 
+## Card view
+
+[Open the card table in practice](http://localhost:3000/?style=E&view=cards) or switch to **Card view** in a game. The table wraps trees into rows and adjusts their size as you open or close the clearing and hand. Scroll vertically through larger forests. Use **−** and **+** to set a size, then tap the percentage to return to **Auto**.
+
+**Overview** (M) fits the entire forest on screen. Search for a tree or resident, then select the tree card or its numbered label to inspect it. Use the arrow buttons or ←/→ to visit neighboring trees. Esc returns to the table. Hover or hold a card for details.
+
 ## Field guide
 
 Choose **Field guide** from a model's details or open [the guide directly](http://localhost:5173/guide.html) on the development server. On other devices, append `/guide.html` to the running game's address. The guide works without a game session. Search the 93 species and the sapling in English or Chinese. Compare the model with its card, drag to rotate, or choose a preset angle. Switching styles preserves your viewing angle and zoom. **Arrival** and **React** replay the model's animations. A URL fragment links directly to an entry, for example `/guide.html#RedFox`.

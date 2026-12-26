@@ -7,7 +7,7 @@ import { useI18n } from '../../i18n';
 import { compose, half, slots, heightOf, offset, plot, type Slot, type Figure, type ViewMode } from './composition';
 import Scene from './Scene';
 
-interface ForestViewProps {
+export interface ForestViewProps {
   forest: PlacedTree[];
   selected?: EnhancedCard;
   placement?: { treeIndex: number; slot: Slot } | null;

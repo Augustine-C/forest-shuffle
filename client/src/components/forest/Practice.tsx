@@ -4,7 +4,8 @@ import { cardCatalog } from '../../data/cardCatalog';
 import { LanguageSwitcher, useI18n } from '../../i18n';
 import ForestView from './ForestView';
 import { useForestStyle } from './useForestStyle';
-import { ArtSwitch, CardForest, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './ForestHud';
+import CardForest from './CardForest';
+import { ArtSwitch, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './ForestHud';
 import { half, matchesSide, slots, type Slot } from './composition';
 
 const card = (id: number) => cardCatalog.find(item => item.cardId === id)!;
@@ -38,13 +39,15 @@ const deck = [
 export default function Practice({ onExit }: { onExit: () => void }) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
-  const preview = new URLSearchParams(location.search).get('style') === 'E';
+  const params = new URLSearchParams(location.search);
+  const cardsFirst = params.get('view') === 'cards';
+  const preview = !cardsFirst && params.get('style') === 'E';
   const [painted, setPainted] = useForestStyle();
   const [forest, setForest] = useState<PlacedTree[]>(opening);
   const [selected, select] = useState<EnhancedCard>();
   const [cards, setCards] = useState(deck);
   const [failed, setFailed] = useState(false);
-  const [flat, setFlat] = useState(false);
+  const [flat, setFlat] = useState(cardsFirst);
   const [mode, setMode] = useState<HandMode>(preview ? 'hidden' : 'fan');
   const finish = () => {
     setCards(cards.filter(item => item !== selected));

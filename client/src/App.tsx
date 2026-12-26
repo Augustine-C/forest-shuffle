@@ -91,6 +91,7 @@ function App() {
   if (practice) return <Practice onExit={() => {
     const url = new URL(location.href);
     url.searchParams.delete('style');
+    url.searchParams.delete('view');
     history.replaceState(null, '', url);
     setPractice(false);
   }} />;

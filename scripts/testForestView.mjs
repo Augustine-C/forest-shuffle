@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { cardLayout, plotRatio } from '../client/src/components/forest/cardLayout.ts';
 import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
 import species from '../server/src/game/data/speciesData.json' with { type: 'json' };
 import atelier from '../client/src/data/atelier.json' with { type: 'json' };
@@ -169,3 +170,24 @@ for (const [i, tree] of practice.entries()) {
     assert(Math.hypot(tree.at[0] - other.at[0], tree.at[2] - other.at[2]) > (tree.size + other.size) / 2);
   }
 }
+
+// Measured play areas after reserving the header and the two card rows.
+for (const [width, height] of [[1382, 502], [374, 476], [307, 242], [422, 275], [545, 198]]) {
+  for (const count of [1, 3, 5, 8, 12, 24, 48, 96, 229]) {
+    const normal = cardLayout(width, height, count, false);
+    const payment = cardLayout(width, height - 58, count, false);
+    assert.equal(normal.columns, payment.columns, 'Payment prompts must keep trees in their columns');
+    for (const layout of [normal, payment, cardLayout(width, height, count, false, 420)]) {
+      assert(layout.plot > 0 && layout.width <= width && layout.columns <= count);
+    }
+    const all = cardLayout(width, height, count, true);
+    const rows = Math.ceil(count / all.columns);
+    assert(all.width <= width && all.columnGap >= 0);
+    assert(rows * (all.plot * plotRatio + all.caption + all.rowGap) - all.rowGap <= height - 12,
+      'Overview clipped at ' + width + '×' + height + ' with ' + count + ' trees');
+  }
+}
+assert.equal(cardLayout(1382, 502, 8, false).columns, 4);
+assert.equal(cardLayout(374, 476, 8, false).columns, 2);
+assert.equal(cardLayout(374, 476, 8, false, 240).columns, 1);
+console.log('Checked responsive card rows, manual zoom and whole-forest overview.');

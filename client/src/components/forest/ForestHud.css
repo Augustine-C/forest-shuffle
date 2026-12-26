@@ -391,34 +391,6 @@
 .dock-preview .tag { background: #ffffff1a; }
 .dock-preview :is(.tooltip-effect,.tooltip-bonus,.tooltip-points,.tooltip-symbol) { color: #fff9e8; }
 .forest-hud .hud-empty { padding: .45rem 1rem; align-self: center; }
-.forest-hud .hud-scene .forest-grid {
-  position: absolute;
-  inset: var(--hud-top) 0 var(--hud-bottom);
-  min-height: 0;
-  padding: 1rem 2rem;
-  gap: 2rem;
-  align-items: safe center;
-  justify-content: safe center;
-  overflow: auto;
-  background: radial-gradient(ellipse at 50% 40%, #295344, #102e25);
-  border: 0;
-  border-radius: 0;
-}
-.practice:has(.hud-actions) .hud-scene .forest-grid { bottom: calc(var(--hud-bottom) + 88px); }
-.forest-hud .hud-scene .hud-place {
-  position: absolute;
-  z-index: 25;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: #ffd98133;
-  border: 1px dashed var(--honey);
-  color: white;
-  font-size: 2rem;
-  text-shadow: 0 1px 3px #000;
-}
-.forest-hud .new-tree-zone, .forest-hud .sapling-card { background: #214c3a; color: var(--ivory); align-items: center; justify-content: center; }
-
 @media (max-width: 760px), (max-height: 580px) {
   .forest-play.forest-hud {
     --hud-top: calc(62px + env(safe-area-inset-top));
@@ -468,23 +440,26 @@
   .forest-hud[data-hand=fan] .hud-dock:has(.hud-clearing) .hud-fan { --fan-height: 54px; }
   .forest-hud[data-hand=fan] .hud-dock:has(.hud-clearing) .hud-leaf:has(.selected,.cost-selected) { transform: translateY(-11px); }
 }
-@media (min-width: 640px) and (max-height: 510px) {
-  .game-board:has(.glade) {
-    --side-dock: clamp(324px, 48vw, 460px);
+@media (min-width: 540px) and (max-height: 510px) {
+  .forest-hud:has(.card-table) { --side-dock: clamp(324px, 48vw, 460px); }
+  @media (min-width: 640px) {
+    .game-board:has(.glade) { --side-dock: clamp(324px, 48vw, 460px); }
+    .game-board .glade { --hud-bottom: 6px; }
+    .game-board .glade .markers { right: var(--side-dock); }
+    .game-board .glade .glade-notice { left: calc((100% - var(--side-dock)) / 2); }
   }
-  .game-board:has(.glade) .hud-dock {
+  :is(.forest-hud:has(.card-table), .game-board:has(.glade)) .hud-dock {
     left: auto;
-    width: var(--side-dock);
+    width: var(--side-dock, 100%);
     padding-right: max(8px, env(safe-area-inset-right));
   }
-  .game-board:has(.glade) .hud-dock::before { background: none; }
-  .game-board .glade { --hud-bottom: 6px; }
-  .game-board .glade .markers { right: var(--side-dock); }
-  .game-board .glade .glade-notice { left: calc((100% - var(--side-dock)) / 2); }
+  :is(.forest-hud:has(.card-table), .game-board:has(.glade)) .hud-dock::before { background: none; }
   .game-board .hud-clearing .clearing-label { flex-direction: column; }
   .game-board .hud-clearing .clearing-label .hud-icon:last-child { display: none; }
   .game-board .hud-dock .hud-actions { max-height: max(48px, 100dvh - 288px); }
-  .game-board:has(.glade) .hud-dock .hud-fan { --fan-width: min(calc(var(--fan-height) * 140 / 217), (var(--side-dock) - 38px) / (1 + var(--gaps) * .82)); }
+  :is(.forest-hud:has(.card-table), .game-board:has(.glade)) .hud-dock .hud-fan {
+    --fan-width: min(calc(var(--fan-height) * 140 / 217), (var(--side-dock, 100vw) - 38px) / (1 + var(--gaps) * .82));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .forest-hud .hud-leaf, .forest-hud .hud-fan .card { transition: none; }

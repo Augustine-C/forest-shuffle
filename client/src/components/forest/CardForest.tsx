@@ -1,0 +1,163 @@
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { translateSpeciesName } from '../../data/cardTranslations.zh-CN';
+import { useI18n } from '../../i18n';
+import Card from '../Card';
+import { HudIcon } from './ForestHud';
+import type { ForestViewProps } from './ForestView';
+import { half, slots } from './composition';
+import { cardLayout, nativeWidth, plotRatio } from './cardLayout';
+import './CardForest.css';
+
+type TableView = 'table' | 'overview' | number;
+
+export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, readOnly }: ForestViewProps) {
+  const { t, language } = useI18n();
+  const zh = language === 'zh-CN';
+  const local = (name: string) => zh ? translateSpeciesName(name) : name;
+  const [view, setView] = useState<TableView>('table');
+  const [manual, setManual] = useState<number>();
+  const [query, setQuery] = useState('');
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const grid = useRef<HTMLDivElement>(null);
+  const scroll = useRef(0);
+  const overview = view === 'overview' && forest.length > 0;
+  const focus = typeof view === 'number' && forest[view] ? view : undefined;
+  const planting = selected?.orientation === 'Tree' && !readOnly;
+
+  useLayoutEffect(() => {
+    const node = grid.current!;
+    const observer = new ResizeObserver(() => setSize({ width: node.clientWidth, height: node.clientHeight }));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const changeView = (next: TableView) => {
+    if (view === 'table') scroll.current = grid.current!.scrollTop;
+    setQuery('');
+    setView(next);
+  };
+  useLayoutEffect(() => {
+    grid.current!.scrollTop = view === 'table' ? scroll.current : 0;
+  }, [view]);
+
+  const shortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if ((e.target as HTMLElement).closest('input, textarea, select')) {
+      if (e.key !== 'Escape' || query) return;
+    }
+    if (e.key === 'Escape' && view !== 'table') changeView('table');
+    if (forest.length && e.key.toLowerCase() === 'm' && !e.repeat) changeView(overview ? 'table' : 'overview');
+    if (focus !== undefined) {
+      if (e.key === 'ArrowLeft' && focus > 0) setView(focus - 1);
+      if (e.key === 'ArrowRight' && focus < forest.length - 1) setView(focus + 1);
+    }
+  });
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => shortcut(event);
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, []);
+
+  const search = query.trim().toLowerCase();
+  const plots = forest.map((tree, i) => {
+    const name = tree.isSapling ? t('sapling') : tree.tree.species[0].name;
+    const residents = slots.flatMap(side => (tree[side] ?? []).map(item => item.card.species[item.speciesIndex].name));
+    const title = tree.isSapling ? name : local(name);
+    const matches = !search || [name, title, ...residents, ...residents.map(local)]
+      .some(s => s.toLowerCase().includes(search));
+    return { tree, i, title, residents, matches };
+  });
+  const hits = plots.filter(p => p.matches);
+  const total = plots.reduce((n, p) => n + p.residents.length, 0);
+  const layout = focus === undefined
+    ? cardLayout(size.width, size.height, forest.length, overview, manual)
+    : cardLayout(size.width, size.height, 1, false);
+  const { plot, caption, columnGap, rowGap } = layout;
+  const style = {
+    width: layout.width, columnGap, rowGap, '--plot': plot + 'px', '--caption': caption + 'px',
+    '--height': plot * plotRatio + 'px',
+  } as CSSProperties;
+  useLayoutEffect(() => {
+    if (placement && !overview) grid.current?.querySelector('.slot.chosen')?.scrollIntoView({ block: 'nearest' });
+  }, [placement, overview, plot, size.height]);
+
+  const back = zh ? '返回牌桌' : 'Back to table';
+  const all = zh ? '全局概览' : 'Overview';
+  const automatic = zh ? '自动缩放' : 'Auto fit';
+
+  return <section className="card-table" data-overview={overview} data-focus={focus !== undefined} aria-label={zh ? '森林牌桌' : 'Forest table'}>
+    {forest.length > 0 && <div className="table-tools">
+      {focus !== undefined ? <>
+        <button onClick={() => changeView('table')} aria-label={back}><HudIcon name="back" /></button>
+        <button className="tree-step" aria-label={zh ? '上一棵树' : 'Previous tree'} disabled={focus === 0} onClick={() => setView(focus - 1)}>‹</button>
+        <strong>{plots[focus].title} <small>{focus + 1} / {forest.length}</small></strong>
+        <button className="tree-step" aria-label={zh ? '下一棵树' : 'Next tree'} disabled={focus === forest.length - 1} onClick={() => setView(focus + 1)}>›</button>
+      </> : <>
+        <span className="table-count"><HudIcon name="forest" />{forest.length} {zh ? '棵树' : forest.length === 1 ? 'tree' : 'trees'}
+          <span> · {total} {zh ? '个居民' : total === 1 ? 'resident' : 'residents'}</span>
+        </span>
+        {overview ? <label className="table-search">
+          <HudIcon name="search" />
+          <input type="search" placeholder={zh ? '树木或物种' : 'Tree or species'} aria-label={zh ? '查找树木或物种' : 'Find tree or species'}
+            value={query} onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && hits.length === 1) changeView(hits[0].i);
+            }} />
+          {!!query && <small aria-live="polite">{hits.length}/{forest.length}</small>}
+        </label> : <div className="table-zoom">
+          <button aria-label={zh ? '缩小' : 'Zoom out'} disabled={plot <= 94} onClick={() => setManual(Math.max(94, plot / 1.24))}>−</button>
+          <button title={automatic} aria-label={automatic} onClick={() => setManual(undefined)}>
+            {manual ? Math.round(plot / nativeWidth * 100) + '%' : zh ? '自动' : 'Auto'}
+          </button>
+          <button aria-label={zh ? '放大' : 'Zoom in'} disabled={plot >= Math.min(420, size.width - 12)}
+            onClick={() => setManual(Math.min(420, plot * 1.24))}>+</button>
+        </div>}
+      </>}
+      <button className="table-overview" aria-pressed={overview} onClick={() => changeView(overview ? 'table' : 'overview')}>
+        <HudIcon name={overview ? 'back' : 'overview'} />{overview ? back : all}
+      </button>
+    </div>}
+    <div className="forest-grid" ref={grid}>
+      {!forest.length && <p className="table-empty">{readOnly ? t('emptyForest') : t('noTrees')}</p>}
+      <div className="table-plots" style={style}>
+        {plots.map(({ tree, i, title, residents, matches }) => {
+          if (focus !== undefined && focus !== i) return null;
+          const inspect = () => changeView(focus === undefined ? i : 'table');
+          const label = [i + 1, title, ...residents.map(local)].join(' · ');
+          return <div className="table-plot" key={tree.tree.cardId} data-match={matches}>
+            <div className="tree-slot">
+              <div className="tree-card">
+                {tree.isSapling ? <button className="card sapling-card" onClick={inspect}><HudIcon name="forest" />{title}</button>
+                  : <Card card={tree.tree} preview onClick={inspect} />}
+              </div>
+              {slots.map(slot => {
+                const open = !readOnly && available(tree, slot);
+                const chosen = placement?.treeIndex === i && placement.slot === slot;
+                const items = tree[slot] ?? [];
+                const name = selected?.species[half(slot)]?.name ?? '';
+                return <div key={slot} className={['slot', slot, open && 'available', chosen && 'chosen'].filter(Boolean).join(' ')}>
+                  {items.map((item, index) => <div key={item.card.cardId} className="shared-slot-card"
+                    style={{ transform: (slot === 'top' || slot === 'bottom' ? 'translateX(' : 'translateY(') + Math.min(index * 4, 30) + '%)' }}>
+                    <Card card={item.card} slot={slot} preview />
+                  </div>)}
+                  {items.length > 1 && <span className="shared-slot-count">×{items.length}</span>}
+                  {open && <button className="hud-place" aria-pressed={chosen} aria-label={local(name) + ' · ' + (i + 1)}
+                    onClick={() => {
+                      if (overview) changeView(i);
+                      onPlace(i, slot);
+                    }}><span>{chosen ? '✓' : '+'}</span></button>}
+                </div>;
+              })}
+            </div>
+            <button className="plot-name" aria-label={focus === undefined ? label : back} onClick={inspect}>
+              <b>{i + 1}</b>{plot > 88 && <span>{title}</span>}
+            </button>
+          </div>;
+        })}
+      </div>
+    </div>
+    {planting && !overview && <button className="new-tree-zone" disabled={!onPlant} onClick={onPlant}>
+      <HudIcon name="forest" />{zh ? '种植' : 'Plant'} {local(selected.species[0].name)}
+    </button>}
+  </section>;
+}

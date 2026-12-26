@@ -1,12 +1,12 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
+import type { EnhancedCard } from '../../../../shared/types';
 import { useI18n } from '../../i18n';
-import { translateSpeciesName } from '../../data/cardTranslations.zh-CN';
 import Card from '../Card';
-import { half, slots, type Slot } from './composition';
 import './ForestHud.css';
 
 const icons = {
+  overview: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 9h8v6H8Z',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
   back: 'M20 12H4m7-7-7 7 7 7',
   reset: 'M3 10a9 9 0 1 1 2 8M3 4v6h6',
   next: 'M3 6h3c5 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-4m4-6c1-1 2-2 4-2h3m-3-3 3 3-3 3',
@@ -90,7 +90,7 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, mode
   // Size the map and placement area from the live rows, including wrapped prompts.
   useEffect(() => {
     const footer = dock.current!;
-    const board = footer.closest<HTMLElement>('.game-board');
+    const board = footer.closest<HTMLElement>('.forest-hud');
     if (!board) return;
     const observer = new ResizeObserver(() => {
       board.style.setProperty('--dock-height', footer.offsetHeight + 'px');
@@ -156,45 +156,4 @@ export function ViewSwitch({ flat, failed, toggle }: { flat: boolean; failed: bo
     <HudIcon name={flat ? 'forest' : 'cards'} />
     <span className={failed ? '' : 'hud-wide'}>{label}</span>
   </button>;
-}
-
-interface CardForestProps {
-  forest: PlacedTree[];
-  selected?: EnhancedCard;
-  placement?: { treeIndex: number; slot: Slot } | null;
-  available: (tree: PlacedTree, slot: Slot) => boolean;
-  onPlace: (index: number, slot: Slot) => void;
-  onPlant?: () => void;
-  readOnly?: boolean;
-}
-
-export function CardForest({ forest, selected, placement, available, onPlace, onPlant, readOnly }: CardForestProps) {
-  const { t, language } = useI18n();
-  return <div className={'forest-grid' + (readOnly ? ' read-only' : '')}>
-    {!forest.length && <p>{readOnly ? t('emptyForest') : t('noTrees')}</p>}
-    {forest.map((tree, index) => <div className="tree-slot" key={tree.tree.cardId}>
-      <div className="tree-card">
-        {tree.isSapling ? <div className="card sapling-card">{t('sapling')}</div> : <Card card={tree.tree} />}
-      </div>
-      {slots.map(slot => {
-        const open = !readOnly && available(tree, slot);
-        const chosen = placement?.treeIndex === index && placement.slot === slot;
-        const name = selected?.species[half(slot)]?.name ?? '';
-        const items = tree[slot] ?? [];
-        return <div key={slot} className={['slot', slot, open && 'available', chosen && 'chosen'].filter(Boolean).join(' ')}>
-          {items.map((item, i) => <div key={item.card.cardId} className={'slot-' + slot + '-wrapper shared-slot-card'}
-            style={{ transform: slot === 'top' || slot === 'bottom' ? 'translateX(' + i*8 + 'px)' : 'translateY(' + i*8 + 'px)' }}>
-            <Card card={item.card} slot={slot} />
-          </div>)}
-          {items.length > 1 && <span className="shared-slot-count">×{items.length}</span>}
-          {open && <button className="hud-place" aria-pressed={chosen} onClick={() => onPlace(index, slot)}
-            aria-label={(language === 'zh-CN' ? translateSpeciesName(name) : name) + ' · ' + (index + 1)}>
-            {chosen ? '✓' : '+'}
-          </button>}
-        </div>;
-      })}
-    </div>)}
-    {selected?.orientation === 'Tree' && !readOnly && <button className="new-tree-zone available"
-      disabled={!onPlant} onClick={onPlant}>+ {language === 'zh-CN' ? '种植' : 'Plant'}</button>}
-  </div>;
 }

@@ -1,0 +1,247 @@
+.forest-hud .hud-scene:has(.card-table)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0b2d2633, #0b362e59 58%, #081f19a6), url('../../assets/moss-table.jpg') center / cover;
+}
+@media (orientation: portrait) {
+  .forest-hud .hud-scene:has(.card-table)::before {
+    width: 100dvh;
+    height: 100vw;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+}
+
+.card-table {
+  position: absolute;
+  inset: var(--hud-top) max(2vw, env(safe-area-inset-right)) calc(var(--dock-height, var(--hud-bottom)) + 9px) max(2vw, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--ivory);
+  font: 600 14px/1.2 system-ui, sans-serif;
+}
+.card-table[data-overview=true] { bottom: calc(12px + env(safe-area-inset-bottom)); }
+.forest-hud:has(.card-table[data-overview=true]) .hud-dock { visibility: hidden; }
+.card-table button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 24px;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.card-table button:focus-visible { outline: 2px solid var(--honey); outline-offset: 1px; }
+.card-table button:disabled { opacity: .5; cursor: default; }
+.card-table :is(.table-tools, .new-tree-zone, .table-empty) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border: var(--stroke);
+  border-radius: 26px;
+  padding: 4px;
+  gap: 6px;
+  max-width: 100%;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.card-table .table-empty { padding: 12px 18px; text-align: center; margin: auto; }
+.card-table .new-tree-zone { padding: 9px 14px; color: var(--ink); background: var(--honey); }
+.table-tools button { min-height: 34px; min-width: 34px; }
+@media (hover: hover) {
+  .table-tools button:hover:not(:disabled, [aria-pressed=true]) { background: #ffffff24; }
+}
+.table-tools :is(.table-count, .table-search, .table-zoom) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.table-tools .table-count { margin-inline: 8px 6px; }
+.table-count svg, .table-tools small { color: var(--honey); }
+.table-count span { color: #ebefd9; font-weight: 450; }
+.table-tools .table-zoom { gap: 0; border-radius: 18px; background: #ffffff12; }
+.table-tools .tree-step,
+.table-zoom button:not(:nth-child(2)) { font-size: 21px; font-weight: 500; }
+.table-tools .table-zoom button:nth-child(2) { font-size: 13px; font-weight: 650; padding-inline: 4px; min-width: 44px; }
+.table-tools .table-overview { padding-inline: 12px; color: var(--honey); white-space: nowrap; }
+.table-tools .table-overview[aria-pressed=true] { background: var(--honey); color: var(--ink); }
+.table-tools strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table-tools strong small { margin-left: 6px; white-space: nowrap; }
+.table-tools .table-search {
+  border-radius: 20px;
+  background: #ffffff14;
+  height: 34px;
+  padding-inline: 10px;
+  min-width: 0;
+}
+.table-search:focus-within { outline: 1px solid var(--honey); }
+.table-tools .table-search input {
+  background: none;
+  color: inherit;
+  font: inherit;
+  border: none;
+  padding: 0;
+  outline: none;
+  min-width: 0;
+  width: 125px;
+  color-scheme: dark;
+}
+.table-search input::placeholder { color: #f6f5daab; }
+@media (min-width: 1220px) and (min-height: 581px) {
+  .card-table .table-tools { position: absolute; top: -60px; max-width: 468px; }
+  .forest-hud:has(.card-table) .hud-top .hud-cluster { max-width: calc(50% - 245px); }
+}
+
+.card-table .forest-grid {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #fbe3a687 transparent;
+}
+.table-plots {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: auto;
+  padding-block: 6px;
+}
+.table-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--plot);
+  height: calc(var(--height) + var(--caption));
+  --radius: calc(var(--plot) * .034);
+}
+.table-plot[data-match=false] { opacity: .24; }
+.table-plot .tree-slot {
+  position: relative;
+  width: 100%;
+  height: var(--height);
+  filter: drop-shadow(0 4px 5px #03191277);
+}
+.table-plot .tree-card, .table-plot .slot { position: absolute; }
+.table-plot .tree-card { inset: 25%; z-index: 1; }
+.table-plot .card {
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: var(--radius);
+  transform: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+.table-plot .tree-card .card {
+  box-shadow: 0 0 0 1px #fff2ce80, 0 1px 6px #001c16aa;
+  cursor: zoom-in;
+}
+.table-plot .sapling-card { flex-direction: column; background: #204734; font-size: min(14px, calc(var(--plot) * .085)); }
+.table-plot .slot { overflow: hidden; }
+.table-plot .slot.top { inset: 0 25% 75%; border-radius: var(--radius) var(--radius) 0 0; }
+.table-plot .slot.bottom { inset: 75% 25% 0; border-radius: 0 0 var(--radius) var(--radius); }
+.table-plot .slot.left { inset: 25% 75% 25% 0; border-radius: var(--radius) 0 0 var(--radius); }
+.table-plot .slot.right { inset: 25% 0 25% 75%; border-radius: 0 var(--radius) var(--radius) 0; }
+.table-plot .shared-slot-card { position: absolute; inset: 0; }
+.table-plot :is(.top, .bottom) .card { height: 200%; }
+.table-plot :is(.left, .right) .card { width: 200%; }
+.table-plot .bottom .card { top: -100%; }
+.table-plot .right .card { left: -100%; }
+.table-plot .orientation-hCard .species-half { flex-basis: 100%; }
+.table-plot .species-half { background: transparent; }
+.table-plot .shared-slot-count {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 2px 4px;
+  border-radius: 14px;
+  background: var(--pine);
+  font-size: 12px;
+}
+.table-plot .hud-place {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #e5c67047;
+  border: 1px dashed #ffeab0;
+  border-radius: inherit;
+}
+.hud-place span {
+  display: grid;
+  place-items: center;
+  width: min(32px, 85%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--honey);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: min(22px, calc(var(--plot) * .14));
+}
+.table-plot .hud-place:is([aria-pressed=true], :focus-visible, :hover) {
+  background: #ffe3a16b;
+  border: 2px solid var(--honey);
+}
+.table-plot .hud-place[aria-pressed=true] span { color: var(--honey); background: var(--pine); }
+.table-plot .plot-name {
+  margin-top: 5px;
+  padding: 0 9px 0 2px;
+  max-width: 100%;
+  height: calc(var(--caption) - 5px);
+  background: #0b291fd1;
+  box-shadow: 0 1px 3px #081f146e;
+  font-size: clamp(11px, calc(var(--plot) * .067), 14px);
+}
+.table-plot:has(.slot.bottom:empty) .plot-name { transform: translateY(calc(var(--height) * -.25)); }
+.card-table[data-focus=true] .tree-card .card { cursor: zoom-out; }
+.plot-name b {
+  display: grid;
+  place-items: center;
+  height: calc(var(--caption) - 9px);
+  min-width: calc(var(--caption) - 9px);
+  border-radius: 50%;
+  font: bold 13px Georgia, serif;
+  color: var(--honey);
+  background: #fcdf8f1f;
+}
+.plot-name span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.table-plot .plot-name:has(> b:only-child) { padding-inline: 2px; }
+@media (hover:hover) {
+  .table-plot:has(.plot-name:hover, .tree-card:hover) .tree-card .card { outline: 2px solid var(--honey); }
+  .plot-name:hover { color: var(--honey); }
+}
+@media (max-width: 760px), (max-height: 580px) {
+  .card-table { font-size: 12px; }
+  .card-table .table-tools { padding: 3px; gap: 1px; }
+  .table-tools .table-count { margin-inline: 5px; }
+  .table-tools .table-overview { padding-inline: 8px; }
+  .table-tools .table-search input { font-size: 16px; width: 100px; }
+  .table-tools .table-search { padding-inline: 6px; }
+  .table-tools .hud-icon { width: 16px; height: 16px; }
+}
+@media (max-width: 500px), (max-height: 510px) {
+  .table-count span { display: none; }
+}
+@media (min-width: 540px) and (max-height: 510px) {
+  .forest-hud .card-table[data-overview=false] { right: var(--side-dock); }
+  .forest-hud .card-table { bottom: max(5px, env(safe-area-inset-bottom)); }
+  .game-board:has(.card-table) .hud-dock .hud-actions { max-height: max(52px, 100dvh - 237px); }
+}
+@media (min-width: 540px) and (max-width: 655px) and (max-height: 510px) {
+  .card-table[data-overview=false] .table-count,
+  .card-table[data-overview=false] .table-overview svg { display: none; }
+  .card-table .table-tools button { min-width: 28px; padding-inline: 4px; }
+}

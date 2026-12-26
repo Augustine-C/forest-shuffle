@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { socket } from '../services/socket';
 import Card from './Card';
 import { useForestStyle } from './forest/useForestStyle';
-import { ArtSwitch, CardForest, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
+import CardForest from './forest/CardForest';
+import { ArtSwitch, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
 import ForestView from './forest/ForestView';
 import { half, matchesSide, type Slot as ForestSlot } from './forest/composition';
 import type {
