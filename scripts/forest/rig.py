@@ -31,7 +31,7 @@ def attach(obj, pivots, key):
     return rig
 
 
-def animate(rig, key, tags):
+def animate(rig, key, tags, painted=False):
     seed = sum(map(ord, key))
     flora = any(tag in tags for tag in ['Tree','Shrub','Mushroom','Plant'])
     flutter = 'Butterfly' in tags or 'Insect' in tags
@@ -97,6 +97,18 @@ def animate(rig, key, tags):
                 elif name.startswith('tip') or name == 'crown':
                     x = (.065 if arrival else .035)*sin(cycle*2)*sign
                     y = .045*glance
+                if painted:
+                    # Keep the perch fixed as the crown sways above the bird.
+                    if flora and name == 'body' and not arrival:
+                        y = 0
+                    if name == 'head' and not arrival:
+                        if key == 'RedDeer':
+                            y += .22*bell
+                        elif key == 'Bullfinch':
+                            x = .23*bell
+                            z += .42*glance
+                    if name.startswith('ear') and not arrival:
+                        z += sign*.25*sin(cycle*2 + sign)*bell
                 bone.rotation_euler = (x,y,z)
                 frame = 1 + round(t*duration)
                 bone.keyframe_insert('rotation_euler', frame=frame)

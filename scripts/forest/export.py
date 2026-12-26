@@ -13,7 +13,7 @@ sys.path.insert(0, str(source))
 sys.dont_write_bytecode = True
 import shapes
 import flora
-from forest_sources import load_model, root, selected_keys
+from forest_sources import atelier, sample_keys, load_model, root, selected_keys, stage_atelier
 
 keys = selected_keys()
 snapshot = os.getenv('FOREST_BLEND')
@@ -25,10 +25,12 @@ if snapshot:
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 out = root / 'client/public/models'
-out.mkdir(exist_ok=True)
+if atelier:
+    out = out / 'atelier'
+out.mkdir(parents=True, exist_ok=True)
 pack = root / 'client/node_modules/.bin/gltfpack'
 summary = {}
-metadata = root / 'client/src/data/habitats.json'
+metadata = root / 'client/src/data' / ('atelier.json' if atelier else 'habitats.json')
 if os.getenv('ONLY'):
     if metadata.exists():
         summary = json.loads(metadata.read_text())
@@ -43,7 +45,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
     for i, key in enumerate(keys):
         bpy.ops.object.select_all(action='DESELECT')
         obj, skel, summary[key] = load_model(key)
-        if key in ('Birch','SilverFir','Beech','DouglasFir'):
+        if not atelier and key in ('Birch','SilverFir','Beech','DouglasFir'):
             bpy.ops.object.select_all(action='DESELECT')
             distant = Path(tmp) / (key+'.grove.glb')
             flora.grove(key)
@@ -70,13 +72,22 @@ with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
         future.result()
 metadata.write_text(json.dumps(summary, indent=2, sort_keys=True)+'\n')
 if snapshot:
+    staged = atelier and set(keys) == sample_keys
+    if staged:
+        stage_atelier(summary)
+    elif atelier and len(keys) <= 6:
+        for i, key in enumerate(keys):
+            bpy.data.objects[key+'Rig'].location = ((i-(len(keys)-1)/2)*3, 0, 0)
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type == 'VIEW_3D':
                 view = area.spaces.active
                 view.shading.color_type = 'VERTEX'
                 view.shading.show_cavity = True
-                view.region_3d.view_distance = 42
+                view.region_3d.view_distance = 18 if atelier and len(keys) <= 6 else 42
+                if atelier and len(keys) <= 6:
+                    view.region_3d.view_location = (0, 0, 2.8 if staged else 1.25)
+                    view.region_3d.view_rotation = (.752, .659, 0, 0)
                 view.region_3d.view_perspective = 'ORTHO'
                 view.overlay.show_overlays = False
     bpy.ops.wm.save_as_mainfile(filepath=str(snapshot), compress=True)

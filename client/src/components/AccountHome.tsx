@@ -60,6 +60,11 @@ export default function AccountHome(props: Props) {
         <section className="account-actions account-card"><h2>{zh ? '开始游戏' : 'Start playing'}</h2><button className="account-primary" onClick={props.onCreate}>{zh ? '创建新游戏' : 'Create new game'}</button><div className="join-account-game"><input maxLength={4} placeholder="ABCD" value={roomCode} onChange={event => setRoomCode(event.target.value.toUpperCase())} /><button onClick={() => roomCode && props.onJoin(roomCode)}>{zh ? '加入' : 'Join'}</button></div></section>
         <section className="games-section"><h2>{zh ? '未完成的游戏' : 'Your active games'}</h2>{active.length ? <div className="saved-games">{active.map(gameCard)}</div> : <p>{zh ? '还没有未完成的游戏。' : 'No unfinished games yet.'}</p>}</section>
         {completed.length > 0 && <section className="games-section"><h2>{zh ? '历史记录' : 'Completed games'}</h2><div className="saved-games">{completed.map(gameCard)}</div></section>}
-        <footer className="account-resources"><button onClick={props.onPractice}>{zh ? '体验 3D 森林' : 'Try the 3D forest'}</button><button onClick={props.onOpenGallery}>{zh ? '卡牌图鉴' : 'Card gallery'}</button><button onClick={props.onOpenRules}>{zh ? '游戏规则' : 'Rules'}</button></footer>
+        <footer className="account-resources">
+          <button onClick={props.onPractice}>{zh ? '体验 3D 森林' : 'Try the 3D forest'}</button>
+          <a href="/guide.html">{zh ? '物种图鉴' : 'Field guide'}</a>
+          <button onClick={props.onOpenGallery}>{zh ? '卡牌图鉴' : 'Card gallery'}</button>
+          <button onClick={props.onOpenRules}>{zh ? '游戏规则' : 'Rules'}</button>
+        </footer>
     </main>;
 }

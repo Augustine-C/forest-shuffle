@@ -8,13 +8,14 @@ import './forest.css';
 interface SceneProps {
   figures: Figure[];
   cover?: boolean;
+  suspended?: boolean;
   children?: ReactNode;
   onFailed?: () => void;
   view?: View;
   onPick?: (figure?: Figure, close?:boolean) => void;
 }
 
-export default function Scene({ figures, cover = false, children, onFailed, onPick, view }: SceneProps) {
+export default function Scene({ figures, cover = false, suspended = false, children, onFailed, onPick, view }: SceneProps) {
   const { language } = useI18n();
   const zh = language === 'zh-CN';
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -57,8 +58,10 @@ export default function Scene({ figures, cover = false, children, onFailed, onPi
   }, [cover]);
 
   useEffect(() => {
-    if (status === 'ready') renderer.current?.setFigures(figures,view);
-  }, [figures, status, view]);
+    if (status !== 'ready') return;
+    renderer.current?.suspend(suspended);
+    if (!suspended) renderer.current?.setFigures(figures,view);
+  }, [figures, status, view, suspended]);
 
   useEffect(() => {
     if (cover) return;

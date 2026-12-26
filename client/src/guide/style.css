@@ -60,7 +60,7 @@ main { padding: clamp(22px, 3vw, 65px); width: 100%; max-width: 1530px; margin: 
 .step { gap: .6rem; }
 .step button { border: 1px solid #becdbb; width: 45px; height: 45px; padding: 0; font-size: 23px; }
 .plate { display: grid; grid-template-columns: minmax(0, 1fr) clamp(236px, 21vw, 320px); gap: clamp(23px, 3vw, 60px); }
-.viewer { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.viewer { display: flex; flex-direction: column; gap: .55rem; min-width: 0; }
 .studio {
   position: relative;
   flex: 1;
@@ -126,3 +126,8 @@ figure .art div { height: 100%; }
   .notes p { font-size: 14px; }
   .angles button { padding: .53rem .48rem; }
 }
+.styles { display:flex; gap:2px; padding:3px; align-self:center; background:#e1e7d7; border-radius:24px; font-size:14px; }
+.styles button[aria-pressed=true] { background:#1b493a; color:#fff9e8; }
+:lang(zh-CN) .notes p { line-height: 1.7; }
+:lang(zh-CN) .notes p:first-child { font-size: 17px; }
+:lang(zh-CN) h2 { font-size: 13px; }

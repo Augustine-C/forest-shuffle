@@ -10,9 +10,22 @@ import mammals
 import wildlife
 import shapes
 import rig
-from forest_sources import save_template, selected_keys, species
+from forest_sources import atelier, save_template, selected_keys, species
 
 builders = {key: module for module in (flora, mammals, wildlife) for key in module.KEYS}
+if atelier:
+    import atelier_tree
+    import atelier_neighbors
+    import atelier_mammals
+    import atelier_bird
+    import atelier_flora
+    import atelier_fur
+    import atelier_fauna
+    builders = {key: module for module in (atelier_flora, atelier_fur, atelier_fauna) for key in module.KEYS}
+    builders.update(Beech=atelier_tree, Birch=atelier_neighbors, Sycamore=atelier_neighbors,
+                    RedFox=atelier_mammals, RedDeer=atelier_mammals, Bullfinch=atelier_bird)
+    if builders.keys() != species.keys():
+        raise ValueError(f'Unexpected or missing painted species: {builders.keys() ^ species.keys()}')
 roughness = {'Coat': .81, 'Leaf': .69, 'Plumage': .72, 'Shell': .39}
 
 
@@ -37,8 +50,8 @@ for key in selected_keys():
     builder.build(key)
     obj, pivots, info = shapes.finish(key, mammals.KEYS)
     tags = species[key]['tags']
-    paint = 'Leaf' if builder is flora else 'Coat' if builder is mammals else 'Plumage' if 'Bird' in tags else 'Shell'
+    paint = 'Leaf' if key in flora.KEYS else 'Coat' if key in mammals.KEYS else 'Plumage' if 'Bird' in tags else 'Shell'
     obj.data.materials.append(material(paint, roughness[paint]))
     skel = rig.attach(obj, pivots, key)
-    rig.animate(skel, key, tags)
+    rig.animate(skel, key, tags, painted=atelier)
     save_template(key, info)

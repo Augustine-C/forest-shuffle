@@ -14,7 +14,7 @@ import './App.css';
 
 function App() {
   const { t } = useI18n();
-  const [practice, setPractice] = useState(false);
+  const [practice, setPractice] = useState(() => new URLSearchParams(location.search).get('style') === 'E');
   const [loading, setLoading] = useState(true);
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -88,7 +88,12 @@ function App() {
   };
 
   if (loading) return <main className="loading-screen">Forest Shuffle…</main>;
-  if (practice) return <Practice onExit={() => setPractice(false)} />;
+  if (practice) return <Practice onExit={() => {
+    const url = new URL(location.href);
+    url.searchParams.delete('style');
+    history.replaceState(null, '', url);
+    setPractice(false);
+  }} />;
   if (!account) return <><div className="status-bar"><LanguageSwitcher /></div><AuthScreen onPractice={() => setPractice(true)} onAuthenticated={setAccount} /></>;
 
   return <>

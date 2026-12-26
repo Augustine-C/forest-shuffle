@@ -55,14 +55,14 @@
 .auth-card, .account-card form { display: grid; gap: 1rem; }
 .account-card label { display: grid; gap: .4rem; text-align: left; }
 .account-card input, .join-account-game input { box-sizing: border-box; width: 100%; padding: .78rem .9rem; border: 1px solid #607265; border-radius: .6rem; background: #18211b; color: white; font: inherit; }
-.account-primary, .account-card button, .account-home-header button, .account-resources button { border: 0; border-radius: .65rem; padding: .75rem 1rem; background: #92b872; color: #142017; font: inherit; font-weight: 700; cursor: pointer; }
+.account-primary, .account-card button, .account-home-header button, .account-resources :is(button,a) { border: 0; border-radius: .65rem; padding: .75rem 1rem; background: #92b872; color: #142017; font: inherit; font-weight: 700; cursor: pointer; }
 .account-link { background: transparent !important; color: #cbd8c5 !important; font-weight: 400 !important; }
 .account-error { color: #ffb4a8; margin: 0; }
 .account-home-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .account-home-header h1 { margin: 0; font-family: Georgia, serif; font-size: clamp(2.2rem, 6vw, 4rem); }
 .account-home-header span { color: #abb7af; }
 .account-home-header > div:last-child, .account-resources { display: flex; gap: .65rem; flex-wrap: wrap; }
-.account-home-header button, .account-resources button { background: #31473a; color: #e6eee7; }
+.account-home-header button, .account-resources :is(button,a) { background: #31473a; color: #e6eee7; }
 .settings-card { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
 .settings-card form { align-content: start; }
 .settings-card h2 { margin: 0; font-size: 1rem; }
@@ -76,6 +76,7 @@
 .saved-game > span:first-child { display: grid; }
 .saved-game strong { font-size: 1.3rem; letter-spacing: .12em; }
 .saved-game small { color: #a9c597; }
+.account-resources a { text-decoration: none; }
 .account-resources { padding: 1rem 0 3rem; }
 
 @media (max-width: 700px) {

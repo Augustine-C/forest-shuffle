@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 import { translateCardText, translateSpeciesName } from '../../data/cardTranslations.zh-CN';
 import { useI18n } from '../../i18n';
-import { compose, half, slots, heightOf, offset, plot, type Slot, type Figure } from './composition';
+import { compose, half, slots, heightOf, offset, plot, type Slot, type Figure, type ViewMode } from './composition';
 import Scene from './Scene';
 
 interface ForestViewProps {
@@ -17,16 +17,19 @@ interface ForestViewProps {
   onFailed?: () => void;
   readOnly?: boolean;
   free?: boolean;
+  practice?: boolean;
+  painted?: boolean;
 }
 
-function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free}: ForestViewProps) {
+function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free, practice, painted}: ForestViewProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const label = (name: string) => zh ? translateSpeciesName(name) : name;
   const [focus, setFocus] = useState(0);
   const [detail, setDetail] = useState<string>();
-  const [mode,setMode] = useState<'tree'|'forest'|'canopy'>('forest');
+  const [mode,setMode] = useState<Exclude<ViewMode,'close'>>('forest');
   const [close, setClose] = useState(false);
+  const [scenic,setScenic] = useState(false);
   const [map,setMap] = useState(false);
   const [names,setNames] = useState(false);
   const [previous, setPrevious] = useState(forest.length);
@@ -55,7 +58,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   }
   const index = planting ? forest.length : Math.min(Math.max(0,forest.length-1),focus);
   const tree = forest[index];
-  const figures = compose(forest, index, selected, placement?.treeIndex === index ? placement.slot : undefined,available);
+  const figures = compose(forest, index, selected, placement?.treeIndex === index ? placement.slot : undefined,available,painted,practice);
   const trees = figures.filter(f=>!f.slot);
   const active = figures.filter(f=>f.treeIndex===index);
   const target = active.find(f=>f.id===detail);
@@ -80,8 +83,16 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   const back = () => map ? setMap(false) : close ? setClose(false) : inspect();
   const shortcut = useEffectEvent((e:KeyboardEvent)=>{
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input,textarea,select')) return;
+    if (practice && !map && e.key.toLowerCase()==='h' && !e.repeat) {
+      setScenic(!scenic);
+      return;
+    }
+    if (scenic && e.key==='Escape') return setScenic(false);
     if (e.key==='Escape') back();
-    if (mapButton && e.key.toLowerCase()==='m') setMap(!map);
+    if (mapButton && e.key.toLowerCase()==='m') {
+      setScenic(false);
+      setMap(!map);
+    }
     if (mapButton && !map && forest.length>1 && ['ArrowLeft','ArrowRight'].includes(e.key)) {
       step(e.key==='ArrowLeft'?-1:1);
       e.preventDefault();
@@ -94,15 +105,20 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   },[]);
   const choices = tree && selected?.isSplitCard && slots.filter(s=>available(tree,s));
   const anchors = {left:[-2.1,1.13,1],right:[2.1,1.13,1],top:[0,2.92,1.46],bottom:[0,.42,2.18]} as const;
-  return <Scene figures={figures} view={{index,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
-    <div className="glade-tools">
+  return <Scene suspended={map && mapButton} figures={figures} view={{index,painted,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
+    <div className="glade-tools" data-scenic={scenic}>
       {mapButton && <button title={mapTitle} aria-label={mapTitle} onClick={()=>setMap(true)}>
         <svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/></svg>
         <span>{zh?'地图':'Map'}</span>
       </button>}
       {close ? <button onClick={back}>‹ {zh?'返回':'Back'}</button> :
-        <select aria-label={zh?'视角':'Camera angle'} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
+        <select aria-label={zh?'视角':'Camera angle'} value={mode} onChange={e=>{
+          setMode(e.currentTarget.value as typeof mode);
+          // Return pointer users to the forest so shortcuts work after choosing a view.
+          if (!e.currentTarget.matches(':focus-visible')) e.currentTarget.blur();
+        }}>
           <option value="forest">{zh?'林间':'Ground'}</option>
+          <option value="roots">{zh?'林地':'Forest floor'}</option>
           <option value="tree">{zh?'全树':'Whole tree'}</option>
           <option value="canopy">{zh?'树冠':'Canopy'}</option>
         </select>}
@@ -120,14 +136,14 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
     {!tree && !planting && <div className="glade-notice">{readOnly?t('emptyForest'):t('noTrees')}</div>}
     {choices && !choices.length && <div className="glade-notice">{zh?'这棵树没有可放置的位置。':'No matching spot on this tree.'}</div>}
     <div className="markers">
-      {planting && <button className="world-tag target" data-anchor={offset(plot(index),[0,.8,1]).join(',')} disabled={!onPlant} onClick={onPlant}>
+      {planting && <button className="world-tag target" data-anchor={offset(plot(index,practice),[0,.8,1]).join(',')} disabled={!onPlant} onClick={onPlant}>
         {onPlant?(zh?'在这里种植':'Plant here'):(zh?'选择手牌支付费用':'Select cards to pay')}
       </button>}
       {choices && choices.map(side=>{
         const choice = selected!.species[half(side)];
         const chosen = placement?.slot===side && placement.treeIndex===index;
         return <button key={side} className={'world-tag target'+(chosen?' chosen':'')} data-slot={side}
-          data-anchor={offset(plot(index),[...anchors[side]]).join(',')} aria-pressed={chosen} onClick={()=>onPlace(index,side)}>
+          data-anchor={offset(plot(index,practice),[...anchors[side]]).join(',')} aria-pressed={chosen} onClick={()=>onPlace(index,side)}>
           <small>{chosen?'✓':'+'} {directions[side]} {!free && ' · '+t('cost')+' '+choice.speciesData.cost}</small>
           {label(choice.name)}
         </button>;
@@ -154,7 +170,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
       <button onClick={()=>setClose(!close)}>{close?(zh?'返回':'Back'):(zh?'特写':'Close-up')}</button>
       <a href={'/guide.html#'+target.name} target="_blank" rel="noreferrer">{zh?'图鉴':'Field guide'} ↗</a>
     </aside>}
-    {map && mapButton && <ForestMap forest={forest} trees={trees} index={index} label={label}
+    {map && mapButton && <ForestMap forest={forest} trees={trees} figures={figures} index={index} label={label}
       travel={travel} available={selected?.isSplitCard?available:undefined} zh={zh}/>}
   </Scene>;
 }

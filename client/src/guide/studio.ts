@@ -21,6 +21,23 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
   orbit.minZoom = .6;
   orbit.maxZoom = 4;
   orbit.addEventListener('start', onDrag);
+  let frame = 0;
+  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let previous = 0;
+  let mixer: AnimationMixer | undefined;
+  function invalidate() {
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  function draw(time: number) {
+    frame = 0;
+    if (playing && mixer) {
+      mixer.update(Math.min(.06, (time - previous) / 1000));
+      invalidate();
+    }
+    previous = time;
+    renderer.render(scene, camera);
+  }
+  orbit.addEventListener('change', invalidate);
 
   const sun = new DirectionalLight(0xffebc9, 3.24);
   sun.position.set(3.6, 4, 1.95);
@@ -48,26 +65,27 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
     camera.top = unit * height;
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
+    invalidate();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
 
+  let painted = true;
   let current = '';
   let subject: Group | undefined;
-  let mixer: AnimationMixer | undefined;
-  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let previous = 0;
+  let request = 0;
 
   function view(angle: View) {
     const spread = /Butterfly|Phoebus|Beauty|Tortoiseshell|Emperor|Fritillary|Aquila|Gypaetus|Corvus|CommonPipistrelle/.test(current);
-    const portrait = spread ? [3, 2.6, .6] : [1.68, 1.13, 3.2];
+    const portrait = spread ? [3, 2.6, .6] : current.endsWith('Owl') ? [3.2, .94, 1.6] : [1.68, 1.13, 3.2];
     const angles = { Portrait: portrait, Front: [3, .1, 0], Side: [0, .1, 3], Back: [-3, .1, 0], Above: [.001, 3, 0] };
     const [x,y,z] = angles[angle];
     camera.position.set(x,y,z).add(orbit.target);
     camera.zoom = 1;
     camera.updateProjectionMatrix();
     orbit.update();
+    invalidate();
   }
 
   function clear() {
@@ -77,15 +95,25 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
     mixer = undefined;
   }
 
-  async function show(name: string) {
+  async function show(name: string, usePaint: boolean) {
+    const id = ++request;
+    const sameSubject = name === current;
+    painted = usePaint;
+    sun.position.set(painted ? -3.6 : 3.6, 4, 1.95);
+    rim.position.set(painted ? 2 : -2, 2, -3);
     current = name;
     clear();
-    const asset = await model(name, false);
-    if (name !== current) return;
+    invalidate();
+    const asset = await model(name, false, usePaint);
+    if (id !== request) return;
     subject = asset.scene;
-    orbit.target.set(0, heightOf({ name, id: name, at: [0,0,0], size: 1 }) / 2, 0);
-    view('Portrait');
+    const y = heightOf({ name, painted, id: name, at: [0,0,0], size: 1 }) / 2;
+    camera.position.y += y-orbit.target.y;
+    orbit.target.set(0, y, 0);
+    if (!sameSubject) view('Portrait');
+    else orbit.update();
     scene.add(subject);
+    invalidate();
     const animator = new AnimationMixer(subject);
     mixer = animator;
     const idle = asset.animations.find(clip => clip.name === 'idle');
@@ -98,24 +126,19 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
     }
   }
 
-  renderer.setAnimationLoop(time => {
-    if (playing) mixer?.update(Math.min(.06, (time - previous) / 1000));
-    previous = time;
-    renderer.render(scene, camera);
-  });
-
   return {
     show, view,
-    play(enabled: boolean) { playing = enabled; },
+    play(enabled: boolean) { playing = enabled; invalidate(); },
     async preview(name: 'arrive' | 'react') {
-      const asset = await model(current, false);
+      const asset = await model(current, false, painted);
       const clip = asset.animations.find(item => item.name === name);
       if (!clip || !mixer || subject !== asset.scene) return;
       mixer.stopAllAction();
       mixer.clipAction(clip).reset().setLoop(LoopOnce, 1).play();
     },
     dispose() {
-      current = '';
+      request++;
+      cancelAnimationFrame(frame);
       clear();
       observer.disconnect();
       orbit.dispose();

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { socket } from '../services/socket';
 import Card from './Card';
-import { CardForest, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
+import { useForestStyle } from './forest/useForestStyle';
+import { ArtSwitch, CardForest, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
 import ForestView from './forest/ForestView';
 import { half, matchesSide, type Slot as ForestSlot } from './forest/composition';
 import type {
@@ -43,6 +44,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     const [mode, setMode] = useState<HandMode>('fan');
     const playersMenu = useRef<HTMLDetailsElement>(null);
     const zh = language === 'zh-CN';
+    const [painted, setPainted] = useForestStyle();
     const [flat, setFlat] = useState(false);
     const [unavailable, setUnavailable] = useState(false);
     const [tray, setTray] = useState<Tray>('hand');
@@ -641,6 +643,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
                             <span key={deck}><GameIcon name={iconForDeck(deck)} /> {deckLabel(deck)}</span>
                         ))}
                         <LanguageSwitcher />
+                        {!flat && !unavailable && <ArtSwitch painted={painted} choose={setPainted} />}
                         <button onClick={onOpenRules}>{t('rules')}</button>
                         <button onClick={onBackToGames}>{t('backHome')}</button>
                     </div>
@@ -648,7 +651,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
             </div>
         </HudHeader>
         <section className="hud-scene">
-            <Board key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
+            <Board painted={painted} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
                 selected={isViewingMyForest ? selectedCard : undefined}
                 placement={isViewingMyForest ? selectedPlacement : undefined}
                 available={canPlaceInSlot} onPlace={handleSelectPlacement}

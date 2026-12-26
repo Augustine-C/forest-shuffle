@@ -1,13 +1,22 @@
 """Render the actual branch silhouettes for the overhead map from the exported .blend."""
 from pathlib import Path
+import os
 import bpy
 import json
 
 root = Path(__file__).resolve().parents[2]
 directory = root / 'client/public/crowns'
-directory.mkdir(exist_ok=True)
-habitats = json.loads((root / 'client/src/data/habitats.json').read_text())
+atelier = os.getenv('FOREST_STYLE') == 'atelier'
+if atelier:
+    directory = directory / 'atelier'
+directory.mkdir(parents=True, exist_ok=True)
+metadata = root / 'client/src/data' / ('atelier.json' if atelier else 'habitats.json')
+habitats = json.loads(metadata.read_text())
 scene = bpy.context.scene
+if atelier:
+    for obj in scene.objects:
+        if obj.type == 'MESH' and 'perch' not in habitats.get(obj.name, {}):
+            obj.hide_render = True
 scene.render.engine = 'BLENDER_WORKBENCH'
 scene.render.resolution_x = scene.render.resolution_y = 256
 scene.render.resolution_percentage = 100

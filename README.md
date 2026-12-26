@@ -11,25 +11,43 @@ Multiplayer games open in 3D by default. Your hand, clearing and cave still use 
 | Action | Controls |
 | --- | --- |
 | Rotate and change camera height | Drag horizontally or vertically, or use A/D and ↑/↓ |
-| Change viewpoint | Choose **Ground**, **Whole tree** or **Canopy** |
+| Change viewpoint | Choose **Ground**, **Forest floor**, **Whole tree** or **Canopy** |
 | Zoom | Pinch, scroll, or press + or − |
 | Reset the camera | Use the circular arrow |
-| Visit another tree | Use ←/→ or open the map with M |
+| Visit another tree | Use ←/→ or open the map with M and search by tree or resident |
 | Show species names | Toggle the tag icon next to the viewpoint selector |
 | Inspect a species | Click or tap a model for its details. Double-click or double-tap for a close-up |
 | Return from a close-up or map | Press Esc |
 
-Use the players menu to inspect another player's public forest. Fan out your hand, compact it or hide it for a wider view of the forest. **Card view** switches back to the flat board. Practice and multiplayer both fall back to cards when WebGL 2 or a model fails to load. The forest respects the device's reduced-motion preference.
+The forest opens in **Painted E** by default. Choose **Original** in the game menu, practice toolbar or field guide to switch styles. The device remembers your choice. Use the players menu to inspect another player's public forest. Fan out your hand, compact it or hide it for a wider view of the forest. **Card view** switches back to the flat board. Practice and multiplayer both fall back to cards when WebGL 2 or a model fails to load. The forest respects the device's reduced-motion preference.
 
 ## Field guide
 
-Choose **Field guide** from a model's details or open [the guide directly](http://localhost:5173/guide.html) on the development server. On other devices, append `/guide.html` to the running game's address. The guide works without a game session. Search the 93 species and the sapling, compare the model with its card, drag to rotate, or choose a preset angle. **Arrival** and **React** replay the model's animations. A URL fragment links directly to an entry, for example `/guide.html#RedFox`.
+Choose **Field guide** from a model's details or open [the guide directly](http://localhost:5173/guide.html) on the development server. On other devices, append `/guide.html` to the running game's address. The guide works without a game session. Search the 93 species and the sapling in English or Chinese. Compare the model with its card, drag to rotate, or choose a preset angle. Switching styles preserves your viewing angle and zoom. **Arrival** and **React** replay the model's animations. A URL fragment links directly to an entry, for example `/guide.html#RedFox`.
 
 ## Editing the 3D assets
 
-Playing, building and testing the game require only the files in ordinary Git. The client ships with 192 GLBs, 14 map images and the corresponding habitat data. To skip downloading the Blender sources when Git LFS is installed, prefix your clone command with `GIT_LFS_SKIP_SMUDGE=1`.
+Playing, building and testing the game require only the files in ordinary Git. The client ships with 188 painted GLBs, 192 original GLBs, 14 map images per style and the corresponding habitat data. To skip downloading the Blender sources when Git LFS is installed, prefix your clone command with `GIT_LFS_SKIP_SMUDGE=1`.
 
-Each species has one editable Blender file in [assets/blender](assets/blender). The `trees/` directory includes shrubs and the sapling, `plants/` includes fungi, and `animals/` includes insects. Git LFS tracks these files, PSD, EXR and HDR files, and any source textures under `assets/textures/`. The [combined Woodland scene](https://github.com/Augustine-C/forest-shuffle/releases/tag/woodland-natural-v1) is a downloadable snapshot of all 94 models.
+Each species has an editable source for each style in [assets/atelier](assets/atelier) and [assets/blender](assets/blender). The `trees/` directory includes shrubs and the sapling, `plants/` includes fungi, and `animals/` includes insects. Git LFS tracks these files, PSD, EXR and HDR files, and any source textures under `assets/textures/`. The [combined Woodland scene](https://github.com/Augustine-C/forest-shuffle/releases/tag/woodland-natural-v1) is a downloadable snapshot of all 94 original models.
+
+### Painted E
+
+Open [the practice forest](http://localhost:3000/?style=E) on the production server or append `?style=E` to the development or LAN URL. The forest opens with the hand hidden. Press **H** in practice to hide or restore the controls without moving the camera. Use **Forest floor** for the roots, fungi and small animals. The game loads detailed models on the active plot on desktop and lighter versions on nearby plots and mobile devices.
+
+Blender 5.3.1 can rebuild the full set from `assets/atelier/{trees,plants,animals}` after setup. If you skipped LFS downloads, run `git lfs pull --include="assets/atelier/**"` to retrieve just the painted sources. The exporter writes the standard and lightweight models to `client/public/models/atelier/` and their attachment points to `client/src/data/atelier.json`. The second command renders map images into `client/public/crowns/atelier/`.
+
+```bash
+BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+FOREST_STYLE=atelier FOREST_BLEND="$PWD/generated/Woodland-E.blend" \
+  "$BLENDER" -b --factory-startup --python-exit-code 1 -P scripts/forest/export.py
+FOREST_STYLE=atelier "$BLENDER" -b generated/Woodland-E.blend --python-exit-code 1 -P scripts/forest/crowns.py
+npm run test:forest
+```
+
+The full scene arranges 94 rigs in a grid. Use `ONLY=Beech,Birch,Sycamore,RedDeer,RedFox,Bullfinch` on the export command for the six-model study, with a separate `FOREST_BLEND` path. Pass `FOREST_STYLE=atelier` to both Blender commands when exporting individual painted models.
+
+The painted trees use the `Surface` layer for curved leaves and bark. Keep U between 0 at the stem and 1 at the tip. Each blade stays in a single V row, with its midrib at the row number plus 0.5. Rows 0 through 15 vary the margin, veins and brush direction. Keep the moss, tufts and fallen leaves bound to the body so they follow the tree without swaying with the crown. Bark starts at U = 2. Unmapped accents use negative U. The game adds brush shading, ground cover, lighting and fog at runtime. To regenerate the procedural starting models, use `FOREST_STYLE=atelier` with the template command below. Review files in `generated/atelier/` before copying them into `assets/atelier/`.
 
 ### Edit and export a species
 
@@ -56,7 +74,7 @@ npm run test:forest
 
 Omit `ONLY` for a full export. Omit `FOREST_BLEND` and the second Blender command when no map images or combined scene are needed. Keep snapshots in the ignored `generated/` directory. For a milestone, attach the full scene to a versioned GitHub Release.
 
-Commit changed Blender sources together with their game outputs. Use `git lfs status` to review source changes.
+Commit changed Blender sources together with their modeling scripts and game outputs. Use `git lfs status` to review the individual `.blend` sources. Keep the Python scripts, GLBs, PNGs and JSON in ordinary Git so the game works when LFS downloads are skipped.
 
 - `client/public/models/<key>.glb` contains a skinned, vertex-painted model and its `arrive`, `idle` and `react` clips.
 - `<key>.lite.glb` provides a simplified version for small screens and neighboring trees. Four procedural `.grove.glb` trees form the distant woodland.
@@ -64,14 +82,14 @@ Commit changed Blender sources together with their game outputs. Use `git lfs st
 
 ### Generate a fresh starting model
 
-The Python builders in `scripts/forest/{flora,mammals,wildlife}.py` use the shared shapes and pivots in `shapes.py` and animations in `rig.py`. The adjacent JSON files supply the field guide text. Keep keys aligned with `server/src/game/data/speciesData.json` plus `Sapling`.
+The Python builders in `scripts/forest/{flora,mammals,wildlife}.py` use the shared shapes and pivots in `shapes.py` and animations in `rig.py`. The adjacent JSON files supply the English field guide text. The matching Chinese notes are under `client/src/guide/*.zh-CN.json`. Keep keys aligned with `server/src/game/data/speciesData.json` plus `Sapling`.
 
 ```bash
 ONLY=RedFox "$BLENDER" --background --factory-startup --python-exit-code 1 \
   --python scripts/forest/templates.py
 ```
 
-This writes `generated/templates/animals/RedFox.blend`. Review it and copy it into `assets/blender/animals/` only if you intend to replace the existing model and any manual edits. The exporter always reads the individual files under `assets/blender/`.
+This writes `generated/templates/animals/RedFox.blend`. Review it and copy it into `assets/blender/animals/` only if you intend to replace the existing model and any manual edits. The exporter reads the individual files under `assets/blender/` by default. With `FOREST_STYLE=atelier`, the builders use the `atelier_*.py` modules and the exporter reads `assets/atelier/`.
 
 ### Natural materials and lighting
 
