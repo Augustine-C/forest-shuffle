@@ -89,28 +89,25 @@
 }
 
 /* Keep the table visible from the room through the score sheet. */
-body:has(.account-home, .lobby-room, .game-over) {
+body:has(.account-home, .game-over) {
   background: linear-gradient(#071e1bc9, #0b221ed9), url('./assets/moss-table.jpg') center / cover fixed;
 }
 #root > .status-bar { background: #112e27f0; border-bottom-left-radius: 16px; color: #e6f0dc; }
 .account-home-header h1, .saved-game span { overflow-wrap: anywhere; }
 .account-home .join-account-game { gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
 .join-account-game input { text-align: center; letter-spacing: .18em; }
-.account-home button:disabled, .lobby .start-game-button:disabled { cursor: default; opacity: .65; }
+.account-home button:disabled { cursor: default; opacity: .65; }
 .saved-game b { color: #ffd981; font-size: .88rem; }
 .saved-game:enabled:hover { background: #344d40; border-color: #ffd981; }
-.account-card .account-primary, .lobby .start-game-button:enabled, .game-over .account-primary {
+.account-card .account-primary, .game-over .account-primary {
   background: #ffd981;
   color: #163527;
 }
-.lobby-room .room-lobby-header, .lobby-room .lobby-section, .game-over {
+.game-over {
   border: 1px solid #fff5bf38;
   background: #112e27f2;
   box-shadow: 0 14px 48px #091d1940;
 }
-.lobby-room .room-code-card { background: #0d241c; }
-.lobby-room .deck-note, .lobby-room .deck-option small { color: #bdcbbd; }
-.lobby-room .lobby-eyebrow, .lobby-room .room-code-card strong { color: #ffd981; }
 .session-notice {
   position: fixed;
   z-index: 1500;
@@ -149,17 +146,8 @@ body:has(.account-home, .lobby-room, .game-over) {
 .result-detail .score-breakdown-item { background: #ffffff0b; }
 .game-over .account-link { border: 0; padding: .85rem; font: inherit; cursor: pointer; }
 
-@media (max-width: 560px) {
-  .lobby-room { gap: .8rem; }
-  .lobby-room :is(.room-lobby-header,.lobby-section) { padding: 1rem; gap: .85rem; }
-  .lobby-room .room-rules-button { flex: 1 1 auto; }
-  .lobby-room .room-code-card { order: -1; flex: 1 1 100%; }
-  .lobby-room .room-lobby-header h1 { font-size: 2rem; }
-  .lobby-room .room-lobby-header > div:first-child > p { display: none; }
-  .lobby-room .you-badge { display: inline-flex; }
-}
 @media (prefers-reduced-motion: no-preference) {
-  .account-home, .lobby-room, .game-over, .rules-page, .game-board .hud-scene > :is(.glade,.card-table) {
+  .account-home, .game-over, .rules-page, .game-board .hud-scene > :is(.glade,.card-table) {
     animation: enter-table .23s ease-out;
   }
   .session-notice { animation: enter-table .16s ease-out; }

@@ -1,171 +1,182 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DeckType, Player } from '../../../shared/types';
 import { useI18n } from '../i18n';
+import { HudIcon } from './forest/ForestHud';
 import './Lobby.css';
-import GameIcon from './GameIcon';
 
 interface LobbyProps {
-    roomCode: string;
-    ready: boolean;
-    players: Player[];
-    isHost: boolean;
-    playerId: string | undefined;
-    onStart: (data: { roomCode: string; startingPlayerId: string; includedDecks: DeckType[] }) => void;
-    onOpenRules: () => void;
-    onBackToGames: () => void;
+  roomCode: string;
+  ready: boolean;
+  players: Player[];
+  isHost: boolean;
+  playerId: string | undefined;
+  onStart: (data: { roomCode: string; startingPlayerId: string; includedDecks: DeckType[] }) => void;
+  onOpenRules: () => void;
+  onBackToGames: () => void;
+}
+
+const decks = [
+  { id: 'basic', title: 'baseGame', description: 'baseDesc' },
+  { id: 'alpine', title: 'alpine', description: 'alpineDesc' },
+  { id: 'edge', title: 'edge', description: 'edgeDesc' },
+] as const;
+
+function RoomCode({ code }: { code: string }) {
+  const { language, t } = useI18n();
+  const codeText = useRef<HTMLElement>(null);
+  const [status, setStatus] = useState<'copied' | 'manual'>();
+  useEffect(() => {
+    if (!status) return;
+    const timer = window.setTimeout(() => setStatus(undefined), 3000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setStatus('copied');
+    } catch {
+      // The Clipboard API may be unavailable on a local HTTP connection.
+      if (codeText.current) window.getSelection()?.selectAllChildren(codeText.current);
+      setStatus('manual');
+    }
+  };
+  return <div className="room-code-card">
+    <span>{language === 'zh-CN' ? '房间码' : t('roomCode')}</span>
+    <strong ref={codeText}>{code}</strong>
+    <button type="button" onClick={copy} aria-label={t('copyCode')} title={t('copyCode')}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {status === 'copied' ? <path d="m4 12 5 5L20 6" /> : <>
+          <rect x="8" y="8" width="12" height="13" rx="2" />
+          <path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2" />
+        </>}
+      </svg>
+    </button>
+    <span role="status">{status === 'copied' ? t('copied') : status === 'manual'
+      ? (language === 'zh-CN' ? '长按或手动复制房间码' : 'Select and copy the code') : null}</span>
+  </div>;
+}
+
+function WaitingForHost() {
+  const { language, t } = useI18n();
+  const [index, setIndex] = useState(0);
+  const zh = language === 'zh-CN';
+  const tips = zh ? [
+    '没有树牌时，可以把任意一张手牌背面朝上，免费种成树苗。',
+    '抽牌时可以从牌库抽，也可以拿走林间空地的明牌。两张牌可以来自不同地方。',
+    '支付费用时，如果每张牌都带有所打卡牌的树木符号，就有机会获得额外奖励。',
+    '第三张冬季牌出现时，游戏立即结束。别把想打的牌留到最后！',
+  ] : [
+    'No tree in hand? Plant any card face down as a sapling for free.',
+    'Draw from the deck or take a face-up card from the clearing. You can choose a different source for each draw.',
+    'Match the tree symbol on every card you pay with to unlock the bonus printed on your card.',
+    'The game ends as soon as the third winter card appears. Play your best cards before then!',
+  ];
+  return <section className="waiting-state">
+    <h2><span className="waiting-light" />{t('waitingHost')}</h2>
+    <p>{t('waitingHostDesc')}</p>
+    <div className="lobby-tip">
+      <span className="lobby-avatar" aria-hidden="true" />
+      <div aria-live="polite">
+        <strong>{zh ? '林间小贴士' : 'Forest tips'} · {index + 1}/{tips.length}</strong>
+        <p>{tips[index]}</p>
+      </div>
+      <button aria-label={zh ? '下一条提示' : 'Next tip'} onClick={() => setIndex((index + 1) % tips.length)}>
+        <HudIcon name="back" />
+      </button>
+    </div>
+  </section>;
 }
 
 export default function Lobby({ roomCode, players, isHost, playerId, ready, onStart, onOpenRules, onBackToGames }: LobbyProps) {
-    const { language, t } = useI18n();
-    const zh = language === 'zh-CN';
-    const [startingPlayerId, setStartingPlayerId] = useState(playerId ?? '');
-    const [includedDecks, setIncludedDecks] = useState<DeckType[]>(['basic']);
-    const codeText = useRef<HTMLElement>(null);
-    const [copyStatus, setCopyStatus] = useState<'copied' | 'manual'>();
-    const selectedStartingPlayerId = players.some(player => player.id === startingPlayerId)
-        ? startingPlayerId
-        : players.some(player => player.id === playerId)
-            ? playerId ?? ''
-            : players[0]?.id ?? '';
-
-    const toggleExpansion = (deck: 'alpine' | 'edge') => {
-        setIncludedDecks(current => current.includes(deck)
-            ? current.filter(selected => selected !== deck)
-            : [...current, deck]
-        );
-    };
-
-    const handleStartGame = () => {
-        if (ready && players.length >= 2) onStart({ roomCode, startingPlayerId: selectedStartingPlayerId, includedDecks });
-    };
-
-    const copyRoomCode = async () => {
-        try {
-            if (!navigator.clipboard) throw new Error('Clipboard unavailable');
-            await navigator.clipboard.writeText(roomCode);
-            setCopyStatus('copied');
-        } catch {
-            // The Clipboard API is often unavailable on a local HTTP connection.
-            const selection = window.getSelection();
-            if (selection && codeText.current) selection.selectAllChildren(codeText.current);
-            setCopyStatus('manual');
-        }
-        window.setTimeout(() => setCopyStatus(undefined), 3000);
-    };
-
-    return (
-        <main className="lobby lobby-room">
-            <header className="room-lobby-header">
-                <div>
-                    <p className="lobby-eyebrow">{t('forestGathering')}</p>
-                    <h1>{t('gameLobby')}</h1>
-                    <p>{t('lobbyIntro')}</p>
-                </div>
-                <div className="room-header-actions">
-                    <button type="button" className="room-rules-button" onClick={onBackToGames}>
-                        {t('backHome')}
-                    </button>
-                    <button type="button" className="room-rules-button" onClick={onOpenRules}>
-                        <span aria-hidden="true">?</span> {t('rules')}
-                    </button>
-                    <div className="room-code-card">
-                        <span>{t('roomCode')}</span>
-                        <strong ref={codeText}>{roomCode}</strong>
-                        <button type="button" onClick={copyRoomCode}>
-                            {copyStatus === 'manual' ? (zh ? '长按或手动复制' : 'Copy manually') : copyStatus === 'copied' ? t('copied') : t('copyCode')}
-                        </button>
-                    </div>
-                </div>
-            </header>
-
-            <div className="room-lobby-grid">
-                <section className="lobby-section player-list">
-                    <div className="lobby-section-heading">
-                        <div>
-                            <p className="lobby-eyebrow">{t('atTable')}</p>
-                            <h2>{t('players')}</h2>
-                        </div>
-                        <span className="player-count">{players.length} / 5</span>
-                    </div>
-                    <ul>
-                        {players.map((player) => (
-                            <li key={player.id}>
-                                <span className="player-avatar" aria-hidden="true">
-                                    {player.name.trim().charAt(0).toUpperCase() || '?'}
-                                </span>
-                                <span className="player-name">{player.name}</span>
-                                {player.isHost && <span className="host-badge">{t('host')}</span>}
-                                {player.id === playerId && <span className="you-badge">{t('you')}</span>}
-                            </li>
-                        ))}
-                    </ul>
-                    {players.length < 5 && (
-                        <p className="invite-hint">{t('invite', { code: roomCode, count: 5 - players.length })}</p>
-                    )}
-                </section>
-
-                <section className="lobby-section lobby-settings">
-                    {isHost ? (
-                        <>
-                        <div className="lobby-section-heading">
-                            <div>
-                                <p className="lobby-eyebrow">{t('hostControls')}</p>
-                                <h2>{t('gameSetup')}</h2>
-                            </div>
-                        </div>
-                        <label className="lobby-field" htmlFor="starting-player">
-                            <span>{t('startingPlayer')}</span>
-                            <select
-                                id="starting-player"
-                                value={selectedStartingPlayerId}
-                                onChange={event => setStartingPlayerId(event.target.value)}
-                            >
-                                {players.map(player => (
-                                    <option key={player.id} value={player.id}>{player.name}</option>
-                                ))}
-                            </select>
-                        </label>
-                        <fieldset className="deck-picker">
-                            <legend>{t('playableDecks')}</legend>
-                            <label className="deck-option always-on">
-                                <input type="checkbox" checked disabled />
-                                <GameIcon name="tree" />
-                                <span><strong>{t('baseGame')}</strong><small>{t('baseDesc')}</small></span>
-                            </label>
-                            <label className="deck-option">
-                                <input
-                                    type="checkbox"
-                                    checked={includedDecks.includes('alpine')}
-                                    onChange={() => toggleExpansion('alpine')}
-                                />
-                                <GameIcon name="alps" />
-                                <span><strong>{t('alpine')}</strong><small>{t('alpineDesc')}</small></span>
-                            </label>
-                            <label className="deck-option">
-                                <input
-                                    type="checkbox"
-                                    checked={includedDecks.includes('edge')}
-                                    onChange={() => toggleExpansion('edge')}
-                                />
-                                <GameIcon name="woodland-edge" />
-                                <span><strong>{t('edge')}</strong><small>{t('edgeDesc')}</small></span>
-                            </label>
-                            <small className="deck-note">{t('deckNote')}</small>
-                        </fieldset>
-                        <button className="lobby-primary start-game-button" disabled={!ready || players.length < 2} onClick={handleStartGame}>
-                            {players.length < 2 ? (zh ? '再邀请 1 位玩家即可开始' : 'Invite one more player to start') : t('startGame') + ' →'}
-                        </button>
-                        </>
-                    ) : (
-                        <div className="waiting-state">
-                            <span className="waiting-rings" aria-hidden="true" />
-                            <p className="lobby-eyebrow">{t('readyToGrow')}</p>
-                            <h2>{t('waitingHost')}</h2>
-                            <p>{t('waitingHostDesc')}</p>
-                        </div>
-                    )}
-                </section>
-            </div>
-        </main>
+  const { language, t } = useI18n();
+  const zh = language === 'zh-CN';
+  const [startingPlayerId, setStartingPlayerId] = useState(playerId ?? '');
+  const [includedDecks, setIncludedDecks] = useState<DeckType[]>(['basic']);
+  const first = players.find(player => player.id === startingPlayerId)
+    ?? players.find(player => player.id === playerId) ?? players[0];
+  const toggleExpansion = (deck: 'alpine' | 'edge') => {
+    setIncludedDecks(current => current.includes(deck)
+      ? current.filter(selected => selected !== deck)
+      : [...current, deck]
     );
+  };
+  const start = () => {
+    if (ready && first && players.length >= 2) onStart({ roomCode, startingPlayerId: first.id, includedDecks });
+  };
+  return <main className="lobby-room">
+    <header className="lobby-hero">
+      <nav>
+        <button onClick={onBackToGames}><HudIcon name="back" />{t('backHome')}</button>
+        <button onClick={onOpenRules}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14" /></svg>
+          {t('rules')}
+        </button>
+      </nav>
+      <div className="lobby-title">
+        <div className="lobby-brand"><HudIcon name="forest" />Forest Shuffle</div>
+        <h1>{t('gameLobby')}</h1>
+        <RoomCode code={roomCode} />
+      </div>
+    </header>
+    <div className="room-lobby-grid">
+      <section className="player-list">
+        <h2><HudIcon name="players" />{t('players')} <span className="player-count">{players.length} / 5</span></h2>
+        <ul aria-live="polite">
+          {players.map(player => (
+            <li key={player.id}>
+              <span className="lobby-avatar" aria-hidden="true" />
+              <span className="player-name" title={player.name}>{player.name}</span>
+              {player.id === playerId && <span className="you-badge">{t('you')}</span>}
+              {player.isHost && <span className="host-badge">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 5 4 4-7 4 7 5-4-2 11H5ZM6 21h12" /></svg>
+                {t('host')}
+              </span>}
+            </li>
+          ))}
+        </ul>
+        {players.length < 5 && <p className="invite-hint">
+          {zh ? '分享房间码，还可邀请 ' + (5 - players.length) + ' 位好友' : players.length === 4
+            ? 'Share the room code to invite one more friend.' : 'Share the room code to invite up to ' + (5 - players.length) + ' more friends.'}
+        </p>}
+      </section>
+
+      {isHost ? <section className="lobby-settings">
+        <div className="setup-heading">
+          <h2><HudIcon name="cards" />{t('gameSetup')}</h2>
+          <label className="first-player" title={t('startingPlayer')}>
+            <span>{zh ? '先手' : 'First player'}</span>
+            <select id="starting-player" aria-label={zh ? '先手玩家' : 'First player'} value={first?.id ?? ''} onChange={event => setStartingPlayerId(event.target.value)}>
+              {players.map(player => <option key={player.id} value={player.id}>{player.name}</option>)}
+            </select>
+            <HudIcon name="hide" />
+          </label>
+        </div>
+        <fieldset className="deck-picker" aria-label={t('playableDecks')}>
+          {decks.map(({ id, title, description }) => (
+            <label key={id} className={'deck-option deck-' + id}>
+              <input type="checkbox" checked={includedDecks.includes(id)} disabled={id === 'basic'}
+                onChange={() => id !== 'basic' && toggleExpansion(id)} />
+              <span className="deck-art" aria-hidden="true" />
+              <span className="deck-check" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" /></svg>
+              </span>
+              <strong>{t(title)}</strong>
+              <small>{id === 'basic' ? (zh ? '必选' : 'Required') : t(description)}</small>
+            </label>
+          ))}
+        </fieldset>
+        <div className="start-row">
+          <span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2" /></svg>
+            {t('minutes')}
+          </span>
+          <button className="start-game-button" disabled={!ready || players.length < 2} onClick={start}>
+            {players.length < 2 ? (zh ? '再邀请 1 位玩家即可开始' : 'Invite one more player') : t('startGame')}
+            {players.length >= 2 && <HudIcon name="back" />}
+          </button>
+        </div>
+      </section> : <WaitingForHost />}
+    </div>
+  </main>;
 }
