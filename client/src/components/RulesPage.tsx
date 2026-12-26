@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import englishRules from '../../../help/game-rules/rules.md?raw';
 import chineseRules from '../../../help/game-rules/rules.zh-CN.md?raw';
@@ -193,21 +193,20 @@ function RulesTableView({ table }: { table: RulesTable }) {
 export default function RulesPage({ returnLabel, onClose }: RulesPageProps) {
   const { language, setLanguage, t } = useI18n();
 
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
+    const node = dialog.current!;
     const previousOverflow = document.body.style.overflow;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
     document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', handleKeyDown);
+    node.showModal();
     return () => {
+      node.close();
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose]);
+  }, []);
 
   return (
-    <div className="rules-overlay" role="dialog" aria-modal="true" aria-label={t('rulesDialog')}>
+    <dialog ref={dialog} className="rules-overlay" aria-label={t('rulesDialog')} onCancel={onClose}>
       <main className="rules-page">
         <header className="rules-toolbar">
           <button type="button" className="rules-back" onClick={onClose}>← {returnLabel}</button>
@@ -235,6 +234,6 @@ export default function RulesPage({ returnLabel, onClose }: RulesPageProps) {
           onSelectLanguage={setLanguage}
         />
       </main>
-    </div>
+    </dialog>
   );
 }

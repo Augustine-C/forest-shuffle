@@ -20,6 +20,12 @@ export default function CardForest({ forest, selected, placement, available, onP
   const [size, setSize] = useState({ width: 0, height: 0 });
   const grid = useRef<HTMLDivElement>(null);
   const scroll = useRef(0);
+  const [lastSelection, setLastSelection] = useState(selected?.cardId);
+  if (lastSelection !== selected?.cardId) {
+    setLastSelection(selected?.cardId);
+    if (selected?.isSplitCard && typeof view === 'number' && forest[view] &&
+        !slots.some(side => available(forest[view], side))) setView('table');
+  }
   const overview = view === 'overview' && forest.length > 0;
   const focus = typeof view === 'number' && forest[view] ? view : undefined;
   const planting = selected?.orientation === 'Tree' && !readOnly;
@@ -41,6 +47,7 @@ export default function CardForest({ forest, selected, placement, available, onP
   }, [view]);
 
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (document.querySelector('.rules-overlay')) return;
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     if ((e.target as HTMLElement).closest('input, textarea, select')) {
       if (e.key !== 'Escape' || query) return;
@@ -78,8 +85,11 @@ export default function CardForest({ forest, selected, placement, available, onP
     '--height': plot * plotRatio + 'px',
   } as CSSProperties;
   useLayoutEffect(() => {
-    if (placement && !overview) grid.current?.querySelector('.slot.chosen')?.scrollIntoView({ block: 'nearest' });
-  }, [placement, overview, plot, size.height]);
+    if (overview) return;
+    const chosen = grid.current?.querySelector('.slot.chosen');
+    if (chosen) chosen.scrollIntoView({ block: 'nearest' });
+    else if (selected?.isSplitCard) grid.current?.querySelector('.slot.available')?.scrollIntoView({ block: 'nearest' });
+  }, [selected, placement, overview, plot, size.height]);
 
   const back = zh ? '返回牌桌' : 'Back to table';
   const all = zh ? '全局概览' : 'Overview';
@@ -118,7 +128,7 @@ export default function CardForest({ forest, selected, placement, available, onP
       </button>
     </div>}
     <div className="forest-grid" ref={grid}>
-      {!forest.length && <p className="table-empty">{readOnly ? t('emptyForest') : t('noTrees')}</p>}
+      {!forest.length && !selected && <p className="table-empty">{readOnly ? t('emptyForest') : t('noTrees')}</p>}
       <div className="table-plots" style={style}>
         {plots.map(({ tree, i, title, residents, matches }) => {
           if (focus !== undefined && focus !== i) return null;

@@ -87,3 +87,82 @@
   .saved-game { grid-template-columns: 1fr auto; }
   .saved-game > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Keep the table visible from the room through the score sheet. */
+body:has(.account-home, .lobby-room, .game-over) {
+  background: linear-gradient(#071e1bc9, #0b221ed9), url('./assets/moss-table.jpg') center / cover fixed;
+}
+#root > .status-bar { background: #112e27f0; border-bottom-left-radius: 16px; color: #e6f0dc; }
+.account-home-header h1, .saved-game span { overflow-wrap: anywhere; }
+.account-home .join-account-game { gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
+.join-account-game input { text-align: center; letter-spacing: .18em; }
+.account-home button:disabled, .lobby .start-game-button:disabled { cursor: default; opacity: .65; }
+.saved-game b { color: #ffd981; font-size: .88rem; }
+.saved-game:enabled:hover { background: #344d40; border-color: #ffd981; }
+.account-card .account-primary, .lobby .start-game-button:enabled, .game-over .account-primary {
+  background: #ffd981;
+  color: #163527;
+}
+.lobby-room .room-lobby-header, .lobby-room .lobby-section, .game-over {
+  border: 1px solid #fff5bf38;
+  background: #112e27f2;
+  box-shadow: 0 14px 48px #091d1940;
+}
+.lobby-room .room-code-card { background: #0d241c; }
+.lobby-room .deck-note, .lobby-room .deck-option small { color: #bdcbbd; }
+.lobby-room .lobby-eyebrow, .lobby-room .room-code-card strong { color: #ffd981; }
+.session-notice {
+  position: fixed;
+  z-index: 1500;
+  top: max(66px, calc(10px + env(safe-area-inset-top)));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  max-width: calc(100vw - 24px);
+  width: max-content;
+  padding: .55rem .9rem;
+  gap: 12px;
+  background: #fff3d6;
+  color: #49301a;
+  font-size: .92rem;
+  font-weight: 650;
+  box-shadow: 0 6px 20px #0a231e40;
+  border-radius: 16px;
+}
+.session-notice button { border: 0; background: #47321916; color: inherit; border-radius: 50%; width: 34px; height: 34px; font-size: 20px; cursor: pointer; }
+#root .game-over {
+  width: min(100%, 550px);
+  margin: max(40px, 9dvh) auto 2rem;
+  border-radius: 22px;
+  padding: clamp(1rem, 4vw, 2rem);
+  color: #fff9e8;
+}
+.game-over > p { color: #bbceb7; margin: 0; font-size: .9rem; }
+.game-over h1 { font: 600 clamp(1.75rem, 5vw, 2.6rem)/1.2 Georgia, serif; margin: .55rem 0 1.4rem; }
+.game-over .final-scores { display: grid; gap: 8px; padding: 0; }
+.final-scores li { display: grid; align-items: center; gap: 14px; grid-template-columns: auto 1fr auto; text-align: left; background: #ffffff0c; padding: .85rem; border-radius: 12px; }
+.final-scores li[data-first=true] { color: #ffd981; background: #ffd98119; }
+.final-scores li span { overflow-wrap: anywhere; }
+.result-detail { text-align: left; margin: 1rem 0; }
+.result-detail summary { cursor: pointer; padding-block: .7rem; color: #dfead6; }
+.result-detail .score-breakdown-item { background: #ffffff0b; }
+.game-over .account-link { border: 0; padding: .85rem; font: inherit; cursor: pointer; }
+
+@media (max-width: 560px) {
+  .lobby-room { gap: .8rem; }
+  .lobby-room :is(.room-lobby-header,.lobby-section) { padding: 1rem; gap: .85rem; }
+  .lobby-room .room-rules-button { flex: 1 1 auto; }
+  .lobby-room .room-code-card { order: -1; flex: 1 1 100%; }
+  .lobby-room .room-lobby-header h1 { font-size: 2rem; }
+  .lobby-room .room-lobby-header > div:first-child > p { display: none; }
+  .lobby-room .you-badge { display: inline-flex; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-home, .lobby-room, .game-over, .rules-page, .game-board .hud-scene > :is(.glade,.card-table) {
+    animation: enter-table .23s ease-out;
+  }
+  .session-notice { animation: enter-table .16s ease-out; }
+  .session-notice:not(:has(button)) { animation-delay: .25s; animation-fill-mode: backwards; pointer-events: none; }
+  @keyframes enter-table { from { opacity: 0; } }
+}

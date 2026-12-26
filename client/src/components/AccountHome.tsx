@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 
 interface Props {
     account: AccountProfile;
+    ready: boolean;
     games: GameSummary[];
     onAccountChange: (account: AccountProfile) => void;
     onPractice: () => void;
@@ -42,9 +43,9 @@ export default function AccountHome(props: Props) {
             setCurrentPassword(''); setNewPassword(''); setMessage(zh ? '密码已更新。' : 'Password updated.');
         } catch (error) { setMessage((error as Error).message); }
     };
-    const gameCard = (game: GameSummary) => <button className="saved-game" key={game.roomCode} onClick={() => props.onOpen(game.roomCode)}>
+    const gameCard = (game: GameSummary) => <button className="saved-game" disabled={!props.ready} key={game.roomCode} onClick={() => props.onOpen(game.roomCode)}>
         <span><strong>{game.roomCode}</strong><small>{game.status === 'LOBBY' ? (zh ? '大厅' : 'Lobby') : game.status === 'PLAYING' ? (zh ? '进行中' : 'In progress') : (zh ? '已结束' : 'Completed')}</small></span>
-        <span>{game.players.map(player => player.name).join(' · ')}</span><b>→</b>
+        <span>{game.players.map(player => player.name).join(' · ')}</span><b>{game.status === 'ENDED' ? (zh ? '查看结算' : 'Results') : game.status === 'PLAYING' ? (zh ? '继续游戏' : 'Resume') : (zh ? '回到房间' : 'Lobby')} →</b>
     </button>;
 
     return <main className="account-home">
@@ -53,11 +54,23 @@ export default function AccountHome(props: Props) {
             <div><button onClick={() => setSettingsOpen(value => !value)}>{zh ? '账号设置' : 'Account settings'}</button><button onClick={props.onLogout}>{zh ? '退出' : 'Sign out'}</button></div>
         </header>
         {settingsOpen && <section className="account-card settings-card">
-            <form onSubmit={saveProfile}><h2>{zh ? '显示名' : 'Display name'}</h2><input value={displayName} onChange={event => setDisplayName(event.target.value)} maxLength={32} required /><button>Save</button></form>
-            <form onSubmit={savePassword}><h2>{zh ? '修改密码' : 'Change password'}</h2><input type="password" placeholder={zh ? '当前密码' : 'Current password'} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required /><input type="password" placeholder={zh ? '新密码（至少 8 位）' : 'New password (8+ characters)'} value={newPassword} onChange={event => setNewPassword(event.target.value)} required minLength={8} /><button>Save</button></form>
+            <form onSubmit={saveProfile}><h2>{zh ? '显示名' : 'Display name'}</h2><input value={displayName} onChange={event => setDisplayName(event.target.value)} maxLength={32} required /><button>{zh ? '保存' : 'Save'}</button></form>
+            <form onSubmit={savePassword}><h2>{zh ? '修改密码' : 'Change password'}</h2><input type="password" placeholder={zh ? '当前密码' : 'Current password'} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required /><input type="password" placeholder={zh ? '新密码（至少 8 位）' : 'New password (8+ characters)'} value={newPassword} onChange={event => setNewPassword(event.target.value)} required minLength={8} /><button>{zh ? '保存' : 'Save'}</button></form>
             {message && <p>{message}</p>}
         </section>}
-        <section className="account-actions account-card"><h2>{zh ? '开始游戏' : 'Start playing'}</h2><button className="account-primary" onClick={props.onCreate}>{zh ? '创建新游戏' : 'Create new game'}</button><div className="join-account-game"><input maxLength={4} placeholder="ABCD" value={roomCode} onChange={event => setRoomCode(event.target.value.toUpperCase())} /><button onClick={() => roomCode && props.onJoin(roomCode)}>{zh ? '加入' : 'Join'}</button></div></section>
+        <section className="account-actions account-card">
+            <h2>{zh ? '开始游戏' : 'Start playing'}</h2>
+            <button className="account-primary" disabled={!props.ready} onClick={props.onCreate}>{zh ? '创建新游戏' : 'Create new game'}</button>
+            <form className="join-account-game" onSubmit={event => {
+                event.preventDefault();
+                if (props.ready && roomCode.length === 4) props.onJoin(roomCode);
+            }}>
+                <input placeholder="ABCD" aria-label={zh ? '四位房间码' : 'Four-character room code'} autoComplete="off"
+                    autoCapitalize="characters" spellCheck={false} value={roomCode}
+                    onChange={event => setRoomCode(event.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase())} />
+                <button disabled={!props.ready || roomCode.length !== 4}>{zh ? '加入房间' : 'Join'}</button>
+            </form>
+        </section>
         <section className="games-section"><h2>{zh ? '未完成的游戏' : 'Your active games'}</h2>{active.length ? <div className="saved-games">{active.map(gameCard)}</div> : <p>{zh ? '还没有未完成的游戏。' : 'No unfinished games yet.'}</p>}</section>
         {completed.length > 0 && <section className="games-section"><h2>{zh ? '历史记录' : 'Completed games'}</h2><div className="saved-games">{completed.map(gameCard)}</div></section>}
         <footer className="account-resources">

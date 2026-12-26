@@ -69,6 +69,9 @@ type HandProps = {
   payments?: number[];
   speciesIndex?: number;
   onPick?: (card: EnhancedCard) => void;
+  canPick?: (card: EnhancedCard) => boolean;
+  busy?: boolean;
+  matches?: number[];
   mode: HandMode;
   onMode: (mode: HandMode) => void;
   controls?: ReactNode;
@@ -76,7 +79,7 @@ type HandProps = {
   trays?: { clearing: ReactNode; cave: ReactNode; requireHand: boolean };
 };
 
-export function HandDock({ cards, selected, payments, speciesIndex, onPick, mode, onMode, controls, actions, trays }: HandProps) {
+export function HandDock({ cards, selected, payments, speciesIndex, onPick, canPick, busy, matches, mode, onMode, controls, actions, trays }: HandProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const count = cards.length;
@@ -104,7 +107,7 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, mode
     hidden: zh ? '隐藏手牌' : 'Hide hand',
   };
 
-  return <footer className="hud-dock" ref={dock}>
+  return <footer className="hud-dock" ref={dock} aria-busy={busy} inert={busy}>
     {actions && <div className="hud-actions" aria-live="polite">{actions}</div>}
     {trays?.clearing}
     {trays?.cave}
@@ -115,12 +118,13 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, mode
         const side = (index - (count - 1) / 2) / Math.max(3, (count - 1) / 2);
         const paid = payments?.includes(item.cardId);
         const chosen = selected === item;
-        return <div className="hud-leaf" key={item.cardId} style={{
+        const blocked = onPick && canPick && !canPick(item);
+        return <div className="hud-leaf" data-blocked={blocked} data-match={matches?.includes(item.cardId)} key={item.cardId} style={{
           '--angle': side * 8 + 'deg', '--rise': (1 - side * side) * 11 + 'px',
         } as CSSProperties}>
           <Card card={item} preview isSelected={chosen} isCostSelected={paid}
             selectedSpeciesIndex={chosen ? speciesIndex : undefined}
-            onClick={onPick ? () => onPick(item) : undefined} />
+            onClick={onPick && !blocked ? () => onPick(item) : undefined} />
           {paid && <span className="hud-paid" aria-hidden="true">✓</span>}
         </div>;
       })}

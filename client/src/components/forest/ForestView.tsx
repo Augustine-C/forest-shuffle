@@ -82,6 +82,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   const mapButton = !planting && !!tree;
   const back = () => map ? setMap(false) : close ? setClose(false) : inspect();
   const shortcut = useEffectEvent((e:KeyboardEvent)=>{
+    if (document.querySelector('.rules-overlay')) return;
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input,textarea,select')) return;
     if (practice && !map && e.key.toLowerCase()==='h' && !e.repeat) {
       setScenic(!scenic);
@@ -133,8 +134,8 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
       </button>
       {!planting && forest.length>1 && <button onClick={()=>step(1)} aria-label={zh?'下一棵':'Next tree'}>›</button>}
     </nav>}
-    {!tree && !planting && <div className="glade-notice">{readOnly?t('emptyForest'):t('noTrees')}</div>}
-    {choices && !choices.length && <div className="glade-notice">{zh?'这棵树没有可放置的位置。':'No matching spot on this tree.'}</div>}
+    {!tree && !selected && <div className="glade-notice">{readOnly?t('emptyForest'):t('noTrees')}</div>}
+    {choices && !choices.length && forest.length > 1 && <div className="glade-notice">{zh?'这棵树没有可放置的位置。':'No matching spot on this tree.'}</div>}
     <div className="markers">
       {planting && <button className="world-tag target" data-anchor={offset(plot(index,practice),[0,.8,1]).join(',')} disabled={!onPlant} onClick={onPlant}>
         {onPlant?(zh?'在这里种植':'Plant here'):(zh?'选择手牌支付费用':'Select cards to pay')}

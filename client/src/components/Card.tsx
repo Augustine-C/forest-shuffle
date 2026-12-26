@@ -257,11 +257,12 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
             ref={cardRef}
             style={artworkStyle}
             role={onClick ? 'button' : undefined}
+            aria-pressed={onClick && preview && (isSelected !== undefined || isCostSelected !== undefined) ? Boolean(isSelected || isCostSelected) : undefined}
             tabIndex={onClick ? 0 : undefined}
             onKeyDown={onClick ? (event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
-                    onClick();
+                    if (!event.repeat) onClick();
                 }
             } : undefined}
             aria-label={card.species.map(species => language === 'zh-CN' ? translateSpeciesName(species.name) : species.name).join(' / ') || `${t('winterCard')} ${card.cardId}`}

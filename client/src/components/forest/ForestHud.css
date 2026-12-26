@@ -427,7 +427,8 @@
   .game-board .hud-dock { gap: 6px; }
 }
 @media (max-width: 380px) {
-  .game-board .hud-strip button[aria-expanded] svg:first-child { display: none; }
+  .game-board .hud-strip .hud-hand-toggle svg:first-child,
+  .game-board:lang(zh) .hud-strip .hud-public-toggle svg:first-child { display: none; }
   .game-board.forest-hud .hud-hand-count { display: none; }
   .forest-hud .hud-top .hud-winter .hud-icon { display: none; }
 }
@@ -474,3 +475,77 @@
 }
 .forest-hud .hud-popover .art-toggle { padding: 0; gap: 4px; border: 0; }
 .forest-hud .hud-top .hud-popover .art-toggle button { flex: 1; justify-content: center; }
+
+/* Feedback never takes input or moves the forest when it appears. */
+.turn-feedback {
+  position: absolute;
+  z-index: 8;
+  top: calc(var(--hud-top) + 54px);
+  left: max(16px, env(safe-area-inset-left));
+  max-width: min(340px, 65vw);
+  padding: 7px 14px;
+  color: var(--ivory);
+  background: var(--panel);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  font-size: .82rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.turn-feedback b { color: var(--honey); }
+.forest-hud:has(.grove-map, .card-table[data-overview=true], .species-info) .turn-feedback { display: none; }
+.game-board .hud-dock .hud-actions:has(.turn-hint) { padding: .32rem .8rem; }
+.turn-hint { display: inline-flex; align-items: center; gap: 7px; line-height: 1.5; font-weight: 550; }
+.turn-hint svg { color: var(--honey); }
+.game-board .draw-step { display: flex; align-items: center; gap: 9px; padding: 2px 4px; }
+.game-board .hud-actions .pending-action .step-count {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  padding: .21rem .55rem;
+  color: var(--honey);
+  background: #ffd9811c;
+}
+.hud-leaf[data-blocked=true] .card { filter: brightness(.69) saturate(.66); cursor: default; }
+.forest-hud .hud-dock .card[role=button]:focus-visible { outline: 3px solid var(--honey); }
+.hud-leaf:focus-within { z-index: 5; }
+.forest-hud .hud-dock[aria-busy=true] { cursor: progress; }
+@media (max-width: 760px), (max-height: 580px) {
+  .game-board .hud-actions button.action-btn { min-height: 36px; }
+  .turn-feedback { left: 9px; top: calc(var(--hud-top) + 48px); font-size: .76rem; }
+}
+@media (max-width: 380px) {
+  .game-board .hud-draw svg { display: none; }
+}
+@media (max-height: 510px) {
+  .turn-feedback { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-board .hud-turn.active { animation: turn-start .7s ease-out; }
+  .game-board .hud-fan .card, .game-board .hud-clearing .card { animation: hand-entry .24s ease-out; }
+  .game-board .turn-feedback { animation: move-feedback 3.2s ease both; }
+  .game-board .hud-dock[aria-busy=true] { animation: waiting-server .25s .3s ease forwards; }
+  .game-board .hud-actions :is(.hud-price, .step-count, .turn-hint, strong) { animation: hand-entry .16s ease-out; }
+  @keyframes turn-start { from { color: white; text-shadow: 0 0 12px #ffe683; } }
+  @keyframes hand-entry { from { opacity: .15; translate: 0 6px; } }
+  @keyframes waiting-server { to { opacity: .65; } }
+  @keyframes move-feedback {
+    0%,100% { opacity: 0; }
+    0% { translate: 0 5px; }
+    8%,88% { opacity: 1; translate: 0 0; }
+  }
+}
+.game-board .hud-strip button { flex: none; }
+.game-board .hud-price .payment-bonus { display: flex; align-items: center; gap: 4px; color: #c6e8b6; }
+.payment-bonus .game-icon { width: 16px; height: 16px; }
+.game-board .hud-leaf[data-match=true] .card:not(.cost-selected) {
+  outline: 2px dashed #d7ffb8;
+  box-shadow: 0 0 14px #a2eb877a;
+}
+@media (min-width: 540px) and (max-height: 510px) and (max-width: 810px) {
+  .game-board .hud-strip .hud-hand-toggle svg:first-child,
+  .game-board:lang(zh) .hud-strip .hud-public-toggle svg:first-child,
+  .game-board .hud-strip .hud-draw svg { display: none; }
+}

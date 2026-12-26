@@ -10,6 +10,10 @@ Multiplayer games open in 3D by default. Your hand, clearing and cave still use 
 
 In multiplayer, **Clearing** and **Hand** open and close independently. Scroll the upper row to browse face-up cards. Hover or press and hold to inspect a card in either row. Tap a clearing card to take it when drawing. On short landscape screens, both rows sit beside the forest.
 
+The action bar shows how many cards you can draw. With nine cards in hand you can draw one, and with ten you must play. Before placing a split card, tap another card to change your preview. A dashed outline marks payment cards that can earn a matching-symbol bonus. **Back** or Esc undoes one unconfirmed step. **Cancel** clears the whole preview. Planting a card face down as a sapling requires confirmation. Draws and confirmed moves are final.
+
+At game end, expand your score breakdown to review points. Open **Results** from your completed games to revisit the standings.
+
 | Action | Controls |
 | --- | --- |
 | Rotate and change camera height | Drag horizontally or vertically, or use A/D and ↑/↓ |

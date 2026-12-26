@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { socket } from '../services/socket';
 import Card from './Card';
 import { useForestStyle } from './forest/useForestStyle';
 import CardForest from './forest/CardForest';
 import { ArtSwitch, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
 import ForestView from './forest/ForestView';
-import { half, matchesSide, type Slot as ForestSlot } from './forest/composition';
+import { slots, half, matchesSide, type Slot as ForestSlot } from './forest/composition';
 import type {
     SerializedGameState,
     Player,
@@ -15,9 +15,11 @@ import type {
     ScoreBreakdownItem
 } from '../../../shared/types';
 import { LanguageSwitcher, useI18n } from '../i18n';
-import { translateCardText, translateSpeciesName } from '../data/cardTranslations.zh-CN';
+import { translateCardTag, translateCardText, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
 import GameIcon from './GameIcon';
-import { iconForDeck } from './gameIconData';
+import TurnFeedback from './TurnFeedback';
+import { bonusPayments, eligibleSpecies, standings, turnHint } from './turnFlow';
+import { iconForDeck, iconForTreeSymbol } from './gameIconData';
 
 interface SelectedPlacement {
     treeIndex: number;
@@ -25,6 +27,7 @@ interface SelectedPlacement {
 }
 
 interface GameProps {
+    connected: boolean;
     gameState: SerializedGameState;
     playerId: string | undefined;
     roomCode: string;
@@ -32,13 +35,15 @@ interface GameProps {
     onBackToGames: () => void;
 }
 
-export default function Game({ gameState, playerId, roomCode, onOpenRules, onBackToGames }: GameProps) {
+export default function Game({ connected, gameState, playerId, roomCode, onOpenRules, onBackToGames }: GameProps) {
     const { language, t } = useI18n();
     const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
     const [selectedSpeciesIndex, setSelectedSpeciesIndex] = useState<number>(0);
     const [selectedPlacement, setSelectedPlacement] = useState<SelectedPlacement | null>(null);
     const [costCardIds, setCostCardIds] = useState<number[]>([]);
-    const [submitting, setSubmitting] = useState(false);
+    const [request, setRequest] = useState<SerializedGameState>();
+    const [sapling, setSapling] = useState(false);
+    const locked = request === gameState || !connected;
     const [clearingCardIds, setClearingCardIds] = useState<number[]>([]);
     const [mode, setMode] = useState<HandMode>('fan');
     const playersMenu = useRef<HTMLDetailsElement>(null);
@@ -62,7 +67,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     const selectedCard = myPlayer?.hand.find((c: EnhancedCard) => c.cardId === selectedCardId);
     useEffect(() => {
         // A rejected play keeps the selected card, location and payment editable.
-        const unlock = () => setSubmitting(false);
+        const unlock = () => setRequest(undefined);
         socket.on('error', unlock);
         socket.on('disconnect', unlock);
         return () => {
@@ -70,6 +75,11 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
             socket.off('disconnect', unlock);
         };
     }, []);
+    const send = (event: 'draw_card' | 'resolve_pending_action' | 'play_card' | 'play_pending_card' | 'play_pending_paid_card', payload: object) => {
+        if (locked || !socket.connected || !isMyTurn) return;
+        setRequest(gameState);
+        socket.emit(event, payload);
+    };
     const pendingAction = gameState.pendingAction;
     const myPendingAction = pendingAction?.playerId === playerId ? pendingAction : undefined;
     const clearingPendingAction = myPendingAction?.kind === 'selectClearingCards' ? myPendingAction : undefined;
@@ -84,9 +94,10 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     const mulliganAction = myPendingAction?.kind === 'initialMulligan' ? myPendingAction : undefined;
     const drawSourceAction = myPendingAction?.kind === 'chooseDrawSource' ? myPendingAction : undefined;
     // Required selections temporarily reveal their cards without changing the player's layout.
-    const cave = caveOpen && !clearingPendingAction && !handSelectionPendingAction;
+    const requireHand = Boolean(handSelectionPendingAction || freePlayPendingAction || paidPlayPendingAction || mulliganAction);
+    const cave = caveOpen && !clearingPendingAction && !requireHand && !drawSourceAction;
     const clearing = !cave && (Boolean(clearingPendingAction) || (clearingOpen ?? gameState.clearing.length > 0));
-    const visibleMode = cave || (handSelectionPendingAction && mode === 'hidden') ? 'fan' : mode;
+    const visibleMode = cave || (requireHand && mode === 'hidden') ? 'fan' : mode;
     const openHand = (next: HandMode) => {
         setCaveOpen(false);
         setMode(next);
@@ -112,12 +123,18 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     };
 
     const pendingPrompt = (action: PendingAction) => {
-        if (action.kind === 'chooseDrawSource') return t('chooseTurnAction');
+        if (action.kind === 'chooseDrawSource') {
+            if (!gameState.clearing.length) return zh ? '空地没有牌，请从牌库抽取' : 'The clearing is empty. Draw from the deck.';
+            return t('chooseTurnAction');
+        }
         if (language === 'en') return action.prompt;
         switch (action.kind) {
             case 'initialMulligan': return '起始手牌中没有树，是否重抽？';
             case 'selectClearingCards': return '从林间空地选择卡牌';
-            case 'playFreeCard': return '免费打出一张符合条件的卡牌';
+            case 'playFreeCard':
+                if (action.eligibleSpecies) return '免费打出' + speciesName(action.eligibleSpecies);
+                if (action.eligibleTag) return '免费打出带「' + translateCardTag(action.eligibleTag) + '」符号的牌';
+                return '免费打出一张符合条件的卡牌';
             case 'playPaidCards': return '打出任意数量的卡牌';
             case 'exchangeHandForDeck': return '将手牌放入洞穴并抽取等量卡牌';
             case 'playSaplings': return '将任意数量的手牌作为树苗打出';
@@ -133,17 +150,39 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         setSelectedSpeciesIndex(0);
         setSelectedPlacement(null);
         setCostCardIds([]);
-        setSubmitting(false);
+        setSapling(false);
     };
 
-    // Keep the preview until the accepted move and updated hand arrive together.
-    if (selectedCardId !== null && myPlayer && !selectedCard) {
+    // Only clear the draft after the server accepts the action. Rejections unlock the same choices.
+    if ((request && request !== gameState) || (selectedCardId !== null && (!selectedCard || !isMyTurn))) {
+        setRequest(undefined);
         resetCardSelection();
         setClearingCardIds([]);
     }
 
+    const stepBack = () => {
+        if (sapling) setSapling(false);
+        else if (costCardIds.length) setCostCardIds(ids => ids.slice(0, -1));
+        else if (selectedPlacement) {
+            setSelectedPlacement(null);
+            setSelectedSpeciesIndex(0);
+        } else resetCardSelection();
+    };
+    const escape = useEffectEvent((event: KeyboardEvent) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || locked ||
+            document.querySelector('.rules-overlay, .grove-map, .species-info, .card-table[data-overview=true], .card-table[data-focus=true]')) return;
+        if (cave) setCaveOpen(false);
+        else if (!isViewingMyForest) setViewedForestPlayerId(playerId);
+        else if (selectedCard) stepBack();
+    });
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => escape(event);
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+
     const handleCardClick = (card: EnhancedCard) => {
-        if (!isMyTurn || submitting) return;
+        if (!isMyTurn || locked) return;
         if (handSelectionPendingAction) {
             setCostCardIds(current => current.includes(card.cardId)
                 ? current.filter(cardId => cardId !== card.cardId)
@@ -155,19 +194,13 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
 
         if (selectedCardId === card.cardId) {
             resetCardSelection();
-        } else if (selectedCardId && costCardIds.includes(card.cardId)) {
+        } else if (selectedCardId !== null && costCardIds.includes(card.cardId)) {
             // Remove from cost
             setCostCardIds(prev => prev.filter(id => id !== card.cardId));
-        } else if (selectedCardId) {
-            // A split card's forest position determines its played species and cost.
-            if (selectedCard?.isSplitCard && !selectedPlacement) return;
-            // Add to cost if we still need to pay
-            const requiredCost = freePlayPendingAction ? 0 : selectedCard?.species[selectedSpeciesIndex]?.speciesData.cost || 0;
-            if (costCardIds.length < requiredCost) {
-                setCostCardIds(prev => [...prev, card.cardId]);
-            }
+        } else if (selectedCard && !canSwitchCard) {
+            if (!sapling && !hasEnoughPayment) setCostCardIds(prev => [...prev, card.cardId]);
         } else {
-            // Select as card to play
+            // Until a slot is chosen, another card replaces the preview without paying.
             setViewedForestPlayerId(playerId);
             setSelectedCardId(card.cardId);
             setSelectedSpeciesIndex(0);
@@ -177,7 +210,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     };
 
     const handleStartDraw = (source: 'deck' | 'clearing', cardId?: number) => {
-        socket.emit('draw_card', { roomCode, source, cardId });
+        send('draw_card', { roomCode, source, cardId });
         setClearingCardIds([]);
     };
 
@@ -193,7 +226,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         }
         if (!clearingPendingAction) return;
         if (clearingPendingAction.count === 1) {
-            socket.emit('resolve_pending_action', { roomCode, cardIds: [cardId] });
+            send('resolve_pending_action', { roomCode, cardIds: [cardId] });
             return;
         }
         const selectionLimit = clearingPendingAction.count;
@@ -205,18 +238,16 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
 
     const handlePendingAction = (decline: boolean) => {
         if (!myPendingAction || !playerId) return;
-        socket.emit('resolve_pending_action', {
+        send('resolve_pending_action', {
             roomCode,
             cardIds: decline ? [] : handSelectionPendingAction ? costCardIds : clearingCardIds,
             decline
         });
-        setClearingCardIds([]);
-        resetCardSelection();
     };
 
     const handleTriggeredDraw = (choiceId?: string) => {
         if (!triggeredDrawAction || !playerId) return;
-        socket.emit('resolve_pending_action', {
+        send('resolve_pending_action', {
             roomCode,
             choiceId,
             decline: choiceId === undefined
@@ -225,7 +256,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
 
     const handleDrawSource = (choiceId: 'deck' | 'clearing', cardId?: number) => {
         if (!drawSourceAction || !playerId) return;
-        socket.emit('resolve_pending_action', {
+        send('resolve_pending_action', {
             roomCode,
             choiceId,
             cardIds: choiceId === 'clearing' ? [cardId ?? clearingCardIds[0]].filter((id): id is number => id !== undefined) : []
@@ -236,7 +267,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
 
     const handleCardChoices = (useEffect: boolean, useBonus: boolean) => {
         if (!cardChoiceAction || !playerId) return;
-        socket.emit('resolve_pending_action', {
+        send('resolve_pending_action', {
             roomCode,
             useEffect,
             useBonus
@@ -244,7 +275,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     };
 
     const handleSelectPlacement = (treeIndex: number, slot: ForestSlot) => {
-        if (!selectedCard || submitting) return;
+        if (!selectedCard || locked || sapling) return;
         setCaveOpen(false);
         const speciesIndex = half(slot);
         if (speciesIndex !== selectedSpeciesIndex) setCostCardIds([]);
@@ -252,11 +283,12 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         setSelectedPlacement({ treeIndex, slot });
     };
 
-    const handlePlayCard = (treeIndex?: number, slot?: ForestSlot, asSapling = false) => {
-        if (selectedCardId === null || !selectedCard || submitting || !socket.connected) return;
+    const handlePlayCard = () => {
+        const asSapling = sapling;
+        if (selectedCardId === null || !selectedCard || locked || !socket.connected) return;
 
-        const targetTreeIndex = asSapling ? undefined : treeIndex ?? selectedPlacement?.treeIndex;
-        const targetSlot = asSapling ? undefined : slot ?? selectedPlacement?.slot;
+        const targetTreeIndex = asSapling ? undefined : selectedPlacement?.treeIndex;
+        const targetSlot = asSapling ? undefined : selectedPlacement?.slot;
         if (selectedCard.isSplitCard && !asSapling && (targetTreeIndex === undefined || !targetSlot)) {
             return;
         }
@@ -265,16 +297,12 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         const requiredCost = asSapling || freePlayPendingAction
             ? 0
             : selectedCard.species[speciesIndex]?.speciesData.cost || 0;
-        if (costCardIds.length < requiredCost) {
-            alert(t('needCost', { required: requiredCost, selected: costCardIds.length }));
-            return;
-        }
+        if (!asSapling && costCardIds.length !== requiredCost) return;
 
         const playEvent = freePlayPendingAction
             ? 'play_pending_card'
             : paidPlayPendingAction ? 'play_pending_paid_card' : 'play_card';
-        setSubmitting(true);
-        socket.emit(playEvent, {
+        send(playEvent, {
             roomCode,
             cardId: selectedCardId,
             costCardIds: freePlayPendingAction || asSapling ? [] : costCardIds,
@@ -290,9 +318,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         if (!matchesSide(selectedCard, slot)) return false;
         const speciesIndex = half(slot);
         const species = selectedCard.species[speciesIndex];
-        if (freePlayPendingAction?.eligibleTag && !species.speciesData.tags.includes(freePlayPendingAction.eligibleTag)) return false;
-        if (freePlayPendingAction?.eligibleSpecies &&
-            species.speciesData.name.toLowerCase() !== freePlayPendingAction.eligibleSpecies.toLowerCase()) return false;
+        if (freePlayPendingAction && !eligibleSpecies(species, freePlayPendingAction)) return false;
         const existingCards = tree[slot] ?? [];
         if (species.speciesData.name === 'Cuckoo') {
             const existingSpecies = existingCards.map(placedCard =>
@@ -335,40 +361,82 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     const selectedName = selectedCard
         ? speciesName(selectedCard.species[selectedSpeciesIndex]?.name)
         : '';
-    const canClickClearing = isMyTurn && selectedCardId === null && Boolean(
+    const canClickClearing = !locked && isMyTurn && selectedCardId === null && Boolean(
         drawSourceAction || clearingPendingAction || (!pendingAction && myPlayer && myPlayer.hand.length < 10)
     );
-    const canClickHand = isMyTurn && Boolean(
+    const canClickHand = !locked && isMyTurn && Boolean(
         handSelectionPendingAction || freePlayPendingAction || paidPlayPendingAction || !gameState.pendingAction
     );
 
     if (!myPlayer) return <div>{language === 'zh-CN' ? '错误：游戏状态中找不到该玩家' : 'Error: Player not found in game state'}</div>;
 
-    if (gameState.gameEnded) {
-        return (
-            <div className="game-over">
-                <h1>{t('gameOver')}</h1>
-                <div className="final-scores">
-                    {gameState.players.map(p => (
-                        <div key={p.id}>
-                            {p.name}: {t('pointCount', { count: gameState.finalScores?.[p.id] ?? 0 })} {p.id === playerId ? `(${t('you')})` : ''}
-                        </div>
-                    ))}
+    const scoreDetails = <>
+        <div className="score-breakdown-list">
+            {!scoreBreakdown && <p className="score-breakdown-unavailable">{t('breakdownUnavailable')}</p>}
+            {scoreBreakdown?.items.map((item, index) => (
+                <div className={`score-breakdown-item ${item.points === 0 ? 'zero' : ''}`} key={`${item.kind}-${item.kind === 'butterflySet' ? item.setNumber : item.kind === 'cave' ? 'cave' : item.speciesName}-${index}`}>
+                    <span>
+                        <strong>{scoreItemTitle(item)}</strong>
+                        <small>{scoreItemDetail(item)}</small>
+                    </span>
+                    <b>{item.points > 0 ? '+' : ''}{item.points}</b>
                 </div>
-                <button onClick={onOpenRules}>{t('viewRules')}</button>
-                <button onClick={onBackToGames}>{t('backHome')}</button>
-            </div>
-        );
+            ))}
+        </div>
+        <div className="score-breakdown-total">
+            <span>{t('totalScore')}</span>
+            <strong>{scoreBreakdown?.total ?? gameState.myScore}</strong>
+        </div>
+    </>;
+
+    if (gameState.gameEnded) {
+        const results = standings(gameState.players, gameState.finalScores);
+        return <main className="game-over">
+            <p>{zh ? '房间' : 'Room'} · {roomCode} · {t('winterCount', { count: gameState.winterCardsDrawn })}</p>
+            <h1>{t('gameOver')}</h1>
+            <ol className="final-scores" aria-label={zh ? '最终排名' : 'Final standings'}>
+                {results.map(({ player, rank, score }) => (
+                    <li key={player.id} data-first={rank === 1}>
+                        <b>#{rank}</b><span>{player.name} {player.id === playerId && '(' + t('you') + ')'}</span>
+                        <strong>{t('pointCount', { count: score })}</strong>
+                    </li>
+                ))}
+            </ol>
+            <details className="result-detail">
+                <summary>{t('myScore')} · {t('scoreBreakdown')}</summary>
+                {scoreDetails}
+            </details>
+            <button className="account-primary" onClick={onBackToGames}>{t('backHome')}</button>
+            <button className="account-link" onClick={onOpenRules}>{t('viewRules')}</button>
+        </main>;
     }
 
     const Board = flat || unavailable ? CardForest : ForestView;
     const showPlacement = selectedCard?.isSplitCard && !selectedPlacement;
-    const canConfirm = hasEnoughPayment && !showPlacement && isViewingMyForest;
+    const insufficient = effectiveCost > myPlayer.hand.length - 1;
+    const symbol = selectedCard?.species[selectedSpeciesIndex]?.treeSymbol;
+    const matching = selectedCard && !showPlacement && !sapling && !freePlayPendingAction && !insufficient
+        ? bonusPayments(myPlayer.hand, selectedCard, selectedSpeciesIndex) : undefined;
+    const bonusPossible = matching && matching.length >= effectiveCost && costCardIds.every(id => matching.includes(id));
+    const hasSpot = showPlacement && myPlayer.forest.some(tree => slots.some(slot => canPlaceInSlot(tree, slot)));
+    const canConfirm = !locked && hasEnoughPayment && !showPlacement && isViewingMyForest;
     const playLabel = freePlayPendingAction ? t('playFree', { name: selectedName })
         : selectedCard?.orientation === 'Tree' ? t('plantPay', { name: selectedName, cost: effectiveCost })
         : t('playPay', { name: selectedName, cost: effectiveCost });
-    const showActions = !isViewingMyForest || (isMyTurn && (selectedCard || pendingAction));
-    const actions = submitting ? <strong>{zh ? '正在出牌…' : 'Playing…'}</strong> : showActions && <>
+    const canSwitchCard = !sapling && (showPlacement || insufficient || (!selectedPlacement && effectiveCost === 0));
+    const canPick = (card: EnhancedCard) => {
+        if (selectedCard && !canSwitchCard) return card === selectedCard ||
+            (!sapling && (costCardIds.includes(card.cardId) || !hasEnoughPayment));
+        return !freePlayPendingAction || card.species.some(side => eligibleSpecies(side, freePlayPendingAction));
+    };
+    const freeChoice = freePlayPendingAction && myPlayer.hand.some(canPick);
+    const idle = isMyTurn && !selectedCard && !pendingAction && isViewingMyForest && !cave;
+    const showActions = idle || !isViewingMyForest || (isMyTurn && (selectedCard || pendingAction));
+    const actions = showActions && <>
+        {idle && <span className="turn-hint">
+            <HudIcon name={myPlayer.hand.length === 10 ? 'fan' : 'cards'} />
+            {turnHint(myPlayer.hand.length, gameState.clearing.length, zh)}
+        </span>}
         {!isViewingMyForest && <>
             <strong>{t('playerForest', { name: viewedForestPlayer?.name ?? '' })}</strong>
             <button className="action-btn primary" onClick={() => setViewedForestPlayerId(playerId)}>{t('myForestTab')}</button>
@@ -387,10 +455,15 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         )}
         {isMyTurn && drawSourceAction && (
             <div className="pending-action">
-                <strong>{pendingPrompt(drawSourceAction)}</strong>
-                <button className="action-btn primary" onClick={() => handleDrawSource('deck')}>
-                    {t('takeDeckNow')}
-                </button>
+                <div className="draw-step">
+                    <span className="step-count">{drawSourceAction.canCancel ? '1/' + drawSourceAction.remaining : '2/2'}</span>
+                    <strong>{pendingPrompt(drawSourceAction)}</strong>
+                </div>
+                {!clearing && gameState.clearing.length > 0 && (
+                    <button className="action-btn" onClick={() => setClearingOpen(true)}>
+                        {zh ? '展开空地' : 'Show clearing'}
+                    </button>
+                )}
                 {drawSourceAction.canCancel && (
                     <button className="action-btn" onClick={() => handlePendingAction(true)}>
                         {t('backTurn')}
@@ -401,14 +474,15 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         {isMyTurn && clearingPendingAction && (
             <div className="pending-action">
                 <strong>{pendingPrompt(clearingPendingAction)}</strong>
-                <span>{t('selectExact', { count: clearingPendingAction.count })}</span>
-                <button
+                <span className="step-count">{clearingCardIds.length}/{clearingPendingAction.count}</span>
+                <span>{clearingPendingAction.destination === 'cave' ? (zh ? '移入洞穴' : 'To cave') : (zh ? '加入手牌' : 'To hand')}</span>
+                {clearingPendingAction.count > 1 && <button
                     className="action-btn primary"
                     disabled={clearingCardIds.length !== clearingPendingAction.count}
                     onClick={() => handlePendingAction(false)}
                 >
                     {t('confirmSelection')}
-                </button>
+                </button>}
                 {clearingPendingAction.optional && (
                     <button className="action-btn" onClick={() => handlePendingAction(true)}>
                         {t('decline')}
@@ -416,21 +490,21 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
                 )}
             </div>
         )}
-        {isMyTurn && freePlayPendingAction && (
+        {isMyTurn && freePlayPendingAction && !selectedCard && (
             <div className="pending-action">
                 <strong>{pendingPrompt(freePlayPendingAction)}</strong>
-                {!selectedCard && <span>{t('selectEligible')}</span>}
+                <span>{freeChoice ? t('selectEligible') : (zh ? '没有符合条件的手牌' : 'No matching cards in hand')}</span>
                 {freePlayPendingAction.optional && (
-                    <button className="action-btn" onClick={() => handlePendingAction(true)}>
-                        {freePlayPendingAction.repeatable ? t('done') : t('decline')}
+                    <button className={freeChoice ? 'action-btn' : 'action-btn primary'} onClick={() => handlePendingAction(true)}>
+                        {!freeChoice || freePlayPendingAction.repeatable ? t('done') : t('decline')}
                     </button>
                 )}
             </div>
         )}
-        {isMyTurn && paidPlayPendingAction && (
+        {isMyTurn && paidPlayPendingAction && !selectedCard && (
             <div className="pending-action">
                 <strong>{pendingPrompt(paidPlayPendingAction)}</strong>
-                {!selectedCard && <span>{t('paidPlayHelp')}</span>}
+                <span>{t('paidPlayHelp')}</span>
                 <button className="action-btn" onClick={() => handlePendingAction(true)}>
                     {t('done')}
                 </button>
@@ -463,7 +537,8 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         {isMyTurn && takeAllPendingAction && (
             <div className="pending-action">
                 <strong>{pendingPrompt(takeAllPendingAction)}</strong>
-                <span>{t('matchingMove')}</span>
+                <span>{myPlayer.hand.length + takeAllPendingAction.count > 10
+                    ? (zh ? '超过 10 张手牌上限' : 'Exceeds the 10-card hand limit') : t('matchingMove')}</span>
                 <button
                     className="action-btn primary"
                     disabled={myPlayer.hand.length + takeAllPendingAction.count > 10}
@@ -505,12 +580,12 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
                     </button>
                 )}
                 {cardChoiceAction.effectText && (
-                    <button className="action-btn" onClick={() => handleCardChoices(true, false)}>
+                    <button className={cardChoiceAction.bonusText ? 'action-btn' : 'action-btn primary'} onClick={() => handleCardChoices(true, false)}>
                         {t('useEffectOnly')}
                     </button>
                 )}
                 {cardChoiceAction.bonusText && (
-                    <button className="action-btn" onClick={() => handleCardChoices(false, true)}>
+                    <button className={cardChoiceAction.effectText ? 'action-btn' : 'action-btn primary'} onClick={() => handleCardChoices(false, true)}>
                         {t('useBonusOnly')}
                     </button>
                 )}
@@ -521,24 +596,38 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         )}
 
         {isMyTurn && pendingAction && !myPendingAction && <span>{t('waitingPending')}</span>}
-        {isMyTurn && selectedCard && <>
-            {showPlacement ? <strong>{zh ? '在森林中选择高亮位置' : 'Choose a highlighted spot in the forest'}</strong>
+        {isMyTurn && selectedCard && isViewingMyForest && (sapling ? <>
+            <strong>{zh ? '背面朝上种下，免付费用且不触发能力' : 'Plant face down for free, without abilities'}</strong>
+            <button className="action-btn primary" onClick={handlePlayCard}>{zh ? '确认种树苗' : 'Plant sapling'}</button>
+            <button className="action-btn" onClick={stepBack}>{zh ? '返回' : 'Back'}</button>
+        </> : <>
+            {showPlacement ? <strong>{hasSpot
+                ? (zh ? '选择高亮位置，确定要打出的物种' : 'Pick a highlighted spot to choose a species')
+                : !myPlayer.forest.length ? (zh ? '需要先种树才能放置物种' : 'Plant a tree before placing a species')
+                    : (zh ? '森林中没有适合这张牌的位置' : 'No matching spot in your forest')}</strong>
                 : <>
                     <div className="hud-price">
                         <strong>{selectedName}{selectedPlacement && ' · #' + (selectedPlacement.treeIndex + 1)}</strong>
                         {effectiveCost > 0 && <span>
-                            {zh ? '选择手牌支付' : 'Select cards to pay'} · {costCardIds.length}/{effectiveCost}
+                            {insufficient ? (zh ? '其他手牌不足，无法支付' : 'Not enough other cards to pay')
+                                : hasEnoughPayment ? (zh ? '已选齐支付牌' : 'Payment ready') : (zh ? '选择其他手牌支付' : 'Select other cards to pay')}
+                            {' · '}{costCardIds.length}/{effectiveCost}
+                        </span>}
+                        {matching && symbol && <span className="payment-bonus">
+                            <GameIcon name={iconForTreeSymbol(symbol)} />
+                            {bonusPossible ? hasEnoughPayment ? (zh ? '可使用奖励' : 'Bonus available')
+                                : zh ? '全部用' + translateTreeSymbol(symbol) + '支付可获奖励' : 'Pay with ' + symbol + ' for bonus'
+                                : zh ? '本次支付无奖励' : 'No bonus with this payment'}
                         </span>}
                     </div>
-                    <button className="action-btn primary" disabled={!canConfirm} onClick={() => handlePlayCard()}>
-                        {playLabel}
-                    </button>
+                    <button className="action-btn primary" disabled={!canConfirm} onClick={handlePlayCard}>{playLabel}</button>
                 </>}
-            {!pendingAction && <button className="action-btn" onClick={() => handlePlayCard(undefined, undefined, true)}>
-                {t('playSapling')}
+            {(selectedPlacement || costCardIds.length > 0) && <button className="action-btn" onClick={stepBack}>
+                <HudIcon name="back" />{zh ? '上一步' : 'Back'}
             </button>}
+            {!pendingAction && <button className="action-btn" onClick={() => setSapling(true)}>{t('playSapling')}</button>}
             <button className="action-btn subtle" onClick={resetCardSelection}>{t('cancelPlay')}</button>
-        </>}
+        </>)}
     </>;
 
     const clearingLabel = zh ? '林间空地' : 'Clearing';
@@ -558,7 +647,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
                 aria-label={canClickClearing && !clearingPendingAction ? t('clickClearingToTake') : clearingLabel}>
                 {!gameState.clearing.length && <span>{t('empty')}</span>}
                 {gameState.clearing.map(item => <Card key={item.cardId} card={item} preview
-                    isCostSelected={clearingCardIds.includes(item.cardId)}
+                    isCostSelected={clearingPendingAction && clearingPendingAction.count > 1 ? clearingCardIds.includes(item.cardId) : undefined}
                     onClick={canClickClearing ? () => handleClearingCardClick(item.cardId) : undefined} />)}
             </div>
         </section>
@@ -575,14 +664,14 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
             </div>
         </section>
     ) : undefined;
-    const lockDrawer = Boolean(clearingPendingAction || handSelectionPendingAction || submitting);
+    const lockDrawer = Boolean(clearingPendingAction || requireHand || drawSourceAction || locked);
     const drawLabel = drawSourceAction ? t('takeDeckNow') : t('drawDeck');
     const controls = <>
         <button className="hud-accent hud-draw" aria-label={drawLabel}
             title={t('deckCount', { count: gameState.deckCount })}
             onClick={() => drawSourceAction ? handleDrawSource('deck') : handleStartDraw('deck')}
-            disabled={!isMyTurn || myPlayer.hand.length >= 10 || Boolean(selectedCard || (pendingAction && !drawSourceAction))}>
-            <HudIcon name="cards" /><span className="hud-wide">{zh ? '抽牌' : 'Draw'}</span> {gameState.deckCount}
+            disabled={locked || !isMyTurn || myPlayer.hand.length >= 10 || Boolean(selectedCard || (pendingAction && !drawSourceAction))}>
+            <HudIcon name="cards" /><span>{zh ? '抽牌' : 'Draw'}</span> {gameState.deckCount}
         </button>
         <button className="hud-public-toggle" disabled={Boolean(clearingPendingAction)}
             aria-expanded={clearing} aria-controls={clearing ? 'clearing' : undefined} aria-label={clearingLabel}
@@ -600,7 +689,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     return <main className="game-board forest-play forest-hud" data-hand={visibleMode}>
         <HudHeader>
             <div className="hud-cluster">
-                <span className={'hud-turn' + (isMyTurn ? ' active' : '')}>
+                <span role="status" key={activePlayer?.id} className={'hud-turn' + (isMyTurn ? ' active' : '')}>
                     {isMyTurn ? zh ? '轮到你' : 'Your turn' : t('waitingFor', { name: activePlayer?.name ?? '' })}
                 </span>
                 <details name="hud" className="score-panel">
@@ -612,22 +701,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
                     </summary>
                     <div className="score-breakdown">
                         <h3>{t('scoreBreakdown')}</h3>
-                        <div className="score-breakdown-list">
-                            {!scoreBreakdown && <p className="score-breakdown-unavailable">{t('breakdownUnavailable')}</p>}
-                            {scoreBreakdown?.items.map((item, index) => (
-                                <div className={`score-breakdown-item ${item.points === 0 ? 'zero' : ''}`} key={`${item.kind}-${item.kind === 'butterflySet' ? item.setNumber : item.kind === 'cave' ? 'cave' : item.speciesName}-${index}`}>
-                                    <span>
-                                        <strong>{scoreItemTitle(item)}</strong>
-                                        <small>{scoreItemDetail(item)}</small>
-                                    </span>
-                                    <b>{item.points > 0 ? '+' : ''}{item.points}</b>
-                                </div>
-                            ))}
-                        </div>
-                        <div className="score-breakdown-total">
-                            <span>{t('totalScore')}</span>
-                            <strong>{scoreBreakdown?.total ?? gameState.myScore}</strong>
-                        </div>
+                        {scoreDetails}
                     </div>
                 </details>
 
@@ -665,25 +739,27 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
                         ))}
                         <LanguageSwitcher />
                         {!flat && !unavailable && <ArtSwitch painted={painted} choose={setPainted} />}
-                        <button onClick={onOpenRules}>{t('rules')}</button>
+                        <button onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); onOpenRules(); }}>{t('rules')}</button>
                         <button onClick={onBackToGames}>{t('backHome')}</button>
                     </div>
                 </details>
             </div>
         </HudHeader>
+        <TurnFeedback state={gameState} playerId={myPlayer.id} />
         <section className="hud-scene">
             <Board painted={painted} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
-                selected={isViewingMyForest ? selectedCard : undefined}
+                selected={isViewingMyForest && !sapling ? selectedCard : undefined}
                 placement={isViewingMyForest ? selectedPlacement : undefined}
-                available={canPlaceInSlot} onPlace={handleSelectPlacement}
-                onPlant={isViewingMyForest && hasEnoughPayment && !submitting ? () => handlePlayCard() : undefined}
-                free={Boolean(freePlayPendingAction)} readOnly={!isViewingMyForest}
+                available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side)} onPlace={handleSelectPlacement}
+                onPlant={canConfirm && !sapling ? handlePlayCard : undefined}
+                free={Boolean(freePlayPendingAction)} readOnly={!isViewingMyForest || !isMyTurn}
                 onFailed={() => setUnavailable(true)} />
         </section>
-        <HandDock cards={myPlayer.hand} selected={selectedCard} payments={costCardIds}
-            speciesIndex={showPlacement ? undefined : selectedSpeciesIndex}
-            onPick={canClickHand && !submitting ? handleCardClick : undefined} mode={visibleMode} onMode={openHand}
+        <HandDock cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
+            matches={bonusPossible && !hasEnoughPayment ? matching : undefined}
+            speciesIndex={showPlacement || sapling ? undefined : selectedSpeciesIndex}
+            onPick={canClickHand ? handleCardClick : undefined} mode={visibleMode} onMode={openHand}
             actions={actions} controls={controls}
-            trays={{ clearing: publicCards, cave: drawer, requireHand: Boolean(handSelectionPendingAction) }} />
+            trays={{ clearing: publicCards, cave: drawer, requireHand }} />
     </main>;
 }
