@@ -5,6 +5,7 @@ import Lobby from './components/Lobby';
 import Game from './components/Game';
 import CardGallery from './components/CardGallery';
 import RulesPage from './components/RulesPage';
+import Practice from './components/forest/Practice';
 import AuthScreen from './components/AuthScreen';
 import AccountHome from './components/AccountHome';
 import { LanguageSwitcher, useI18n } from './i18n';
@@ -13,6 +14,7 @@ import './App.css';
 
 function App() {
   const { t } = useI18n();
+  const [practice, setPractice] = useState(false);
   const [loading, setLoading] = useState(true);
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -86,14 +88,15 @@ function App() {
   };
 
   if (loading) return <main className="loading-screen">Forest Shuffle…</main>;
-  if (!account) return <><div className="status-bar"><LanguageSwitcher /></div><AuthScreen onAuthenticated={setAccount} /></>;
+  if (practice) return <Practice onExit={() => setPractice(false)} />;
+  if (!account) return <><div className="status-bar"><LanguageSwitcher /></div><AuthScreen onPractice={() => setPractice(true)} onAuthenticated={setAccount} /></>;
 
   return <>
     <div className="status-bar"><LanguageSwitcher /><span>{t('status')}: {isConnected ? t('connected') : t('disconnected')}</span></div>
     {gameStarted && gameState && roomCode ? <Game gameState={gameState} playerId={playerId} roomCode={roomCode} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} />
       : roomCode ? <Lobby roomCode={roomCode} players={players} isHost={isHost} playerId={playerId} onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} />
       : showGallery ? <CardGallery onBack={() => setShowGallery(false)} />
-      : <AccountHome account={account} games={games} onAccountChange={setAccount} onCreate={() => socket.emit('create_game')} onJoin={code => socket.emit('join_game', { roomCode: code })} onOpen={code => socket.emit('open_game', { roomCode: code })} onLogout={logout} onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setShowRules(true)} />}
+      : <AccountHome onPractice={() => setPractice(true)} account={account} games={games} onAccountChange={setAccount} onCreate={() => socket.emit('create_game')} onJoin={code => socket.emit('join_game', { roomCode: code })} onOpen={code => socket.emit('open_game', { roomCode: code })} onLogout={logout} onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setShowRules(true)} />}
     {showRules && <RulesPage returnLabel={gameStarted ? t('backToGame') : t('backToLobby')} onClose={() => setShowRules(false)} />}
   </>;
 }

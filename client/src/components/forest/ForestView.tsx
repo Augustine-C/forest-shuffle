@@ -1,0 +1,162 @@
+import { getCardArtwork } from '../cardArtwork';
+import ForestMap from './ForestMap';
+import { useEffect, useEffectEvent, useState } from 'react';
+import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
+import { translateCardText, translateSpeciesName } from '../../data/cardTranslations.zh-CN';
+import { useI18n } from '../../i18n';
+import { compose, half, slots, heightOf, offset, plot, type Slot, type Figure } from './composition';
+import Scene from './Scene';
+
+interface ForestViewProps {
+  forest: PlacedTree[];
+  selected?: EnhancedCard;
+  placement?: { treeIndex: number; slot: Slot } | null;
+  available: (tree: PlacedTree, side: Slot) => boolean;
+  onPlace: (index: number, side: Slot) => void;
+  onPlant?: () => void;
+  onFailed?: () => void;
+  readOnly?: boolean;
+  free?: boolean;
+}
+
+function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free}: ForestViewProps) {
+  const { language, t } = useI18n();
+  const zh = language === 'zh-CN';
+  const label = (name: string) => zh ? translateSpeciesName(name) : name;
+  const [focus, setFocus] = useState(0);
+  const [detail, setDetail] = useState<string>();
+  const [mode,setMode] = useState<'tree'|'forest'|'canopy'>('forest');
+  const [close, setClose] = useState(false);
+  const [map,setMap] = useState(false);
+  const [names,setNames] = useState(false);
+  const [previous, setPrevious] = useState(forest.length);
+  const [card,setCard] = useState(selected?.cardId);
+  const planting = selected?.orientation === 'Tree';
+  function inspect(id?:string, zoom = false) {
+    setDetail(id);
+    setClose(zoom);
+  }
+  function travel(i:number) {
+    setFocus(i);
+    inspect();
+    setMap(false);
+  }
+  if (previous !== forest.length) {
+    setPrevious(forest.length);
+    travel(forest.length>previous?forest.length-1:0);
+  }
+  if (selected?.cardId!==card) {
+    setCard(selected?.cardId);
+    inspect();
+    setMap(false);
+    const eligible = selected?.isSplitCard && ((tree:PlacedTree)=>slots.some(s=>available(tree,s)));
+    if (eligible && forest.length && (!forest[focus] || !eligible(forest[focus]))) setFocus(Math.max(0,forest.findIndex(eligible)));
+    if (selected) setMode('forest');
+  }
+  const index = planting ? forest.length : Math.min(Math.max(0,forest.length-1),focus);
+  const tree = forest[index];
+  const figures = compose(forest, index, selected, placement?.treeIndex === index ? placement.slot : undefined,available);
+  const trees = figures.filter(f=>!f.slot);
+  const active = figures.filter(f=>f.treeIndex===index);
+  const target = active.find(f=>f.id===detail);
+  const side = target?.slot;
+  const group = side && tree?.[side];
+  const item = group?.find(i=>String(i.card.cardId)===detail);
+  const original = item?.card ?? tree?.tree;
+  const species = original?.species[item?.speciesIndex ?? 0];
+  const title = planting ? label(selected.species[0].name)
+    : tree?.isSapling ? t('sapling') : tree ? label(tree.tree.species[0].name) : '';
+  const step = (by: number) => travel((index+by+forest.length)%forest.length);
+  const pick = (figure?: Figure, zoom=false) => {
+    if (planting || figure?.treeIndex===undefined || figure.ghost) return inspect();
+    setFocus(figure.treeIndex);
+    if (selected) return;
+    inspect(figure.id,zoom);
+  };
+  const directions = zh ? {left:'左', right:'右', top:'上', bottom:'下'} :
+    {left:'Left', right:'Right', top:'Top', bottom:'Bottom'};
+  const mapTitle=zh?'森林地图':'Forest map';
+  const mapButton = !planting && !!tree;
+  const back = () => map ? setMap(false) : close ? setClose(false) : inspect();
+  const shortcut = useEffectEvent((e:KeyboardEvent)=>{
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input,textarea,select')) return;
+    if (e.key==='Escape') back();
+    if (mapButton && e.key.toLowerCase()==='m') setMap(!map);
+    if (mapButton && !map && forest.length>1 && ['ArrowLeft','ArrowRight'].includes(e.key)) {
+      step(e.key==='ArrowLeft'?-1:1);
+      e.preventDefault();
+    }
+  });
+  useEffect(()=>{
+    const onKey=(e:KeyboardEvent)=>shortcut(e);
+    window.addEventListener('keydown',onKey);
+    return ()=>window.removeEventListener('keydown',onKey);
+  },[]);
+  const choices = tree && selected?.isSplitCard && slots.filter(s=>available(tree,s));
+  const anchors = {left:[-2.1,1.13,1],right:[2.1,1.13,1],top:[0,2.92,1.46],bottom:[0,.42,2.18]} as const;
+  return <Scene figures={figures} view={{index,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
+    <div className="glade-tools">
+      {mapButton && <button title={mapTitle} aria-label={mapTitle} onClick={()=>setMap(true)}>
+        <svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/></svg>
+        <span>{zh?'地图':'Map'}</span>
+      </button>}
+      {close ? <button onClick={back}>‹ {zh?'返回':'Back'}</button> :
+        <select aria-label={zh?'视角':'Camera angle'} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
+          <option value="forest">{zh?'林间':'Ground'}</option>
+          <option value="tree">{zh?'全树':'Whole tree'}</option>
+          <option value="canopy">{zh?'树冠':'Canopy'}</option>
+        </select>}
+      <button title={zh?'物种名称':'Species labels'} aria-pressed={names} onClick={()=>setNames(!names)}>
+        <svg viewBox="0 0 24 24"><path d="M3 3h9l10 10-9 9L3 12Z"/><circle cx="8" cy="8" r="1.3"/></svg>
+      </button>
+    </div>
+    {title && <nav className="tree-nav" aria-label={t('trees')}>
+      {!planting && forest.length>1 && <button onClick={()=>step(-1)} aria-label={zh?'上一棵':'Previous tree'}>‹</button>}
+      <button disabled={planting || !!selected} onClick={()=>inspect(detail===trees[index].id?undefined:trees[index].id)}>
+        <strong>{title}</strong>{!planting && <small>{index+1} / {forest.length}</small>}
+      </button>
+      {!planting && forest.length>1 && <button onClick={()=>step(1)} aria-label={zh?'下一棵':'Next tree'}>›</button>}
+    </nav>}
+    {!tree && !planting && <div className="glade-notice">{readOnly?t('emptyForest'):t('noTrees')}</div>}
+    {choices && !choices.length && <div className="glade-notice">{zh?'这棵树没有可放置的位置。':'No matching spot on this tree.'}</div>}
+    <div className="markers">
+      {planting && <button className="world-tag target" data-anchor={offset(plot(index),[0,.8,1]).join(',')} disabled={!onPlant} onClick={onPlant}>
+        {onPlant?(zh?'在这里种植':'Plant here'):(zh?'选择手牌支付费用':'Select cards to pay')}
+      </button>}
+      {choices && choices.map(side=>{
+        const choice = selected!.species[half(side)];
+        const chosen = placement?.slot===side && placement.treeIndex===index;
+        return <button key={side} className={'world-tag target'+(chosen?' chosen':'')} data-slot={side}
+          data-anchor={offset(plot(index),[...anchors[side]]).join(',')} aria-pressed={chosen} onClick={()=>onPlace(index,side)}>
+          <small>{chosen?'✓':'+'} {directions[side]} {!free && ' · '+t('cost')+' '+choice.speciesData.cost}</small>
+          {label(choice.name)}
+        </button>;
+      })}
+      {names && !selected && !close && active.map(f=>{
+        if(!f.slot) return null;
+        const items=tree[f.slot]!;
+        if(f.id!==String(items[0].card.cardId)) return null;
+        return <button className="world-tag" key={f.id} data-slot={f.slot} data-anchor={offset(f.at,[0,heightOf(f)+.08,0]).join(',')}
+          onClick={()=>pick(f)}>{label(items[0].card.species[items[0].speciesIndex].name)}{items.length>1 && ' ×'+items.length}</button>;
+      })}
+    </div>
+    {target && original && species && <aside className="species-info" data-zoom={close}>
+      <button className="info-close" aria-label={t('closeDetails')} onClick={()=>inspect()}>×</button>
+      {(!tree.isSapling || item) && <div className="original-card" style={getCardArtwork(original)}/>}
+      <strong>{side?label(species.name):title}</strong>
+      {group && group.length>1 && <div>{group.map((g,i)=><button key={i} aria-pressed={g===item} onClick={()=>inspect(String(g.card.cardId),close)}>{i+1}</button>)}</div>}
+      {(!tree.isSapling || item) && <>
+        <small>{t('cost')} {species.speciesData.cost}</small>
+        {(['effect','bonus','points'] as const).map(kind=>species.speciesData[kind] && <p key={kind}>
+          <b>{t(kind)}</b> · {zh?translateCardText(species.speciesData[kind],kind):species.speciesData[kind]}
+        </p>)}
+      </>}
+      <button onClick={()=>setClose(!close)}>{close?(zh?'返回':'Back'):(zh?'特写':'Close-up')}</button>
+      <a href={'/guide.html#'+target.name} target="_blank" rel="noreferrer">{zh?'图鉴':'Field guide'} ↗</a>
+    </aside>}
+    {map && mapButton && <ForestMap forest={forest} trees={trees} index={index} label={label}
+      travel={travel} available={selected?.isSplitCard?available:undefined} zh={zh}/>}
+  </Scene>;
+}
+
+export default ForestView;

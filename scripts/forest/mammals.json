@@ -1,0 +1,137 @@
+{
+  "FallowDeer": {
+    "design": "Each antler widens into a flat palm edged with short points. Rows of cream spots follow the curve of the chestnut flanks, with a pale stripe just above the belly.",
+    "arrival": "The deer steps in with its antlers dipping toward the ground.",
+    "idle": "It lowers its muzzle and flicks its ears."
+  },
+  "RedDeer": {
+    "design": "The stag’s antlers sweep back over its shoulders, with long tines rising from each beam. A dark, shaggy mane runs down the neck and meets the russet coat at the chest.",
+    "arrival": "The stag strides in and lifts its chin.",
+    "idle": "It tips its antlers back as it raises its muzzle."
+  },
+  "RoeDeer": {
+    "design": "The buck’s short antlers fork just above its wide, pointed ears. Slender legs end in dark split hooves. From behind, a tiny tail sits against a pale patch on the rump.",
+    "arrival": "The buck takes light steps on narrow cloven hooves.",
+    "idle": "Its broad ears swivel as it looks around."
+  },
+  "CapraIbex": {
+    "design": "Two heavy horns arch over the ibex’s back. Raised ridges line the curves from the thick bases toward the narrow tips. A short beard hangs below the jaw, just above a pale throat.",
+    "arrival": "The ibex steps onto a rock and steadies its head.",
+    "idle": "Its horns turn together as it surveys the clearing."
+  },
+  "RupicapraRupicapra": {
+    "design": "The chamois has slender black horns that rise almost straight before curling back at the tips. Dark bands run across the eyes on either side of a cream face. The neck and lower legs are almost black.",
+    "arrival": "The chamois picks its way onto a rock.",
+    "idle": "It turns its striped face and flicks its ears."
+  },
+  "WildBoar": {
+    "design": "Ivory tusks curve up on either side of the boar’s long, flat-ended snout. A ridge of coarse bristles follows the high shoulders and fades into the brown coat along the back.",
+    "arrival": "The boar moves forward with its tusks low.",
+    "idle": "It dips its snout as if testing the ground."
+  },
+  "WildBoarFemale": {
+    "design": "The sow’s grey-brown back slopes from a bristly shoulder ridge to a thin, drooping tail. Her low head tapers into a long snout with a dark, rounded nose. Small cloven hooves sit beneath the deep body.",
+    "arrival": "The sow walks in with her snout close to the ground.",
+    "idle": "She lowers her head and turns her ears."
+  },
+  "Squeaker": {
+    "design": "Pale gold bands ripple along the piglet’s tawny sides from shoulder to rump. Its short snout ends in a round pink disc with two dark nostrils.",
+    "arrival": "The piglet trots in on short legs.",
+    "idle": "It looks around with a twitch of its tail."
+  },
+  "SqueakerEdge": {
+    "design": "Deep brown stripes follow the length of this piglet’s sandy coat. The head turns slightly to one side, showing the pink nose and the dark inner folds of the pointed ears.",
+    "arrival": "The piglet takes a few quick steps into the clearing.",
+    "idle": "Its pointed ears flick as its snout turns."
+  },
+  "RedFox": {
+    "design": "The fox’s russet coat gives way to a pale bib under the chin and dark stockings on all four legs. Its long brush widens behind the hindquarters, then tapers to a white tip.",
+    "arrival": "The fox steps lightly forward, its brush swinging behind it.",
+    "idle": "It dips its nose and lifts the white tip of its tail."
+  },
+  "Wolf": {
+    "design": "A dark saddle runs along the wolf’s spine and blends into tawny flanks. Tufts of pale fur fan out below the cheeks. The heavy tail hangs low and darkens toward the tip.",
+    "arrival": "The wolf strides in and raises its long muzzle.",
+    "idle": "It lifts its nose to the air as its tail sways."
+  },
+  "Lynx": {
+    "design": "Black tufts extend well beyond the tips of the pointed ears. A pale ruff spreads below the cheeks, and dark spots scatter across the golden flanks. The short tail ends in a dark cap.",
+    "arrival": "The lynx pads in on broad, pale paws.",
+    "idle": "Its black ear tufts quiver as its head turns."
+  },
+  "EuropeanWildcat": {
+    "design": "A dark line traces the wildcat’s spine, with narrow tabby stripes curving down both flanks. Broad rings wrap around the thick tail all the way to its blunt, dark tip.",
+    "arrival": "The wildcat steps forward with its tail held low.",
+    "idle": "Its ringed tail moves slowly from side to side."
+  },
+  "BeechMarten": {
+    "design": "A cream bib spreads from the marten’s throat onto its chest. The warm brown body stretches low between short, dark legs, and a long brush trails behind.",
+    "arrival": "The marten slips in close to the ground.",
+    "idle": "It turns its narrow head as its long tail swings."
+  },
+  "EuropeanPolecat": {
+    "design": "The polecat’s dark eye mask sits above a pale muzzle edged with whiskers. Chocolate shoulders and hindquarters frame a lighter band of fur across the middle of its long body.",
+    "arrival": "The polecat walks in low on short legs.",
+    "idle": "Its masked face turns above its dark forepaws."
+  },
+  "Raccoon": {
+    "design": "A black mask spans the raccoon’s eyes, bordered above and below by pale fur. Grey-brown shoulders slope toward five-toed paws. Alternating dark and light rings encircle the bushy tail.",
+    "arrival": "It moves forward on five-toed paws.",
+    "idle": "Its striped tail sways as it looks around."
+  },
+  "EuropeanBadger": {
+    "design": "Two black stripes run from the snout across the eyes toward the small ears, leaving a pale blaze down the middle of the face. The broad grey back sits low over dark legs with long, pale claws.",
+    "arrival": "The badger walks in with its nose down.",
+    "idle": "It dips its long snout and shifts its gaze."
+  },
+  "EuropeanHare": {
+    "design": "Long, dark-tipped ears stand at slightly different angles above the hare’s tawny head. In profile, the large hind legs fold tightly against the body, with long pale feet reaching forward.",
+    "arrival": "The hare hops into place and settles on its haunches.",
+    "idle": "Its tall ears tilt and twitch independently."
+  },
+  "LepusTimidus": {
+    "design": "This mountain hare wears a soft grey-brown coat with a pale underside and feet. Its dark-tipped ears are shorter than the European hare’s, with a narrow pink fold inside each one.",
+    "arrival": "The hare bounds in and lands on pale paws.",
+    "idle": "It turns its head and tilts its ears."
+  },
+  "RedSquirrel": {
+    "design": "The squirrel’s chestnut tail rises above its tufted ears and curls down behind its back. It sits upright on long hind feet, holding its small, clawed forepaws close to its pale belly.",
+    "arrival": "The squirrel climbs to its perch with its tail arched high.",
+    "idle": "Its plume bobs and sways above its back."
+  },
+  "EuropeanFatDormouse": {
+    "design": "Round ears and large dark eyes stand out against the dormouse’s grey-brown face. A pale belly runs the length of its low body, and a thick, furry tail curves away from the rump.",
+    "arrival": "The dormouse climbs onto a branch.",
+    "idle": "It glances around while its soft tail sways."
+  },
+  "EuropeanWaterVole": {
+    "design": "Small, rounded ears barely rise above the vole’s brown coat. Fine whiskers spread from a blunt muzzle. The long, thin tail lies close to the ground.",
+    "arrival": "The vole scurries to the water’s edge.",
+    "idle": "Its whiskered muzzle shifts and its thin tail moves."
+  },
+  "MarmotaMarmota": {
+    "design": "A dusky cap covers the marmot’s forehead above a lighter muzzle. Golden-brown fur thickens around the raised shoulders. Short legs and a dark, low tail give the body a broad outline.",
+    "arrival": "The marmot steps onto a rock and raises its head.",
+    "idle": "It lifts its chin to survey the clearing."
+  },
+  "EuropeanBison": {
+    "design": "A high shoulder hump slopes sharply toward the bison’s narrower hindquarters. Long brown guard hairs hang over the chest and forelegs. Short horns turn upward on either side of the dark, bearded head.",
+    "arrival": "The bison takes heavy steps with its head lowered.",
+    "idle": "It dips its bearded chin while its tail swishes."
+  },
+  "BrownBear": {
+    "design": "Small round ears rise above a long, pale brown muzzle. The bear’s heavy shoulders sit higher than its rump, and the thick legs end in broad paws with five pale claws apiece.",
+    "arrival": "The bear lumbers forward on all fours.",
+    "idle": "Its shoulders rise with each breath as its head turns."
+  },
+  "Hedgehog": {
+    "design": "Hundreds of dark spines with cream and tan tips sweep back across the hedgehog’s rounded body. A narrow, whiskered face projects below their front edge, ending in a small black nose.",
+    "arrival": "The hedgehog takes short steps on tiny paws.",
+    "idle": "Its pointed nose turns below the mantle of spines."
+  },
+  "Mole": {
+    "design": "The mole’s nearly cylindrical body has a charcoal coat and a narrow pink nose. Tiny eyes sit just above the line of the snout. Each broad pink forepaw spreads into five pale digging claws.",
+    "arrival": "The mole pushes up from a mound of soil.",
+    "idle": "Its snout sweeps gently from side to side."
+  }
+}

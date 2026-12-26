@@ -1,0 +1,197 @@
+{
+  "Bullfinch": {
+    "design": "A rounded black cap meets a short, thick bill. The rose-red breast wraps around the flanks, where a white bar cuts across each dark folded wing.",
+    "arrival": "Drops onto the branch and lifts its shoulders to brake.",
+    "idle": "Glances around with a small flick of the dark tail."
+  },
+  "Chaffinch": {
+    "design": "Peach cheeks meet a blue-grey crown above a pointed, pale bill. Two light bars stand out on the folded wings, one close to the shoulder and one farther down.",
+    "arrival": "Beats its wings on the approach and settles onto the perch.",
+    "idle": "Turns its head and adjusts its balance with the tail."
+  },
+  "EurasianJay": {
+    "design": "Fine streaks run back from the forehead above pale blue eyes and a black cheek stripe. The brightest blue sits lower down, in a small wing panel crossed by narrow black bars.",
+    "arrival": "Brakes beside the branch with the blue feathers showing.",
+    "idle": "Dips its bill to inspect the forest below."
+  },
+  "Goshawk": {
+    "design": "A white brow overhangs the amber eye, and the dark tip of the bill hooks sharply downward. Fine grey bars curve around a pale breast beneath slate shoulders.",
+    "arrival": "Lowers its talons and steadies itself on a bough.",
+    "idle": "Scans sideways beneath the white brow."
+  },
+  "GreatSpottedWoodpecker": {
+    "design": "The straight, chisel-like bill points out from beneath a scarlet crown. White shoulder patches and rows of spots break up the black wings. A stiff tail angles toward the bark below the gripping toes.",
+    "arrival": "Catches the bark with its opposed toes and braces its tail.",
+    "idle": "Taps the trunk in short bursts."
+  },
+  "TawnyOwl": {
+    "design": "Round russet facial disks nearly meet above a short bill. Dark streaks run down the warm buff breast, while pale flecks pick out the overlapping brown wing feathers.",
+    "arrival": "Settles talons first on a sheltered branch.",
+    "idle": "Tilts its head and sweeps its gaze across the forest."
+  },
+  "AquilaChrysaetos": {
+    "design": "A golden head and nape stand out against the brown mantle. The inner flight feathers form a broad, continuous trailing edge that breaks into long, separate fingers at each wingtip.",
+    "arrival": "Glides into the canopy on outstretched wings.",
+    "idle": "Banks its wings slightly and watches the ground."
+  },
+  "CorvusCorax": {
+    "design": "The long, heavy bill projects well beyond the forehead. From above, blue-black feathers spread into broad wings and the longest central tail feathers form a wedge.",
+    "arrival": "Sweeps into the canopy with the tail spread.",
+    "idle": "Turns its head as the wingtips rise and fall."
+  },
+  "GypaetusBarbatus": {
+    "design": "A black stripe crosses each eye and a tuft of dark feathers hangs beneath the hooked bill. The ochre breast sits between long slate wings that stretch far beyond the tapering tail.",
+    "arrival": "Sails in above the branches on its long wings.",
+    "idle": "Adjusts the angle of its wings and rudder-like tail."
+  },
+  "TetraoUrogallus": {
+    "design": "Pale flecks trace an arc across the upright tail fan. Red brows sit high on the dark head, and a white shoulder spot separates the chestnut wing from the green breast.",
+    "arrival": "Steps into the clearing with the fan raised.",
+    "idle": "Rocks the tail fan and turns its head."
+  },
+  "EurasianMagpie": {
+    "design": "A dark hood and white breast give the magpie a sharply divided profile. Blue-green flight feathers lie below a white wing patch, and the long tail steps down from the centre to the edges.",
+    "arrival": "Flies onto a branch with the long tail trailing.",
+    "idle": "Looks from side to side and swings the train for balance."
+  },
+  "CommonNightingale": {
+    "design": "The slender bill tapers to a fine point above a pale throat. Warm brown feathers cover the back and folded wings, deepening to rusty red on the long tail.",
+    "arrival": "Alights in the branches with a last wingbeat.",
+    "idle": "Raises its bill into a singing posture."
+  },
+  "BarnOwl": {
+    "design": "Pale facial disks taper together below the eyes to form a heart. Small dark dots scatter over the ivory breast, while grey and cinnamon feathers overlap along the folded wings.",
+    "arrival": "Lands softly on the branch and draws its wings close.",
+    "idle": "Cocks its pale face to one side before looking around."
+  },
+  "BarbastelleBat": {
+    "design": "The broad ears nearly meet between the eyes, framing a short, dark muzzle. Charcoal membranes fold close to the flanks, with lighter ridges tracing the long wing fingers.",
+    "arrival": "Grips a sheltered bough with its wings tucked against its flanks.",
+    "idle": "Twitches its wide ears and shifts its head."
+  },
+  "Bechsteinsbat": {
+    "design": "Two tall, pink-lined ears stand apart above the warm brown head. A lighter belly shows between the folded wings, whose narrow tips extend past the rump.",
+    "arrival": "Settles low on a branch with its forearms drawn in.",
+    "idle": "Angles its ears and flexes its folded wings."
+  },
+  "BrownLongEaredBat": {
+    "design": "Each ear rises higher than the head is long. A slender inner lobe stands inside the pink hollow of each ear, above a tawny back and tightly folded wings.",
+    "arrival": "Crouches close to the branch as it comes to rest.",
+    "idle": "The two long ears swivel above the head."
+  },
+  "GreaterHorseshoeBat": {
+    "design": "Small hooked toes suspend the bat head down, its folded wings framing a pale belly. A pink fold surrounds the nostrils and rises to a point on the muzzle.",
+    "arrival": "Hooks its feet over the branch and hangs head down.",
+    "idle": "Moves its ears and shifts inside its folded wings."
+  },
+  "HypsugoSavii": {
+    "design": "A band of golden fur runs along the back between dark folded wings. The face is dusky, with short rounded ears and a pale underside visible below the jaw.",
+    "arrival": "Tucks into a sheltered roost along the bough.",
+    "idle": "Lifts its muzzle and twitches its short ears."
+  },
+  "CommonPipistrelle": {
+    "design": "Slender fingers radiate from the bend of each wing. The membrane curves inward between their tips, making a scalloped trailing edge on either side of the small brown body.",
+    "arrival": "Makes a tight swoop beside the tree.",
+    "idle": "Keeps aloft with small wing adjustments."
+  },
+  "CamberwellBeauty": {
+    "design": "A wide pale border follows the scalloped outline of the maroon wings. Just inside the rim, a chain of blue spots runs across both pairs of wings.",
+    "arrival": "Flutters into the light beside the tree.",
+    "idle": "Opens and closes both wings, flashing the pale margins."
+  },
+  "LargeTortoiseshell": {
+    "design": "Black blotches lie well inside the orange wing panels. A second row of smaller blue marks hugs the uneven dark border from forewing to hindwing.",
+    "arrival": "Flutters in with the orange upper wings exposed.",
+    "idle": "Raises and lowers the wings in paired strokes."
+  },
+  "PeacockButterfly": {
+    "design": "Each red wing carries a large eyespot with blue and gold rings around a dark centre. Small black bars step across the inner forewings, close to the body.",
+    "arrival": "Flies in with a quick series of wingbeats.",
+    "idle": "Spreads its wings to reveal all four eyespots."
+  },
+  "PurpleEmperor": {
+    "design": "A broken white band bends across both pairs of violet wings. Near the lower edge, each rounded hindwing carries a dark spot circled in orange.",
+    "arrival": "Flutters into the foreground beside the branches.",
+    "idle": "The white band folds and reappears with each stroke."
+  },
+  "SilverWashedFritillary": {
+    "design": "Dark veins spread across a broad amber wing surface. Small black speckles trail across the forewings, with larger dark blotches nearer the body and pale gold marks along the rim.",
+    "arrival": "Beats its broad wings as it approaches the tree.",
+    "idle": "Slowly fans its patterned wings."
+  },
+  "ParnassiusPhoebus": {
+    "design": "Black spots stand out on the ivory forewings. The rounder hindwings each carry two red rings with pale centres and fine black outlines.",
+    "arrival": "Flutters up to the tree on pale wings.",
+    "idle": "Lifts and lowers the wings to expose the red rings."
+  },
+  "MapButterfly": {
+    "design": "Fine cream veins cross the russet wings in a network of irregular cells. The wings stand steeply above the body, exposing the pale bands and dark margins in profile.",
+    "arrival": "Flutters in with its wings held high.",
+    "idle": "Draws its wings together and opens them again."
+  },
+  "CommonToad": {
+    "design": "Copper eyes with horizontal pupils rise above a broad, blunt snout. Rounded bumps dot the mottled brown back, and thick hind legs fold tightly against the flanks.",
+    "arrival": "Hops to the pond edge and lands in a crouch.",
+    "idle": "Breathes slowly and shifts its gaze."
+  },
+  "TreeFrog": {
+    "design": "A dark stripe runs from the eye along the bright green flank, just above the cream belly. The long, splayed toes end in broad circular pads.",
+    "arrival": "Springs to the water's edge and spreads its toes.",
+    "idle": "Breathes in a low crouch and tilts its head."
+  },
+  "PondTurtle": {
+    "design": "Rows of olive plates follow the curve of the domed shell, with smaller plates around the rim. Gold flecks continue along the outstretched neck and over the joints of the short legs.",
+    "arrival": "Crawls forward on short, splayed legs at the pond edge.",
+    "idle": "Turns its head on an extended neck."
+  },
+  "FireSalamander": {
+    "design": "Irregular yellow patches follow the glossy black back, with smaller spots along the flanks. The markings become narrow bands as the curved tail tapers to a point.",
+    "arrival": "Crawls across the forest floor with its belly low.",
+    "idle": "Sweeps its tail and slowly turns its head."
+  },
+  "IchthyosauraAlpestris": {
+    "design": "A low spotted crest runs down the blue-grey back toward a flattened tail fin. A pale band dotted with black separates the dark flanks from the orange belly.",
+    "arrival": "Creeps to the pond with its tail trailing behind.",
+    "idle": "Turns its head and flexes the finned tail."
+  },
+  "StagBeetle": {
+    "design": "Mahogany jaws sweep outward and then turn inward, with short teeth along the inner edges. Behind the dark thorax, two ridged chestnut wing cases meet along a central seam.",
+    "arrival": "Scuttles into position with the jaws raised.",
+    "idle": "Turns its head and shifts its weight on six legs."
+  },
+  "WoodAnt": {
+    "design": "Elbowed antennae project above a pair of small pointed jaws. A narrow waist links the red thorax to a rounded black abdomen marked with fine bands.",
+    "arrival": "Scurries across the ground to the tree.",
+    "idle": "Sweeps its antennae as the head turns."
+  },
+  "Beehive": {
+    "design": "Honey-coloured ridges wrap around the hanging nest and narrow at both ends. A dark oval entrance opens low on one side, with three striped bees clustered nearby.",
+    "arrival": "The swarm gathers at the hanging nest.",
+    "idle": "Two bees hover beside the entrance while another stays close to the lower edge."
+  },
+  "VioletCarpenterBee": {
+    "design": "A fringe of short bristles surrounds the dark thorax. Two pairs of violet wings overlap above a stout, glossy abdomen divided into rounded segments.",
+    "arrival": "Beats its wings rapidly before landing.",
+    "idle": "Fans its violet wings and turns its head."
+  },
+  "Gnat": {
+    "design": "A long, fine mouthpart projects downward from the head. Thin jointed legs spread beneath a narrow brown abdomen, and delicate veins cross the pale wings.",
+    "arrival": "Flies low beside the tree.",
+    "idle": "Hovers in place with light wingbeats."
+  },
+  "Mosquito": {
+    "design": "The crane fly’s long legs extend well beyond the narrow wings. A slender tan abdomen balances the small head, where the mouthparts are much shorter than the gnat’s.",
+    "arrival": "Touches down on its long legs.",
+    "idle": "Quivers its wings above the narrow body."
+  },
+  "Fireflies": {
+    "design": "A red collar sits just behind the head, between the bases of the pale wings. The dark, banded abdomen ends in a conspicuous yellow-green lantern.",
+    "arrival": "Drifts into the air beside the tree.",
+    "idle": "Hovers with the bright lantern visible beneath its wings."
+  },
+  "GreatGreenBushCricket": {
+    "design": "Long antennae reach forward from a green head, while leaflike wings taper well past the abdomen. The high, bent hind legs carry a row of small spines below each knee.",
+    "arrival": "Jumps into position and lands on folded legs.",
+    "idle": "Swings its long antennae and moves the folded wings."
+  }
+}

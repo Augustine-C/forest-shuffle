@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
+import species from '../server/src/game/data/speciesData.json' with { type: 'json' };
+import habitats from '../client/src/data/habitats.json' with { type: 'json' };
+import {
+  compose, half, heightOf, interacts, keyOf, matchesSide, offset, plot, slots, story
+} from '../client/src/components/forest/composition.ts';
+
+const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+const byName = new Map(Object.keys(species).map(key => [normalize(key), key]));
+assert.equal(byName.size, Object.keys(species).length, 'Ambiguous normalized species names');
+const catalog = Object.entries(cards).map(([id, entry]) => ({
+  cardId: Number(id),
+  orientation: entry.type,
+  isSplitCard: ['hCard', 'vCard'].includes(entry.type),
+  species: entry.species.filter(Boolean).map(name => {
+    const key = byName.get(normalize(name));
+    assert(key, 'Card ' + id + ' references ' + name);
+    assert.equal(keyOf(name), key);
+    return { name, speciesData: species[key] };
+  })
+}));
+
+function checkFigure(figure) {
+  assert(Object.hasOwn(habitats, figure.name), 'No model for ' + figure.name);
+  assert.equal(figure.at.length, 3);
+  assert(figure.at.every(Number.isFinite) && Number.isFinite(figure.angle ?? 0));
+  assert(Number.isFinite(figure.size) && figure.size > 0 && heightOf(figure) > 0);
+}
+
+const trees = catalog.filter(c => c.orientation === 'Tree').map(tree => ({ tree }));
+const oak = trees.find(t => t.tree.species[0].name === 'Oak');
+const sides = catalog.find(c => c.orientation === 'hCard');
+const forest = [oak, { tree: sides, isSapling: true }];
+const snapshot = structuredClone(forest);
+assert.deepEqual(compose([], 0), []);
+assert.deepEqual(compose(forest, 0).map(f => f.name), ['Oak', 'Sapling']);
+assert.deepEqual(compose(forest, 0, sides).map(f => f.name), ['Oak', 'Sapling']);
+assert.deepEqual(slots.map(half), [0, 1, 0, 1]);
+story.forEach(checkFigure);
+
+const inhabitants = new Map();
+const covered = new Set();
+for (const card of catalog) {
+  const targets = card.orientation === 'hCard' ? ['left', 'right']
+    : card.orientation === 'vCard' ? ['top', 'bottom'] : [];
+  assert.deepEqual(slots.filter(side => matchesSide(card, side)), targets);
+  if (card.orientation === 'Tree') {
+    const preview = compose(forest, 1, card);
+    assert.equal(preview.length, forest.length + 1);
+    const host = preview.at(-1);
+    assert(host.ghost && host.arrival === 'grow');
+    assert.equal(host.name, keyOf(card.species[0].name));
+    assert.deepEqual(host.at, plot(forest.length));
+    checkFigure(host);
+    covered.add(host.name);
+    continue;
+  }
+  for (const [index, slot] of targets.entries()) {
+    const expected = keyOf(card.species[index].name);
+    const preview = compose(forest, 1, card, slot, tree => tree === forest[1]);
+    assert.deepEqual(preview.filter(f => f.eligible).map(f => f.treeIndex), [1]);
+    assert.equal(preview.filter(f => f.ghost).length, 1);
+    const ghost = preview.find(f => f.ghost);
+    assert.equal(ghost.treeIndex, 1);
+    assert.equal(ghost.name, expected);
+    assert.equal(ghost.slot, slot);
+    checkFigure(ghost);
+
+    const item = { card, speciesIndex: index };
+    const placed = compose([oak, { ...forest[1], [slot]: [item] }], 0).at(-1);
+    assert(!placed.ghost);
+    assert.equal(placed.name, expected);
+    assert.deepEqual(placed.at, ghost.at, 'The confirmed model should match the preview');
+    assert.equal(placed.id, String(card.cardId));
+    inhabitants.set(expected, { item, slot, placed });
+    covered.add(expected);
+  }
+}
+assert.deepEqual(covered, new Set(Object.keys(species)));
+assert.deepEqual(forest, snapshot, 'Previews must not mutate game state');
+
+// Check internationalized display-name collisions and distinct arrival paths.
+assert(covered.has('Squeaker') && covered.has('SqueakerEdge'));
+for (const [key, arrival, ground] of [
+  ['RedFox', 'walk'], ['EuropeanHare', 'hop'], ['RedSquirrel', 'climb'],
+  ['Mole', 'emerge', 'mound'], ['CapraIbex', 'walk', 'rock'], ['TreeFrog', 'hop', 'pond'],
+  ['Chaffinch', 'land'], ['PennyBun', 'grow']
+]) {
+  const { placed } = inhabitants.get(key);
+  assert.equal(placed.arrival, arrival, key);
+  assert.equal(placed.ground, ground, key);
+}
+
+// Test attachment in world space on a rotated tree, including shrubs and saplings.
+const hosts = new Map(trees.map(t => [keyOf(t.tree.species[0].name), t]));
+hosts.set('Sapling', forest[1]);
+for (const [name, tree] of hosts) {
+  for (const [resident, peg] of [
+    ['Chaffinch', 'perch'], ['RedSquirrel', 'perch'], ['GreatSpottedWoodpecker', 'trunk'],
+    ['HypsugoSavii', 'batL'], ['BrownLongEaredBat', 'batR']
+  ]) {
+    const { item, slot } = inhabitants.get(resident);
+    const [, host, animal] = compose([oak, { ...tree, [slot]: [item] }], 1);
+    const target = offset(host.at, habitats[name][peg], host.size, host.angle);
+    const contact = offset(animal.at, habitats[resident].contact, animal.size, animal.angle);
+    assert(target.every((v, i) => Math.abs(v - contact[i]) < 1e-6), resident + ' detached from ' + name);
+  }
+}
+
+for (const key of ['EuropeanHare', 'CommonToad', 'PeacockButterfly']) {
+  const { slot, item } = inhabitants.get(key);
+  const shared = Array.from({ length: 5 }, (_, i) => ({ ...item, card: { ...item.card, cardId: 300 + i } }));
+  const figures = compose([{ ...oak, [slot]: shared }], 0).slice(1);
+  assert.equal(figures.length, shared.length);
+  assert.equal(new Set(figures.map(f => f.at.join(','))).size, shared.length, key + ' overlap');
+}
+
+// Changing focus or adding a new ring must never move an existing tree.
+const many = compose(trees, 0);
+assert.equal(many.length, trees.length);
+assert.deepEqual(many, compose(trees, trees.length - 1));
+assert.deepEqual(many.slice(0, 18), compose(trees.slice(0, 18), 0));
+for (const [i, tree] of many.entries()) {
+  assert.deepEqual(tree.at, plot(i));
+  for (const other of many.slice(i + 1)) {
+    const distance = Math.hypot(tree.at[0] - other.at[0], tree.at[2] - other.at[2]);
+    assert(distance > (tree.size + other.size) / 2, 'Tree plots overlap');
+  }
+}
+
+for (const [first, second] of [
+  ['RedSquirrel', 'Oak'], ['RedFox', 'EuropeanHare'], ['MapButterfly', 'Urtica'],
+  ['EuropeanFatDormouse', 'HypsugoSavii'], ['WildBoarFemale', 'SqueakerEdge'], ['CommonToad', 'CommonToad']
+]) {
+  const a = { id: 'a', name: first }, b = { id: 'b', name: second };
+  assert(interacts(a, b) && interacts(b, a), first + ' and ' + second);
+  assert(!interacts(a, { ...b, ghost: true }));
+  assert(!interacts(a, a));
+}
+assert(!interacts({ id: 'a', name: 'Mole' }, { id: 'b', name: 'Birch' }));
+
+console.log(`Checked ${catalog.length} cards, ${covered.size} species, habitat anchors, shared slots and forest layout.`);

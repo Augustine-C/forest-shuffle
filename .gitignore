@@ -2,3 +2,10 @@
 node_modules/
 dist/
 server/data/*.sqlite*
+
+# Blender working files and generated scene snapshots
+/generated/
+*.blend[0-9]*
+*.blend@
+/scripts/forest/__pycache__/
+**/blendcache_*/

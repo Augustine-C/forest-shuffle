@@ -1,0 +1,142 @@
+{
+  "Linden": {
+    "design": "Long lower boughs give the linden a broad skirt that narrows toward the crown. The heart-shaped leaves grade from olive in the lower branches to lime and lemon yellow near the top.",
+    "arrival": "The lower branches spread as the crown rises.",
+    "idle": "The outer leaves rock on either side of the trunk."
+  },
+  "Oak": {
+    "design": "Deep grooves run up the flared trunk, following the twists in the heavy brown limbs. Through gaps in the crown, the forks stand out against smaller sprays of amber and chestnut leaves. Each leaf has a scalloped outline.",
+    "arrival": "The wide fork grows out from the root flare.",
+    "idle": "The fine shoots sway above the heavier boughs."
+  },
+  "SilverFir": {
+    "design": "Blue-green boughs extend almost horizontally from a straight brown trunk. Short needles spread in flat fans along each side shoot, with a silvery edge where the tips catch the light.",
+    "arrival": "The tiers stretch apart as the central shoot climbs.",
+    "idle": "The silvery tips move in opposing waves."
+  },
+  "Birch": {
+    "design": "Dark horizontal flecks break up the pale bark of the slender birch. The main limbs angle upward, then fine leafy sprays trail down from their ends. Light green leaves leave much of the trunk visible.",
+    "arrival": "The slender trunk lifts the hanging sprays.",
+    "idle": "The long leafy twigs flutter around the open crown."
+  },
+  "Beech": {
+    "design": "A tall, pale trunk shows through the lower tiers of the beech. Folded oval leaves fill the crown, shifting from deep emerald around the inner forks to yellow-green along the outer tips.",
+    "arrival": "The crown rises and fans out over the roots.",
+    "idle": "The outer shoots dip as the treetop sways."
+  },
+  "Sycamore": {
+    "design": "The sycamore carries a broad crown of crimson and flame-orange leaves with a few green sprays among them. Deep cuts between the pointed lobes give each leaf a star-like outline.",
+    "arrival": "The red canopy expands above the branching trunk.",
+    "idle": "The outer leaves sway against the darker inner branches."
+  },
+  "DouglasFir": {
+    "design": "A narrow spire rises above long, low branches that dip away from the trunk and turn up at the ends. The needles have a steel-blue cast, with lighter blue-green tips on the upper shoots.",
+    "arrival": "The narrow spire stretches upward as its boughs widen.",
+    "idle": "The needle sprays bob along the ends of the boughs."
+  },
+  "HorseChestnut": {
+    "design": "Wide lower branches and a rounded top give this tree a dome of ochre and copper. At close range, each leaf opens like a hand, with five leaflets and the longest one in the middle.",
+    "arrival": "The branch tips spread into a broad golden dome.",
+    "idle": "The leaf fans nod around the canopy."
+  },
+  "LarixDecidua": {
+    "design": "The larch has a tall, open outline with the dark central trunk visible between tiers of branches. Small tufts of gold needles radiate from the twigs, thinning to fine points along the edges.",
+    "arrival": "The airy tiers rise around the straight trunk.",
+    "idle": "The upper tufts sway above the long lower branches."
+  },
+  "PinusCembra": {
+    "design": "The stone pine's sturdy limbs angle upward, gathering the foliage into a compact crown. Dense bundles of olive needles stand almost upright, with lighter green tips above the darker branches.",
+    "arrival": "The stone pine lifts its compact crown.",
+    "idle": "The dense needle bundles rock at the branch tips."
+  },
+  "Sambucus": {
+    "design": "Fine green stems fork repeatedly above the elderberry's pointed leaves. Tiny cream flowers gather at nearly the same height, forming broad, flat-topped clusters.",
+    "arrival": "The shrub rises and spreads its flower heads.",
+    "idle": "The cream clusters drift with the leafy shoots."
+  },
+  "CommonHazel": {
+    "design": "Broad, heart-shaped green leaves spread from the hazel's low woody forks. Look beneath them for pairs of golden catkins, each with a ridged surface and a slight bend.",
+    "arrival": "The branching stems grow outward, lifting the catkins.",
+    "idle": "The hanging catkins sway with their twigs."
+  },
+  "Blackthorn": {
+    "design": "Sharp spurs project from the blackthorn's dark, closely spaced twigs. Small green leaves frame white buds and open flowers with five pointed petals around a yellow center.",
+    "arrival": "The flowering stems rise into a spreading thicket.",
+    "idle": "The blossom-covered tips nod in the breeze."
+  },
+  "Sapling": {
+    "design": "A slender green stem bends slightly between pairs of leaves. Six young leaves arch away from the shoot, with bright side veins branching from a raised central rib.",
+    "arrival": "The shoot reaches up and spreads its first leaves.",
+    "idle": "The lower leaves tilt apart as the growing tip nods."
+  },
+  "Blackberries": {
+    "design": "Arching canes carry a pale flower and clusters of fruit in several stages of ripening. Each berry is a tight group of round beads, red on one cane and almost black on the others.",
+    "arrival": "The arching canes lift the ripening berries.",
+    "idle": "The fruit and blossom move with the tips of the canes."
+  },
+  "WildStrawberries": {
+    "design": "A white flower with a golden center rises among toothed green leaves. Small red fruits hang from star-shaped green caps, narrowing to a point beneath scattered yellow seeds.",
+    "arrival": "The low stems rise and spread the fruit above the ground.",
+    "idle": "The berries bob gently beneath the leaves."
+  },
+  "VacciniumMyrtillus": {
+    "design": "Clusters of three blue berries hang beneath leaves with a bright midrib and darker side veins. Each fruit has a small, dark mark at the end opposite its stalk.",
+    "arrival": "The blueberry shoots rise in a low, spreading clump.",
+    "idle": "The berry clusters follow the swaying shoots."
+  },
+  "TreeFerns": {
+    "design": "Long outer fronds bend toward the ground around shorter, upright shoots. Pairs of fine green leaflets grow smaller toward the tip of each frond, giving it a feathery outline.",
+    "arrival": "The fronds rise and fan out from a common center.",
+    "idle": "The long fronds bend together above their base."
+  },
+  "Moss": {
+    "design": "Tiny lime-green stars of pointed leaves cover a low, uneven cushion. Thin reddish stalks rise above the shoots and bend near the top, each carrying an amber capsule.",
+    "arrival": "The cushion spreads as the fine stalks reach upward.",
+    "idle": "The capsules tremble above the low green carpet."
+  },
+  "Gentiana": {
+    "design": "Four stems of different heights carry deep blue-violet trumpets above narrow green leaves. Five pointed lobes open around each dark throat, where a cluster of pale stamens catches the light.",
+    "arrival": "Four flowering shoots rise to different heights.",
+    "idle": "The blue trumpets nod on narrow stalks."
+  },
+  "LeontopodiumNivale": {
+    "design": "Narrow, silvery green leaves climb the edelweiss stems. At each tip, ivory bracts of different lengths form a star around a tight cluster of tiny gold flower heads.",
+    "arrival": "The star-shaped heads lift above the leaves.",
+    "idle": "The pale stars sway together."
+  },
+  "Digitalis": {
+    "design": "Three tall spikes rise from broad leaves near the ground. Pink bells hang at intervals along each spike, with the largest near the bottom. Their pale flared lips frame dark magenta throats.",
+    "arrival": "Three flower spikes stretch upward.",
+    "idle": "The hanging bells nod along the stems."
+  },
+  "Urtica": {
+    "design": "Pairs of pointed leaves reach out on opposite sides of each nettle stem. A pale midrib and dark, sharply toothed edges stand out on the broad lower leaves, which give way to smaller pairs at the top.",
+    "arrival": "The stalks rise and spread their paired leaves.",
+    "idle": "The toothed leaves tilt as the shoots sway."
+  },
+  "Chanterelle": {
+    "design": "The yellow stem widens gradually into a shallow golden funnel. Narrow ridges fan out beneath the cap and follow its ruffled edge, which curls up around a darker orange center.",
+    "arrival": "Three yellow funnels push upward and widen.",
+    "idle": "The wavy rims tilt gently over the stems."
+  },
+  "FlyAgaric": {
+    "design": "Raised white flecks scatter across the domed scarlet caps. A pale fringe of gills shows beneath each rim, and a loose skirt flares out from the cream stem just below it.",
+    "arrival": "The spotted caps lift and settle at different heights.",
+    "idle": "The two smaller caps rock beside the tall central one."
+  },
+  "ParasolMushroom": {
+    "design": "A slender ringed stem supports a wide, nearly flat tan cap. Small brown scales dot its surface around a darker raised center. Fine gills run underneath from stem to rim.",
+    "arrival": "The long stems lift the wide parasols.",
+    "idle": "The broad cap edges dip above the stems."
+  },
+  "PennyBun": {
+    "design": "A rounded chestnut cap overhangs a thick, cream-colored stem that swells near the base. A narrow pale band follows the rolled edge of the cap, just above its honey-colored underside.",
+    "arrival": "The squat stems swell and lift their brown caps.",
+    "idle": "The rounded caps rock slightly from side to side."
+  },
+  "CraterellusCornucopiodes": {
+    "design": "The black trumpet's gray-brown sides flare into a deeply folded rim. A dark hollow reaches down into the narrow stem, giving each of the three mushrooms an open horn shape.",
+    "arrival": "The dark trumpets grow upward in a cluster.",
+    "idle": "The three fluted rims tip in alternating directions."
+  }
+}
