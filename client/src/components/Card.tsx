@@ -19,10 +19,12 @@ interface CardProps {
     isCostSelected?: boolean;
     selectedSpeciesIndex?: number;
     onClick?: () => void;
+    preview?: boolean;
     slot?: 'top' | 'bottom' | 'left' | 'right';
 }
 
 interface TooltipProps {
+    artwork?: ReturnType<typeof getCardArtwork>;
     species: { name: string; speciesData: SpeciesData; treeSymbol?: TreeSymbol };
     cardId: number;
     deck: string;
@@ -36,7 +38,7 @@ interface TooltipPosition {
     top: number;
 }
 
-function TooltipPortal({ species, cardId, deck, anchorRect, onMouseEnter, onMouseLeave }: TooltipProps) {
+function TooltipPortal({ species, cardId, deck, anchorRect, artwork, onMouseEnter, onMouseLeave }: TooltipProps) {
     const { language, t } = useI18n();
     const tooltipRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState<TooltipPosition | null>(null);
@@ -44,10 +46,11 @@ function TooltipPortal({ species, cardId, deck, anchorRect, onMouseEnter, onMous
         language === 'zh-CN' ? translateCardText(text, kind) : text;
 
     const idealLeft = anchorRect ? anchorRect.left + (anchorRect.width / 2) : 0;
-    const minimumLeft = (tooltipWidthPx / 2) + tooltipViewportPaddingPx;
+    const width = Math.min(artwork ? 404 : tooltipWidthPx, window.innerWidth - 2 * tooltipViewportPaddingPx);
+    const minimumLeft = (width / 2) + tooltipViewportPaddingPx;
     const maximumLeft = Math.max(
         minimumLeft,
-        window.innerWidth - (tooltipWidthPx / 2) - tooltipViewportPaddingPx
+        window.innerWidth - (width / 2) - tooltipViewportPaddingPx
     );
     const left = Math.min(Math.max(idealLeft, minimumLeft), maximumLeft);
 
@@ -79,6 +82,7 @@ function TooltipPortal({ species, cardId, deck, anchorRect, onMouseEnter, onMous
 
     const style: React.CSSProperties = {
         position: 'fixed',
+        width,
         top: `${position?.top ?? tooltipViewportPaddingPx}px`,
         left: `${left}px`,
         transform: 'translateX(-50%)',
@@ -88,59 +92,64 @@ function TooltipPortal({ species, cardId, deck, anchorRect, onMouseEnter, onMous
     return createPortal(
         <div
             ref={tooltipRef}
-            className={`details-tooltip ${position ? `placement-${position.placement} is-visible` : ''}`}
+            className={`details-tooltip ${artwork ? 'dock-preview' : ''} ${position ? `placement-${position.placement} is-visible` : ''}`}
             style={style}
             role="tooltip"
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
         >
-            <div className="tooltip-header">
-                {language === 'zh-CN' ? translateSpeciesName(species.name) : species.name} <span className="tooltip-id">#{cardId}</span>
+            {artwork && <div className="preview-art" style={artwork} />}
+            <div className="tooltip-copy">
+                <div className="tooltip-header">
+                    {language === 'zh-CN' ? translateSpeciesName(species.name) : species.name} <span className="tooltip-id">#{cardId}</span>
+                </div>
+                <div className="tooltip-meta">
+                    <span className="tooltip-cost">{t('cost')}: {species.speciesData.cost}</span>
+                    <span className="tooltip-deck">{t('deck')}: {deck === 'basic' ? t('baseGame') : deck === 'alpine' ? t('alpine') : t('edge')}</span>
+                </div>
+                <div className="tooltip-tags">
+                    {species.speciesData.tags.map(tag => (
+                        <span key={tag} className={`tag tag-${tag.toLowerCase().replace(/\|(?!\s)/g, '-').replace(/\s+/g, '-')}`}>
+                            <GameIcon name={iconForTag(tag)} />
+                            {language === 'zh-CN' ? translateCardTag(tag) : tag}
+                        </span>
+                    ))}
+                </div>
+                {species.treeSymbol && (
+                    <div className="tooltip-symbol">
+                        <GameIcon name={iconForTreeSymbol(species.treeSymbol)} />
+                        {t('symbol')}: {language === 'zh-CN' ? translateTreeSymbol(species.treeSymbol) : species.treeSymbol}
+                    </div>
+                )}
+                {species.speciesData.effect && (
+                    <div className="tooltip-effect">
+                        <strong>{t('effect')}:</strong> {localize(species.speciesData.effect, 'effect')}
+                    </div>
+                )}
+                {species.speciesData.bonus && (
+                    <div className="tooltip-bonus">
+                        <strong>{t('bonus')}:</strong> {localize(species.speciesData.bonus, 'bonus')}
+                    </div>
+                )}
+                {species.speciesData.points && (
+                    <div className="tooltip-points">
+                        <GameIcon name="points" />
+                        <span><strong>{t('points')}:</strong> {localize(species.speciesData.points, 'points')}</span>
+                    </div>
+                )}
             </div>
-            <div className="tooltip-meta">
-                <span className="tooltip-cost">{t('cost')}: {species.speciesData.cost}</span>
-                <span className="tooltip-deck">{t('deck')}: {deck === 'basic' ? t('baseGame') : deck === 'alpine' ? t('alpine') : t('edge')}</span>
-            </div>
-            <div className="tooltip-tags">
-                {species.speciesData.tags.map(tag => (
-                    <span key={tag} className={`tag tag-${tag.toLowerCase().replace(/\|(?!\s)/g, '-').replace(/\s+/g, '-')}`}>
-                        <GameIcon name={iconForTag(tag)} />
-                        {language === 'zh-CN' ? translateCardTag(tag) : tag}
-                    </span>
-                ))}
-            </div>
-            {species.treeSymbol && (
-                <div className="tooltip-symbol">
-                    <GameIcon name={iconForTreeSymbol(species.treeSymbol)} />
-                    {t('symbol')}: {language === 'zh-CN' ? translateTreeSymbol(species.treeSymbol) : species.treeSymbol}
-                </div>
-            )}
-            {species.speciesData.effect && (
-                <div className="tooltip-effect">
-                    <strong>{t('effect')}:</strong> {localize(species.speciesData.effect, 'effect')}
-                </div>
-            )}
-            {species.speciesData.bonus && (
-                <div className="tooltip-bonus">
-                    <strong>{t('bonus')}:</strong> {localize(species.speciesData.bonus, 'bonus')}
-                </div>
-            )}
-            {species.speciesData.points && (
-                <div className="tooltip-points">
-                    <GameIcon name="points" />
-                    <span><strong>{t('points')}:</strong> {localize(species.speciesData.points, 'points')}</span>
-                </div>
-            )}
         </div>,
         document.body
     );
 }
 
-export default function Card({ card, isSelected, isCostSelected, selectedSpeciesIndex, onClick, slot }: CardProps) {
+export default function Card({ card, isSelected, isCostSelected, selectedSpeciesIndex, onClick, slot, preview }: CardProps) {
     const { language, t } = useI18n();
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     const cardRef = useRef<HTMLDivElement>(null);
+    const press = useRef<{ x: number; y: number } | null>(null);
+    const suppressTap = useRef(false);
     const descriptionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const descriptionLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -168,16 +177,27 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
         clearDescriptionLeaveTimer();
     }, []);
 
-    const handleMouseEnter = (index: number, e: React.MouseEvent) => {
-        const target = e.currentTarget as HTMLElement;
+    const describe = (index: number, target: HTMLElement, touch = false) => {
         clearDescriptionTimer();
         clearDescriptionLeaveTimer();
         setHoveredIndex(null);
-        setAnchorRect(target.getBoundingClientRect());
         descriptionTimerRef.current = setTimeout(() => {
+            if (touch) suppressTap.current = true;
+            const bounds = target.getBoundingClientRect();
+            // Keep both rows visible even when inspecting the lower row.
+            const dock = preview && cardRef.current?.closest('.hud-dock');
+            const top = dock ? dock.getBoundingClientRect().top : bounds.top;
+            setAnchorRect(new DOMRect(bounds.left, top, bounds.width, bounds.bottom - top));
             setHoveredIndex(index);
             descriptionTimerRef.current = null;
-        }, cardDescriptionDelayMs);
+        }, touch ? 420 : preview ? 330 : cardDescriptionDelayMs);
+    };
+
+    const endPress = () => {
+        if (!press.current) return;
+        press.current = null;
+        clearDescriptionTimer();
+        hideDescription();
     };
 
     const handleMouseLeave = () => {
@@ -217,7 +237,23 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
     return (
         <div
             className={classNames}
-            onClick={onClick}
+            onClick={onClick && (event => {
+                if (suppressTap.current && event.detail !== 0) return;
+                clearDescriptionTimer();
+                hideDescription();
+                onClick();
+            })}
+            onPointerDown={() => { suppressTap.current = false; }}
+            onPointerMove={event => {
+                const start = press.current;
+                if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) {
+                    suppressTap.current = true;
+                    endPress();
+                }
+            }}
+            onPointerUp={endPress}
+            onPointerCancel={endPress}
+            onContextMenu={preview ? event => event.preventDefault() : undefined}
             ref={cardRef}
             style={artworkStyle}
             role={onClick ? 'button' : undefined}
@@ -236,8 +272,17 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                     <div
                         key={idx}
                         className={`species-half ${forceSelectedIdx === idx ? 'species-selected' : ''}`}
-                        onMouseEnter={(e) => handleMouseEnter(idx, e)}
-                        onMouseLeave={handleMouseLeave}
+                        onPointerEnter={event => {
+                            if (event.pointerType === 'mouse') describe(idx, event.currentTarget);
+                        }}
+                        onPointerLeave={event => {
+                            if (event.pointerType === 'mouse') handleMouseLeave();
+                        }}
+                        onPointerDown={event => {
+                            if (!preview || event.pointerType === 'mouse' || !event.isPrimary) return;
+                            press.current = { x: event.clientX, y: event.clientY };
+                            describe(idx, event.currentTarget, true);
+                        }}
                     >
                         {!artworkStyle && (
                             <div className="protrusion-info">
@@ -257,6 +302,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                         {hoveredIndex === idx && (
                             <TooltipPortal
                                 species={s}
+                                artwork={preview ? artworkStyle : undefined}
                                 cardId={card.cardId}
                                 deck={card.deck}
                                 anchorRect={anchorRect}

@@ -73,22 +73,42 @@ type HandProps = {
   onMode: (mode: HandMode) => void;
   controls?: ReactNode;
   actions?: ReactNode;
-  drawer?: ReactNode;
+  trays?: { clearing: ReactNode; cave: ReactNode; requireHand: boolean };
 };
 
-export function HandDock({ cards, selected, payments, speciesIndex, onPick, mode, onMode, controls, actions, drawer }: HandProps) {
+export function HandDock({ cards, selected, payments, speciesIndex, onPick, mode, onMode, controls, actions, trays }: HandProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const count = cards.length;
-  const options = [
-    ['fan', 'fan', zh ? '展开手牌' : 'Fan hand'],
-    ['compact', 'compact', zh ? '紧凑手牌' : 'Compact hand'],
-    ['hidden', 'hide', zh ? '隐藏手牌' : 'Hide hand'],
-  ] as const;
+  const dock = useRef<HTMLElement>(null);
+  const lastMode = useRef<HandMode>('fan');
+  const handVisible = !trays?.cave && mode !== 'hidden';
+  const toggleHand = () => {
+    if (handVisible) lastMode.current = mode;
+    onMode(handVisible ? 'hidden' : lastMode.current);
+  };
+  // Size the map and placement area from the live rows, including wrapped prompts.
+  useEffect(() => {
+    const footer = dock.current!;
+    const board = footer.closest<HTMLElement>('.game-board');
+    if (!board) return;
+    const observer = new ResizeObserver(() => {
+      board.style.setProperty('--dock-height', footer.offsetHeight + 'px');
+    });
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, []);
+  const labels = {
+    fan: zh ? '展开手牌' : 'Fan hand',
+    compact: zh ? '紧凑手牌' : 'Compact hand',
+    hidden: zh ? '隐藏手牌' : 'Hide hand',
+  };
 
-  return <footer className="hud-dock">
+  return <footer className="hud-dock" ref={dock}>
     {actions && <div className="hud-actions" aria-live="polite">{actions}</div>}
-    {drawer ?? (mode !== 'hidden' && <section className="my-hand hand-cards hud-fan" aria-label={t('myHand', { count })}
+    {trays?.clearing}
+    {trays?.cave}
+    {handVisible && <section className="my-hand hand-cards hud-fan" aria-label={t('myHand', { count })}
       style={{ '--gaps': Math.max(1, count - 1) } as CSSProperties}>
       {!count && <span className="hud-empty">{t('empty')}</span>}
       {cards.map((item, index) => {
@@ -98,18 +118,29 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, mode
         return <div className="hud-leaf" key={item.cardId} style={{
           '--angle': side * 8 + 'deg', '--rise': (1 - side * side) * 11 + 'px',
         } as CSSProperties}>
-          <Card card={item} isSelected={chosen} isCostSelected={paid}
+          <Card card={item} preview isSelected={chosen} isCostSelected={paid}
             selectedSpeciesIndex={chosen ? speciesIndex : undefined}
             onClick={onPick ? () => onPick(item) : undefined} />
           {paid && <span className="hud-paid" aria-hidden="true">✓</span>}
         </div>;
       })}
-    </section>)}
+    </section>}
     <nav className="hud-strip tray-nav" aria-label={t('myHand', {count})}>
       <div className="hud-hand-options">
-        <span className="hud-hand-count">{zh ? '手牌' : 'Hand'} <b>{count}</b></span>
-        {options.map(([key, icon, label]) => <button key={key} aria-label={label} title={label}
-          aria-pressed={!drawer && mode === key} onClick={() => onMode(key)}><HudIcon name={icon} /></button>)}
+        {!trays ? <>
+          <span className="hud-hand-count">{zh ? '手牌' : 'Hand'} <b>{count}</b></span>
+          {(['fan', 'compact', 'hidden'] as const).map(key => <button key={key} aria-label={labels[key]} title={labels[key]}
+            aria-pressed={mode === key} onClick={() => onMode(key)}><HudIcon name={key === 'hidden' ? 'hide' : key} /></button>)}
+        </> : <>
+          <button className="hud-hand-toggle" aria-expanded={handVisible} onClick={toggleHand}
+            aria-label={handVisible ? labels.hidden : labels.fan} disabled={trays.requireHand}>
+            <HudIcon name="fan" />{zh ? '手牌' : 'Hand'} {count}<HudIcon name="hide" />
+          </button>
+          <button aria-label={labels.compact} title={labels.compact} aria-pressed={handVisible && mode === 'compact'}
+            onClick={() => onMode(handVisible && mode === 'compact' ? 'fan' : 'compact')}>
+            <HudIcon name="compact" />
+          </button>
+        </>}
       </div>
       {controls}
     </nav>

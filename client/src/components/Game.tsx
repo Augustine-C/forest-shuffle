@@ -18,8 +18,6 @@ import { translateCardText, translateSpeciesName } from '../data/cardTranslation
 import GameIcon from './GameIcon';
 import { iconForDeck } from './gameIconData';
 
-type Tray = 'hand' | 'clearing' | 'cave';
-
 interface SelectedPlacement {
     treeIndex: number;
     slot: ForestSlot;
@@ -47,7 +45,8 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     const [painted, setPainted] = useForestStyle();
     const [flat, setFlat] = useState(false);
     const [unavailable, setUnavailable] = useState(false);
-    const [tray, setTray] = useState<Tray>('hand');
+    const [clearingOpen, setClearingOpen] = useState<boolean>();
+    const [caveOpen, setCaveOpen] = useState(false);
     const [viewedForestPlayerId, setViewedForestPlayerId] = useState(playerId);
 
     const myPlayer = gameState.players.find((p: Player) => p.id === playerId);
@@ -83,10 +82,12 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
     const cardChoiceAction = myPendingAction?.kind === 'chooseCardEffectAndBonus' ? myPendingAction : undefined;
     const mulliganAction = myPendingAction?.kind === 'initialMulligan' ? myPendingAction : undefined;
     const drawSourceAction = myPendingAction?.kind === 'chooseDrawSource' ? myPendingAction : undefined;
-    const activeTray = clearingPendingAction ? 'clearing' : handSelectionPendingAction ? 'hand' : tray;
-    const visibleMode = activeTray !== 'hand' || (handSelectionPendingAction && mode === 'hidden') ? 'fan' : mode;
+    // Required selections temporarily reveal their cards without changing the player's layout.
+    const cave = caveOpen && !clearingPendingAction && !handSelectionPendingAction;
+    const clearing = !cave && (Boolean(clearingPendingAction) || (clearingOpen ?? gameState.clearing.length > 0));
+    const visibleMode = cave || (handSelectionPendingAction && mode === 'hidden') ? 'fan' : mode;
     const openHand = (next: HandMode) => {
-        setTray('hand');
+        setCaveOpen(false);
         setMode(next);
     };
     const deckLabel = (deck: string) => deck === 'edge' ? t('edge') : deck === 'alpine' ? t('alpine') : t('baseGame');
@@ -229,7 +230,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
             cardIds: choiceId === 'clearing' ? [cardId ?? clearingCardIds[0]].filter((id): id is number => id !== undefined) : []
         });
         setClearingCardIds([]);
-        setTray('hand');
+        setCaveOpen(false);
     };
 
     const handleCardChoices = (useEffect: boolean, useBonus: boolean) => {
@@ -243,7 +244,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
 
     const handleSelectPlacement = (treeIndex: number, slot: ForestSlot) => {
         if (!selectedCard || submitting) return;
-        setTray('hand');
+        setCaveOpen(false);
         const speciesIndex = half(slot);
         if (speciesIndex !== selectedSpeciesIndex) setCostCardIds([]);
         setSelectedSpeciesIndex(speciesIndex);
@@ -334,7 +335,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         ? speciesName(selectedCard.species[selectedSpeciesIndex]?.name)
         : '';
     const canClickClearing = isMyTurn && selectedCardId === null && Boolean(
-        drawSourceAction || clearingPendingAction || !gameState.pendingAction
+        drawSourceAction || clearingPendingAction || (!pendingAction && myPlayer && myPlayer.hand.length < 10)
     );
     const canClickHand = isMyTurn && Boolean(
         handSelectionPendingAction || freePlayPendingAction || paidPlayPendingAction || !gameState.pendingAction
@@ -539,20 +540,37 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         </>}
     </>;
 
-    const clearing = activeTray === 'clearing';
-    const drawerCards = clearing ? gameState.clearing : myPlayer.cave;
-    const drawer = activeTray !== 'hand' ? (
-        <section className={clearing ? 'clearing-area hud-drawer' : 'my-cave hud-drawer'}>
+    const clearingLabel = zh ? '林间空地' : 'Clearing';
+    const toggleClearing = () => {
+        setCaveOpen(false);
+        setClearingOpen(!clearing);
+    };
+    const publicCards = clearing && (
+        <section className="clearing-area hud-clearing" id="clearing" aria-label={clearingLabel}>
+            <button className="clearing-label" disabled={Boolean(clearingPendingAction)}
+                aria-label={zh ? '收起林间空地' : 'Collapse clearing'} onClick={toggleClearing}>
+                <HudIcon name="clearing" />
+                <span>{clearingLabel}</span>
+                {!clearingPendingAction && <HudIcon name="hide" />}
+            </button>
+            <div className="clearing-list" role="group"
+                aria-label={canClickClearing && !clearingPendingAction ? t('clickClearingToTake') : clearingLabel}>
+                {!gameState.clearing.length && <span>{t('empty')}</span>}
+                {gameState.clearing.map(item => <Card key={item.cardId} card={item} preview
+                    isCostSelected={clearingCardIds.includes(item.cardId)}
+                    onClick={canClickClearing ? () => handleClearingCardClick(item.cardId) : undefined} />)}
+            </div>
+        </section>
+    );
+    const drawer = cave ? (
+        <section className="my-cave hud-drawer">
             <header>
-                <strong>{clearing ? zh ? '林间空地' : 'Clearing' : t('myCave', { count: drawerCards.length })}</strong>
-                {clearing && canClickClearing && !clearingPendingAction && <span>{t('clickClearingToTake')}</span>}
-                {!clearingPendingAction && <button aria-label={t('closeDetails')} onClick={() => setTray('hand')}>×</button>}
+                <strong>{t('myCave', { count: myPlayer.cave.length })}</strong>
+                <button aria-label={t('closeDetails')} onClick={() => setCaveOpen(false)}>×</button>
             </header>
             <div className="hud-drawer-list">
-                {!drawerCards.length && <span>{t('empty')}</span>}
-                {drawerCards.map(item => <Card key={item.cardId} card={item}
-                    isCostSelected={clearing && clearingCardIds.includes(item.cardId)}
-                    onClick={clearing && canClickClearing ? () => handleClearingCardClick(item.cardId) : undefined} />)}
+                {!myPlayer.cave.length && <span>{t('empty')}</span>}
+                {myPlayer.cave.map(item => <Card key={item.cardId} card={item} preview />)}
             </div>
         </section>
     ) : undefined;
@@ -565,13 +583,15 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
             disabled={!isMyTurn || myPlayer.hand.length >= 10 || Boolean(selectedCard || (pendingAction && !drawSourceAction))}>
             <HudIcon name="cards" /><span className="hud-wide">{zh ? '抽牌' : 'Draw'}</span> {gameState.deckCount}
         </button>
-        <button disabled={lockDrawer} aria-pressed={clearing} aria-label={zh ? '林间空地' : 'Clearing'}
-            onClick={() => setTray(clearing ? 'hand' : 'clearing')}>
-            <HudIcon name="clearing" /><span className="hud-wide">{zh ? '林间空地' : 'Clearing'}</span> {gameState.clearing.length}
+        <button className="hud-public-toggle" disabled={Boolean(clearingPendingAction)}
+            aria-expanded={clearing} aria-controls={clearing ? 'clearing' : undefined} aria-label={clearingLabel}
+            onClick={toggleClearing}>
+            <HudIcon name="clearing" /><span className="hud-wide">{clearingLabel}</span>
+            {zh && <span className="hud-short">空地</span>} {gameState.clearing.length}
+            <HudIcon name="hide" />
         </button>
-        <button disabled={lockDrawer} aria-pressed={activeTray === 'cave'}
-            aria-label={t('myCave', { count: myPlayer.cave.length })}
-            onClick={() => setTray(activeTray === 'cave' ? 'hand' : 'cave')}>
+        <button disabled={lockDrawer} aria-pressed={cave}
+            aria-label={t('myCave', { count: myPlayer.cave.length })} onClick={() => setCaveOpen(!caveOpen)}>
             <HudIcon name="cave" /><span className="hud-wide">{zh ? '洞穴' : 'Cave'}</span> {myPlayer.cave.length}
         </button>
     </>;
@@ -662,6 +682,7 @@ export default function Game({ gameState, playerId, roomCode, onOpenRules, onBac
         <HandDock cards={myPlayer.hand} selected={selectedCard} payments={costCardIds}
             speciesIndex={showPlacement ? undefined : selectedSpeciesIndex}
             onPick={canClickHand && !submitting ? handleCardClick : undefined} mode={visibleMode} onMode={openHand}
-            actions={actions} controls={controls} drawer={drawer} />
+            actions={actions} controls={controls}
+            trays={{ clearing: publicCards, cave: drawer, requireHand: Boolean(handSelectionPendingAction) }} />
     </main>;
 }

@@ -181,6 +181,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     frameView();
   };
   const labels = new ResizeObserver(invalidate);
+  const dock = host.closest('.game-board')?.querySelector<HTMLElement>('.hud-dock');
+  if (dock) labels.observe(dock);
   const markers = host.querySelector('.markers');
   if (markers) labels.observe(markers);
   const observer = new ResizeObserver(resize);
@@ -195,7 +197,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       const [x,y,z] = el.dataset.anchor!.split(',').map(Number);
       const p = new Vector3(x,y,z).project(camera);
       const a = el.offsetWidth/2, b = el.offsetHeight/2;
-      const left = clamp((p.x+1)*w/2, a+6,w-a-(w<600?8:68));
+      const left = clamp((p.x+1)*w/2, a+6,Math.min(parent.clientWidth-8,w-(w<600?8:68))-a);
       const min = parent.offsetTop+b, max = min+parent.clientHeight-2*b;
       let top = clamp((1-p.y)*h/2,min,max);
       for (const r of reserved) {
@@ -229,8 +231,24 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       camera.position.y = Math.max(.19,camera.position.y);
       camera.lookAt(focus);
       const hiddenHand = host.closest('.forest-play[data-hand=hidden]');
-      const headroom = cover ? .028 : w < 640 ? .017 : hiddenHand ? .035 : .104;
-      camera.setViewOffset(w,h,cover && w>=830?w*.169:0, h*headroom,w,h);
+      let dx = cover && w>=830 ? w*.169 : 0;
+      let dy = h * (cover ? .028 : w < 640 ? .017 : hiddenHand ? .035 : .104);
+      if (dock) {
+        // On short landscape screens the two rows sit beside the active tree.
+        // Elsewhere reserve their measured height without changing the user's orbit.
+        if (dock.offsetWidth < w - 1) {
+          dx = dock.offsetWidth / 2;
+          dy = -h * .065;
+          camera.zoom = .83;
+        } else {
+          const portrait = w < 640 && h > w;
+          const taken = dock.offsetHeight / h;
+          dy = h * clamp((taken - (portrait ? .20 : .085)) * .5, .015, .22);
+          camera.zoom = portrait ? clamp(1 - (taken - .30) * 1.35, .64, 1)
+            : clamp((.91 - taken) / .73, .54, 1);
+        }
+      }
+      camera.setViewOffset(w,h,dx,dy,w,h);
       camera.updateMatrixWorld();
       fog.near = Math.max(6,range-.72);
       fog.far = fog.near+(view.painted?25:23);

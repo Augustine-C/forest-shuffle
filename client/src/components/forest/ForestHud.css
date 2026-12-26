@@ -41,6 +41,7 @@
   background: var(--pine);
 }
 .forest-hud .hud-scene { position: absolute; inset: 0; }
+.game-board.forest-hud .hud-scene { --hud-bottom: var(--dock-height, 200px); }
 .forest-hud .hud-scene > .glade { position: absolute; inset: 0; min-height: 0; }
 .forest-hud[data-hand="compact"] {
   --hud-bottom: calc(115px + env(safe-area-inset-bottom));
@@ -206,7 +207,12 @@
 .forest-hud .hud-strip .hud-hand-options button { padding-inline: 0; }
 .forest-hud .hud-strip .hud-hand-count { padding-inline: .74rem .56rem; white-space: nowrap; }
 .forest-hud .hud-hand-count b { margin-left: .25rem; color: var(--honey); }
-.forest-hud .hud-strip button[aria-pressed=true] { background: #ffffff29; color: var(--honey); }
+.forest-hud .hud-strip button[aria-pressed=true],
+.forest-hud .hud-strip button[aria-expanded=true] { background: #ffffff19; color: var(--honey); }
+.forest-hud .hud-strip .hud-hand-options .hud-hand-toggle { padding-inline: .75rem; }
+.forest-hud .hud-strip button[aria-expanded] svg:last-child { width: 15px; height: 15px; }
+.forest-hud .hud-strip button[aria-expanded=false] svg:last-child { transform: rotate(180deg); }
+.forest-hud .hud-short { display: none; }
 .forest-hud .hud-strip .hud-accent,
 .forest-hud .hud-actions button.action-btn.primary { background: var(--honey); color: #1a3928; font-weight: 750; }
 .forest-hud .hud-strip .hud-accent:hover:not(:disabled),
@@ -305,6 +311,85 @@
 .forest-hud .hud-drawer header span { font-size: .8rem; font-weight: 400; }
 .forest-hud .hud-drawer header button { margin-left: auto; font-size: 1.25rem; }
 .forest-hud .hud-drawer-list { display: flex; overflow-x: auto; padding: .65rem; gap: .8rem; }
+.forest-hud .hud-dock .card { -webkit-touch-callout: none; -webkit-user-select: none; }
+
+/* Put the communal cards in a straight row, with space for the fan's raised edge. */
+.forest-hud .hud-clearing {
+  --leaf-height: clamp(64px, 10dvh, 104px);
+  --fan-width: calc(var(--leaf-height) * 140 / 217);
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+  max-width: 100%;
+  padding: 0 3px;
+  border: var(--stroke);
+  border-radius: 16px;
+  background: #102f28e3;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+}
+.forest-hud .hud-clearing .clearing-label {
+  color: #ffe1a0;
+  font-size: 12px;
+  line-height: 1.2;
+  flex-direction: column;
+  gap: 5px;
+  border-radius: 12px;
+  padding: 5px 10px;
+}
+.hud-clearing .clearing-label .hud-icon:last-child { height: 13px; }
+.hud-clearing .clearing-list {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  gap: 8px;
+  padding: 8px;
+  align-items: center;
+}
+.hud-clearing .clearing-list .card { scroll-snap-align: start; scroll-margin-inline: 8px; }
+.hud-clearing .clearing-list > span { padding: 0 1rem; }
+.forest-hud[data-hand=fan] .hud-dock:has(.hud-clearing) .hud-fan {
+  --fan-height: clamp(76px, 14dvh, 144px);
+  margin-top: 10px;
+}
+.forest-hud .hud-dock:has(.hud-clearing) .hud-actions { margin: 0; }
+.forest-hud .hud-dock:has(.hud-clearing) .hud-leaf:has(.selected, .cost-selected) {
+  transform: translateY(-16px);
+}
+.forest-hud[data-hand=compact] .hud-dock:has(.hud-clearing) .hud-leaf:has(.selected, .cost-selected) {
+  transform: translateY(-4px);
+}
+@media (hover: hover) {
+  .forest-hud .hud-dock:has(.hud-clearing) .hud-leaf:hover { transform: translateY(-9px) scale(1.06); }
+  .forest-hud .hud-clearing .card:hover { outline: 2px solid var(--honey); outline-offset: 2px; }
+}
+.tooltip-copy { display: contents; }
+.details-tooltip.dock-preview {
+  flex-direction: row;
+  padding: 12px;
+  gap: 14px;
+  background: #102e27fa;
+  border: 1px solid #f9e2a565;
+  color: #fff9e8;
+  border-radius: 16px;
+  box-shadow: 0 8px 26px #061e1b61;
+  text-align: left;
+}
+.dock-preview .tooltip-copy { display: flex; flex: 1; flex-direction: column; gap: 7px; min-width: 0; }
+.dock-preview .preview-art {
+  flex: 0 0 36%;
+  aspect-ratio: 140 / 217;
+  align-self: flex-start;
+  border-radius: 9px;
+  box-shadow: 0 1px 4px #0005;
+}
+.dock-preview .tooltip-header { color: #ffe4a5; font-size: 1rem; }
+.dock-preview .tooltip-meta { color: #d9e8d6; gap: 6px 12px; flex-wrap: wrap; border-color: #fff3; }
+.dock-preview .tooltip-id { color: #b8ccbc; }
+.dock-preview .tag { background: #ffffff1a; }
+.dock-preview :is(.tooltip-effect,.tooltip-bonus,.tooltip-points,.tooltip-symbol) { color: #fff9e8; }
 .forest-hud .hud-empty { padding: .45rem 1rem; align-self: center; }
 .forest-hud .hud-scene .forest-grid {
   position: absolute;
@@ -319,7 +404,7 @@
   border: 0;
   border-radius: 0;
 }
-.forest-hud:has(.hud-actions) .hud-scene .forest-grid { bottom: calc(var(--hud-bottom) + 88px); }
+.practice:has(.hud-actions) .hud-scene .forest-grid { bottom: calc(var(--hud-bottom) + 88px); }
 .forest-hud .hud-scene .hud-place {
   position: absolute;
   z-index: 25;
@@ -359,14 +444,47 @@
   .forest-hud .hud-top .hud-popover { max-width: calc(100vw - 20px); }
   .forest-hud .hud-icon { width: 17px; height: 17px; }
   .forest-hud .hud-dock { padding-inline: 4px; }
+  .forest-hud .hud-short { display: inline; }
+  .forest-hud .hud-strip .hud-hand-options .hud-hand-toggle { padding-inline: .4rem; }
+  .forest-hud .hud-clearing { --leaf-height: clamp(56px, 8.4dvh, 78px); border-radius: 13px; }
+  .forest-hud .hud-clearing .clearing-label { font-size: 11px; padding: 3px 7px; gap: 3px; }
+  .hud-clearing .clearing-list { gap: 6px; padding: 6px; scrollbar-width: none; }
+  .forest-hud[data-hand=fan] .hud-dock:has(.hud-clearing) .hud-fan {
+    --fan-height: clamp(66px, 11dvh, 94px);
+  }
+  .game-board .hud-dock { gap: 6px; }
 }
 @media (max-width: 380px) {
+  .game-board .hud-strip button[aria-expanded] svg:first-child { display: none; }
   .game-board.forest-hud .hud-hand-count { display: none; }
   .forest-hud .hud-top .hud-winter .hud-icon { display: none; }
 }
-@media (max-height: 460px) {
+@media (max-height: 510px) {
   .forest-play.forest-hud:not([data-hand="hidden"]) { --hud-bottom: 114px; --fan-height: 53px; }
   .forest-hud .hud-dock .hud-actions { max-height: 26dvh; margin-bottom: 7px; }
+  .game-board .hud-dock { gap: 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .forest-hud .hud-clearing { --leaf-height: 48px; }
+  .forest-hud .hud-clearing .clearing-label { flex-direction: row; }
+  .forest-hud[data-hand=fan] .hud-dock:has(.hud-clearing) .hud-fan { --fan-height: 54px; }
+  .forest-hud[data-hand=fan] .hud-dock:has(.hud-clearing) .hud-leaf:has(.selected,.cost-selected) { transform: translateY(-11px); }
+}
+@media (min-width: 640px) and (max-height: 510px) {
+  .game-board:has(.glade) {
+    --side-dock: clamp(324px, 48vw, 460px);
+  }
+  .game-board:has(.glade) .hud-dock {
+    left: auto;
+    width: var(--side-dock);
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+  .game-board:has(.glade) .hud-dock::before { background: none; }
+  .game-board .glade { --hud-bottom: 6px; }
+  .game-board .glade .markers { right: var(--side-dock); }
+  .game-board .glade .glade-notice { left: calc((100% - var(--side-dock)) / 2); }
+  .game-board .hud-clearing .clearing-label { flex-direction: column; }
+  .game-board .hud-clearing .clearing-label .hud-icon:last-child { display: none; }
+  .game-board .hud-dock .hud-actions { max-height: max(48px, 100dvh - 288px); }
+  .game-board:has(.glade) .hud-dock .hud-fan { --fan-width: min(calc(var(--fan-height) * 140 / 217), (var(--side-dock) - 38px) / (1 + var(--gaps) * .82)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .forest-hud .hud-leaf, .forest-hud .hud-fan .card { transition: none; }

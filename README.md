@@ -8,6 +8,8 @@ Choose **Try the 3D forest** on the sign-in page or account home to practice wit
 
 Multiplayer games open in 3D by default. Your hand, clearing and cave still use cards. A played tree grows on its own plot, and each played half of a split card becomes a model in its habitat. For example, a red squirrel climbs to a branch and a mole emerges from the soil. Select a tree card, choose payment cards and confirm planting. For a split card, select a highlighted position to preview that species and its cost, then pay and confirm the play. The server validates each action and resolves effects and scoring.
 
+In multiplayer, **Clearing** and **Hand** open and close independently. Scroll the upper row to browse face-up cards. Hover or press and hold to inspect a card in either row. Tap a clearing card to take it when drawing. On short landscape screens, both rows sit beside the forest.
+
 | Action | Controls |
 | --- | --- |
 | Rotate and change camera height | Drag horizontally or vertically, or use A/D and ↑/↓ |
