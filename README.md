@@ -2,6 +2,8 @@
 
 A browser-based multiplayer implementation of Forest Shuffle built with React, TypeScript, Express, and Socket.IO.
 
+[Module documentation](doc/README.md) · [Development workflow](doc/development.md)
+
 ## Playing in 3D
 
 Choose **Try the 3D forest** on the sign-in page or account home to practice without a second player. Pick a card and choose a highlighted position to place or replace a species. **Next hand** cycles through the deck. Practice is local and has no costs, scores or saved progress.
@@ -39,91 +41,13 @@ Choose **Field guide** from a model's details or open [the guide directly](http:
 
 ## Editing the 3D assets
 
-A normal `git clone` includes everything needed to play, build and test the game, including 188 painted GLBs (94 full and 94 lightweight), 14 map images and the corresponding habitat data. [The repository's Git LFS settings](.lfsconfig) skip `*.blend` downloads by default. Until you fetch a source file, the small file at its path is an LFS pointer.
+A normal clone includes all browser models, map images and habitat data. Blender sources remain Git LFS pointers until you fetch them. You can play, build and test without downloading them.
 
-Each species has an editable source in [assets/atelier](assets/atelier). The `trees/` directory includes shrubs and the sapling, `plants/` includes fungi, and `animals/` includes insects. Git LFS tracks these files, PSD, EXR and HDR files, and any source textures under `assets/textures/`.
+1. [Fetch the editable sources you need](doc/assets/README.md#fetch-only-the-sources-you-need).
+2. [Edit or generate a model and export both tiers](doc/assets/blender.md).
+3. [Check the practice forest and field guide](doc/client/forest/README.md#verify-changes) and [review the files to commit](doc/assets/README.md#review-a-model-change).
 
-### Download Blender sources on demand
-
-Install Git LFS once (`brew install git-lfs` on macOS), then run `git lfs install`. From the repository root, choose the smallest set you need. The empty `--exclude` overrides the default for just this command. Repeat the command after pulling changes to those sources.
-
-```bash
-# One animal
-git lfs pull --exclude="" --include="assets/atelier/animals/RedFox.blend"
-
-# All trees
-git lfs pull --exclude="" --include="assets/atelier/trees/**"
-
-# All 94 sources for a complete rebuild
-git lfs pull --exclude="" --include="assets/atelier/**"
-```
-
-### Practice forest and model export
-
-Open [the practice forest](http://localhost:3000/?practice=1) on the production server or append `?practice=1` to the development or LAN URL. The forest opens with the hand hidden. Press **H** in practice to hide or restore the controls without moving the camera. Use **Forest floor** for the roots, fungi and small animals. The game loads detailed models on the active plot on desktop and lighter versions on nearby plots and mobile devices.
-
-After setup and downloading all 94 sources, Blender 5.3.1 can rebuild the full set from `assets/atelier/{trees,plants,animals}`. The exporter writes the standard and lightweight models to `client/public/models/atelier/` and their attachment points to `client/src/data/atelier.json`. The second command renders map images into `client/public/crowns/atelier/`.
-
-```bash
-BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
-FOREST_BLEND="$PWD/generated/Woodland-E.blend" \
-  "$BLENDER" -b --factory-startup --python-exit-code 1 -P scripts/forest/export.py
-"$BLENDER" -b generated/Woodland-E.blend --python-exit-code 1 -P scripts/forest/crowns.py
-npm run test:forest
-```
-
-The full scene arranges 94 rigs in a grid. Use `ONLY=Beech,Birch,Sycamore,RedDeer,RedFox,Bullfinch` on the export command for the six-model study, with a separate `FOREST_BLEND` path.
-
-The painted trees use the `Surface` layer for curved leaves and bark. Keep U between 0 at the stem and 1 at the tip. Each blade stays in a single V row, with its midrib at the row number plus 0.5. Rows 0 through 15 vary the margin, veins and brush direction. Keep the moss, tufts and fallen leaves bound to the body so they follow the tree without swaying with the crown. Bark starts at U = 2. Unmapped accents use negative U. The game adds brush shading, ground cover, lighting and fog at runtime. To regenerate the procedural starting models, use the template command below. Review files in `generated/atelier/` before copying them into `assets/atelier/`.
-
-### Edit and export a species
-
-To work on multiple species, separate their paths with commas. This example downloads the fox and oak for the export below.
-
-```bash
-git lfs pull --exclude="" --include="assets/atelier/animals/RedFox.blend,assets/atelier/trees/Oak.blend"
-npm run setup
-```
-
-Open the individual file in Blender 5.3.1. Preserve the mesh name, its parent armature (`<key>Rig`), the material name, the `Color` attribute, the `Surface` UV layer where present and the three NLA tracks. Edit geometry in local coordinates with the base at Z = 0. Turn on overlays to move the unparented sphere empties marking animal contact points and tree attachment sites. Keep their names intact.
-
-Rebuild just the edited species and their map images with the following commands.
-
-```bash
-BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
-ONLY=RedFox,Oak FOREST_BLEND="$PWD/generated/preview.blend" \
-  "$BLENDER" --background --factory-startup --python-exit-code 1 --python scripts/forest/export.py
-"$BLENDER" --background "$PWD/generated/preview.blend" \
-  --python-exit-code 1 --python scripts/forest/crowns.py
-npm run test:forest
-```
-
-Omit `ONLY` for a full export. Omit `FOREST_BLEND` and the second Blender command when no map images or combined scene are needed. Keep snapshots in the ignored `generated/` directory. For a milestone, attach the full scene to a versioned GitHub Release.
-
-Commit changed Blender sources together with their modeling scripts and game outputs. Use `git lfs status` to review the individual `.blend` sources. Keep the Python scripts, GLBs, PNGs and JSON in ordinary Git so the game works when LFS downloads are skipped.
-
-- `client/public/models/atelier/<key>.glb` contains a skinned, vertex-painted model and its `arrive`, `idle` and `react` clips.
-- `<key>.lite.glb` provides a simplified version for small screens and neighboring trees. The game draws distant trees using procedural silhouettes from `treeline.ts`.
-- `client/src/data/atelier.json` records mesh heights and attachment points. The overhead map uses `client/public/crowns/atelier/<key>.png`.
-
-### Generate a fresh starting model
-
-The Python builders in `scripts/forest/atelier_*.py` use the shared shapes and pivots in `shapes.py` and animations in `rig.py`. The adjacent JSON files supply the English field guide text. The matching Chinese notes are under `client/src/guide/*.zh-CN.json`. Keep keys aligned with `server/src/game/data/speciesData.json` plus `Sapling`.
-
-```bash
-ONLY=RedFox "$BLENDER" --background --factory-startup --python-exit-code 1 \
-  --python scripts/forest/templates.py
-```
-
-This writes `generated/atelier/animals/RedFox.blend`. Review it and copy it into `assets/atelier/animals/` only if you intend to replace the existing model and any manual edits.
-
-### Materials and lighting
-
-See the [species reviews and rendering measurements](docs/forest-rendering.md) for the two model tiers, terrain, vegetation and camera checks.
-
-Blender builds the fur tufts, feather layers, branch geometry and foliage. The game and field guide apply brush shading in `client/src/components/forest/paint.ts`. Keep the `-kv -vtf` export options to preserve surface UVs.
-
-Desktop rendering adds contact shading and depth of field in `lens.ts`. Mobile uses the simplified models and a smaller shadow map and skips the extra depth pass. The Blender library contains the painted meshes, UVs and rigs. The canopy lighting, fine surface shaders and camera effects run in the browser.
+See [rendering and materials](doc/client/forest/renderer.md) and [species reviews and measurements](doc/assets/reviews/README.md) for visual and performance work.
 
 ## Playable card sets
 

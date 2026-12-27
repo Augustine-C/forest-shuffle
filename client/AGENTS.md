@@ -1,27 +1,5 @@
 # Browser client
 
-Paths here are relative to `client/`. Run commands from the repository root.
-
-## Entry points and state
-
-- `index.html` loads `src/main.tsx`. `src/App.tsx` coordinates sessions, routing and reconnection. `src/services/socket.ts` uses the page origin and defers connection. Keep connection ownership there so LAN clients use the Vite proxy or the combined production server.
-- Follow `AuthScreen` → `AccountHome` → `Lobby` → `Game` for online play. Keep room decisions in `roomFlow.ts` and turn prompts and available actions in `turnFlow.ts`. Coordinate `AbilityChoice`, `TurnFeedback` and `WinterResults` with server pending actions and results.
-- Keep `Practice` local. `ForestLessons` uses the game engine and lesson definitions from `server/src/game/`. Preserve the ability to enter these flows without a multiplayer room.
-- `guide.html` loads `src/guide/main.tsx` independently. `src/guide/entries.ts` joins species, artwork and bilingual notes. Check deep links after changing names or navigation.
-
-## UI and interaction
-
-- Use typed function components and hooks. Keep component styles nearby, shared painted surfaces in `src/components/Woodland.css` and global defaults in `src/index.css`. Reuse the existing hand-painted visual language.
-- Keep English and Simplified Chinese prompts, button labels, accessible names and errors aligned in `src/i18n.tsx`. Check `src/data/cardTranslations.zh-CN.ts` for card text. Preserve canonical keys in data and URLs.
-- Keep the hand and clearing independently collapsible and usable together. Preserve legal placement previews, clear payment and cancellation choices, and the acting player's next step on narrow screens.
-- Both entries load `src/interaction.ts` and its CSS. Preserve drag suppression across portals, text editing and room-code copying. Distinguish a drag from a click without breaking touch scrolling, keyboard activation or focus.
-- Keep the 3D scene lazy and preserve the Vite engine, WebGL and loader chunks. Keep card view usable if WebGL 2 or a model fails. See [3D rendering](src/components/forest/AGENTS.md) for scene and guide changes.
-- Use `src/assets/` for bundled imports and `public/` for stable runtime URLs. Follow [asset management](../assets/AGENTS.md) for models and [reference material](../help/AGENTS.md) for card sprites and rules.
-
-## Browser checks
-
-Run `npm run test:forest` for model, view and turn-flow checks. Also exercise affected flows in a browser with `npm run dev`.
-
-- Compare desktop and portrait phone layouts in both languages. Check keyboard and touch, reduced motion, long labels and dialogs.
-- Use `/?practice=1`, `/?practice=1&view=cards` and `/guide.html#RedFox` for local views.
-- For online changes use two accounts to check create, join, reconnect and resume. Test both draw sources, placement, payment and relevant follow-up choices. Confirm waiting players cannot act on someone else's turn.
+- Follow [client entry points and browser checks](../doc/client/README.md). Use [turns and reconnects](../doc/client/turns.md) for room events, prompts and payment.
+- Preserve English and Chinese copy, keyboard and touch controls, and independent hand and clearing visibility.
+- For guide rendering use [the shared renderer](../doc/client/forest/renderer.md). For models and crowns follow [asset management](../doc/assets/README.md).

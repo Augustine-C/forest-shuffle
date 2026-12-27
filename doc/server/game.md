@@ -1,0 +1,29 @@
+# Game engine
+
+Paths below are relative to [the server](../../server/).
+
+## Responsibilities
+
+- `src/game/gameState.ts` coordinates setup, turns and pending resolutions. Use `deck.ts` for deck construction, `cardMatching.ts` for matching, `effectsEngine.ts` for effects and `scoringEngine.ts` for scores. Trace card definitions through `cards.ts`, `cardDefinitions.ts` and `data/`. See [reference conversions](../help/README.md) before regenerating JSON.
+- Validate turn or pending-action ownership, card identity, split half, costs, target and slot before changing state. Cover both draw sources, clearing limits, nested effects, optional bonuses and winter replacement or termination where relevant.
+- Keep modules imported by client lessons browser-compatible. Place SQLite, filesystem and network code outside that dependency graph. Update [shared contracts](../shared/README.md), client prompts and lesson fixtures together when action shapes change.
+
+## From an action to the next turn
+
+[GameState](../../server/src/game/gameState.ts) handles a command from the [room handler](README.md#room-and-action-lifecycle) or a local lesson. Setup chooses the decks and starting player, then handles eligible initial mulligans.
+
+### Choose one normal action
+
+- **Draw.** `playerDrawsTwo` caps a normal draw at the smaller of two and the remaining space in a ten-card hand. `resolveDrawSource` handles one card per choice. A deck draw takes no clearing IDs. A clearing draw removes exactly one available card. Once the first draw succeeds, a remaining choice cannot cancel that draw.
+- **Play.** `playCardInternal` handles the selected card, half, payment and placement. Check `canShareSlot` before changing slot occupancy. Preserve the distinction between planting a sapling and attaching a species.
+
+### Resolve pending choices and advance
+
+- **Resolve.** A play can pause for an effect, bonus or triggered draw. `pendingAction` holds the current choice. The queue holds subsequent work. `completePendingAction` can resume a deferred bonus internally. Preserve resolution IDs, remaining work and extra turns through snapshot restore. A reconnect must resume the same decision.
+- **Advance.** Once the action finishes, `finishTurn` clears a clearing of ten or more cards and increments the turn number. A pending extra turn keeps the same seat. Otherwise play advances to the next seat.
+
+[effectsEngine.ts](../../server/src/game/effectsEngine.ts) handles winter cards during deck draws and reveals into the clearing. The first two winters are recorded and replaced. The third ends play immediately. Check that no follow-up choice continues after termination. [scoringEngine.ts](../../server/src/game/scoringEngine.ts) supplies the score breakdowns used in [viewer state](../shared/README.md).
+
+## Regression cases
+
+Use the [server tests](README.md#tests) for the affected path. For example, draw from the clearing at nine cards, try the same ID after removal, restore a nested bonus from a snapshot, and draw a third winter during an effect. Compare both the saved state and each seat's visible result.

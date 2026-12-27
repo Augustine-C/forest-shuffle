@@ -1,0 +1,24 @@
+# Rooms, turns and reconnects
+
+## Enter and resume a room
+
+[App.tsx](../../client/src/App.tsx) connects the shared socket after authentication. Creating a room establishes the host. Joining uses the invite code. Opening an existing room restores the player's seat. On reconnect, the app sends `open_game` for the current room. It never replays the previous move.
+
+`game_joined` sets the room, seat and status. A lobby receives `player_list_update`. For play and results, `game_start` supplies `{ gameState }` and `game_state_update` supplies the next state directly. `games_list_update` refreshes the account's list independently. See [room lifecycle](../server/README.md#room-and-action-lifecycle).
+
+## Draft and submit
+
+[Game.tsx](../../client/src/components/Game.tsx) owns the draft. [turnFlow.ts](../../client/src/components/turnFlow.ts) computes hints, bonus matches and public feedback. Required choices temporarily reveal the hand or clearing while preserving the player's layout preference.
+
+| Intent | Event and transition |
+| --- | --- |
+| Draw | `draw_card` carries the source and, for the clearing, one card ID. If another draw remains, `chooseDrawSource` uses `resolve_pending_action`. The first card is already taken. |
+| Play | Preview the tree or select the slot and split half. Choose payment cards and confirm `play_card`. A face-down sapling has no attachment target or payment. |
+| Follow up | Match the pending action to the local seat. Free and paid plays use `play_pending_card` and `play_pending_paid_card`. Other choices use `resolve_pending_action`. |
+| Undo a draft | Back or Escape unwinds the latest unconfirmed step. Cancel clears the preview. Let open dialogs and the map handle Escape first. |
+
+Online sends carry the current revision and lock repeated submissions. A newer revision invalidates stale selections. Show the player what changed before they choose again. Lessons use `lesson.submit` locally. Keep both paths aligned with [engine resolution](../server/game.md).
+
+## Check a change
+
+Run `node scripts/testTurnFlow.mjs` for prompts and selection helpers. With two accounts, try a mixed draw, a split-card preview, a cancelled payment and reconnecting mid-choice. Check that the second player sees only [public information](../shared/README.md). Follow the [browser checks](README.md#browser-checks) for language and input coverage.
