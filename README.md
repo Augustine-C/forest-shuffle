@@ -39,15 +39,30 @@ Choose **Field guide** from a model's details or open [the guide directly](http:
 
 ## Editing the 3D assets
 
-Playing, building and testing the game require only the files in ordinary Git. The client ships with 188 painted GLBs (94 full and 94 lightweight), 14 map images and the corresponding habitat data. To skip downloading the Blender sources when Git LFS is installed, prefix your clone command with `GIT_LFS_SKIP_SMUDGE=1`.
+A normal `git clone` includes everything needed to play, build and test the game, including 188 painted GLBs (94 full and 94 lightweight), 14 map images and the corresponding habitat data. [The repository's Git LFS settings](.lfsconfig) skip `*.blend` downloads by default. Until you fetch a source file, the small file at its path is an LFS pointer.
 
 Each species has an editable source in [assets/atelier](assets/atelier). The `trees/` directory includes shrubs and the sapling, `plants/` includes fungi, and `animals/` includes insects. Git LFS tracks these files, PSD, EXR and HDR files, and any source textures under `assets/textures/`.
+
+### Download Blender sources on demand
+
+Install Git LFS once (`brew install git-lfs` on macOS), then run `git lfs install`. From the repository root, choose the smallest set you need. The empty `--exclude` overrides the default for just this command. Repeat the command after pulling changes to those sources.
+
+```bash
+# One animal
+git lfs pull --exclude="" --include="assets/atelier/animals/RedFox.blend"
+
+# All trees
+git lfs pull --exclude="" --include="assets/atelier/trees/**"
+
+# All 94 sources for a complete rebuild
+git lfs pull --exclude="" --include="assets/atelier/**"
+```
 
 ### Practice forest and model export
 
 Open [the practice forest](http://localhost:3000/?practice=1) on the production server or append `?practice=1` to the development or LAN URL. The forest opens with the hand hidden. Press **H** in practice to hide or restore the controls without moving the camera. Use **Forest floor** for the roots, fungi and small animals. The game loads detailed models on the active plot on desktop and lighter versions on nearby plots and mobile devices.
 
-Blender 5.3.1 can rebuild the full set from `assets/atelier/{trees,plants,animals}` after setup. If you skipped LFS downloads, run `git lfs pull --include="assets/atelier/**"` to retrieve just the painted sources. The exporter writes the standard and lightweight models to `client/public/models/atelier/` and their attachment points to `client/src/data/atelier.json`. The second command renders map images into `client/public/crowns/atelier/`.
+After setup and downloading all 94 sources, Blender 5.3.1 can rebuild the full set from `assets/atelier/{trees,plants,animals}`. The exporter writes the standard and lightweight models to `client/public/models/atelier/` and their attachment points to `client/src/data/atelier.json`. The second command renders map images into `client/public/crowns/atelier/`.
 
 ```bash
 BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
@@ -63,11 +78,10 @@ The painted trees use the `Surface` layer for curved leaves and bark. Keep U bet
 
 ### Edit and export a species
 
-Install Git LFS once with `brew install git-lfs` on macOS. Run these commands from the repository root. Use `git lfs pull` without `--include` to download every source.
+To work on multiple species, separate their paths with commas. This example downloads the fox and oak for the export below.
 
 ```bash
-git lfs install
-git lfs pull --include="assets/atelier/animals/RedFox.blend,assets/atelier/trees/Oak.blend"
+git lfs pull --exclude="" --include="assets/atelier/animals/RedFox.blend,assets/atelier/trees/Oak.blend"
 npm run setup
 ```
 

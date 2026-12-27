@@ -60,7 +60,10 @@ def load_model(key):
     path = root / 'assets/atelier' / relative_path(key)
     with path.open('rb') as stream:
         if stream.read(42).startswith(b'version https://git-lfs.github.com/spec/'):
-            raise ValueError(f'{path} is an LFS pointer. Run git lfs pull first.')
+            raise ValueError(
+                f'{path} is an LFS pointer. From the repository root, run '
+                f'git lfs pull --exclude="" --include="{path.relative_to(root).as_posix()}"'
+            )
     with bpy.data.libraries.load(str(path)) as (src, dst):
         if key not in src.objects:
             raise ValueError(f'{path} requires a mesh named {key}')
