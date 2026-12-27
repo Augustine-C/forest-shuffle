@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
-import type { AccountProfile, GameSummary } from '../../../shared/types';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { AccountProfile, GameHistoryPage, GameSummary } from '../../../shared/types';
 import { myTurn, inviteCode, pastedCode } from './roomFlow';
 import { accountMessage, apiRequest } from '../services/api';
 import { useI18n } from '../i18n';
@@ -19,12 +19,13 @@ interface Props {
   account: AccountProfile;
   ready: boolean;
   games: GameSummary[];
+  historyCount: number;
   onAccountChange: (account: AccountProfile) => void;
   onPractice: () => void;
   onCreate: () => void;
   onJoin: (roomCode: string) => void;
   onOpen: (roomCode: string) => void;
-  onLogout: () => void;
+  onLogout: () => Promise<void>;
   onOpenGallery: () => void;
   onOpenRules: () => void;
 }
@@ -33,51 +34,75 @@ function Profile({ account, onAccountChange, onLogout }: Pick<Props, 'account' |
   const zh = useI18n().language === 'zh-CN';
   const dialog = useRef<HTMLDialogElement>(null);
   const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState<'save' | 'logout'>();
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const settings = zh ? '账号设置' : 'Account settings';
+
+  const logout = async () => {
+    if (busy) return;
+    setBusy('logout');
+    setLogoutFailed(false);
+    setMessage('');
+    try {
+      await onLogout();
+    } catch {
+      setLogoutFailed(true);
+      setBusy(undefined);
+    }
+  };
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
+    setBusy('save');
+    setLogoutFailed(false);
     setMessage('');
     const displayName = new FormData(event.currentTarget).get('displayName');
     try {
       const result = await apiRequest<{ account: AccountProfile }>('/api/account/profile', {
-        method: 'PATCH', body: JSON.stringify({ displayName }),
+        expectedAccount: account.id, method: 'PATCH', body: JSON.stringify({ displayName }), signal: AbortSignal.timeout(10000),
       });
       onAccountChange(result.account);
       setMessage(zh ? '显示名已更新，将用于之后加入的游戏。' : 'Display name updated for future games.');
     } catch (error) { setMessage(accountMessage((error as Error).message, zh)); }
+    finally { setBusy(undefined); }
   };
 
   const savePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
+    setBusy('save');
+    setLogoutFailed(false);
     setMessage('');
     const form = event.currentTarget;
     try {
       await apiRequest('/api/account/password', {
-        method: 'PATCH', body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        expectedAccount: account.id, method: 'PATCH', body: JSON.stringify(Object.fromEntries(new FormData(form))), signal: AbortSignal.timeout(10000),
       });
       form.reset();
       setMessage(zh ? '密码已更新。' : 'Password updated.');
     } catch (error) { setMessage(accountMessage((error as Error).message, zh)); }
+    finally { setBusy(undefined); }
   };
 
   return <>
     <button className="home-profile" aria-haspopup="dialog" title={settings} aria-label={account.displayName + ' · ' + settings}
-      onClick={() => { setMessage(''); dialog.current?.showModal(); }}>
+      onClick={() => { setMessage(''); setLogoutFailed(false); dialog.current?.showModal(); }}>
       <span className="lobby-avatar" /><strong>{account.displayName}</strong><HudIcon name="hide" />
     </button>
     <dialog className="home-settings" ref={dialog} aria-labelledby="settings-title"
+      onCancel={event => { if (busy === 'logout') event.preventDefault(); }}
       onClose={() => dialog.current?.querySelectorAll('form').forEach(form => form.reset())}>
       <header>
         <h2 id="settings-title">{settings}</h2>
-        <button aria-label={zh ? '关闭' : 'Close'} onClick={() => dialog.current?.close()}>×</button>
+        <button disabled={busy === 'logout'} aria-label={zh ? '关闭' : 'Close'} onClick={() => dialog.current?.close()}>×</button>
       </header>
       <p>@{account.username}</p>
       <form onSubmit={saveProfile}>
         <label>{zh ? '显示名' : 'Display name'}
           <input name="displayName" autoComplete="nickname" defaultValue={account.displayName} maxLength={32} required />
         </label>
-        <button>{zh ? '保存显示名' : 'Save name'}</button>
+        <button disabled={!!busy}>{zh ? '保存显示名' : 'Save name'}</button>
       </form>
       <form onSubmit={savePassword}>
         <label>{zh ? '当前密码' : 'Current password'}
@@ -86,29 +111,66 @@ function Profile({ account, onAccountChange, onLogout }: Pick<Props, 'account' |
         <label>{zh ? '新密码（至少 8 位）' : 'New password (8+ characters)'}
           <input name="newPassword" autoComplete="new-password" type="password" minLength={8} maxLength={128} required />
         </label>
-        <button>{zh ? '修改密码' : 'Change password'}</button>
+        <button disabled={!!busy}>{zh ? '修改密码' : 'Change password'}</button>
       </form>
-      <p role="status">{message}</p>
-      <button onClick={onLogout}>{zh ? '退出登录' : 'Sign out'}</button>
+      <p role="status">{logoutFailed
+        ? zh ? '未能确认退出登录，请检查网络后重试。' : 'Could not confirm sign-out. Check your connection and retry.'
+        : message}</p>
+      <button disabled={!!busy} onClick={logout}>
+        {busy === 'logout' ? (zh ? '正在退出…' : 'Signing out…')
+          : logoutFailed ? (zh ? '重新退出登录' : 'Retry sign-out') : (zh ? '退出登录' : 'Sign out')}
+      </button>
     </dialog>
   </>;
 }
 
 const pageSize = 3;
 
-function SavedGames({ games, filter, onFilter, ready, onOpen }: Pick<Props, 'games' | 'filter' | 'onFilter' | 'ready' | 'onOpen'>) {
+// Only the visible page belongs in browser state. A later search, reconnect or
+// history change invalidates in-flight requests, including any pending debounce.
+function useHistoryPage(expectedAccount: string, enabled: boolean, count: number, page: number, query: string) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ key: string; data?: GameHistoryPage }>();
+  const path = '/api/games/history?' + new URLSearchParams({ page: String(page), query });
+  const key = [count, attempt, path].join('/');
+  useEffect(() => {
+    if (!enabled || !count) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const data = await apiRequest<GameHistoryPage>(path, {
+          expectedAccount,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+        });
+        if (!controller.signal.aborted) setResult({ key, data });
+      } catch {
+        if (!controller.signal.aborted) setResult({ key });
+      }
+    }, query ? 180 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [enabled, count, path, key, query, expectedAccount]);
+  return { result: result?.key === key ? result : undefined, retry: () => setAttempt(n => n + 1) };
+}
+
+function SavedGames({ account, games, historyCount, filter, onFilter, ready, onOpen }:
+  Pick<Props, 'account' | 'games' | 'historyCount' | 'filter' | 'onFilter' | 'ready' | 'onOpen'>) {
   const { language } = useI18n();
   const zh = language === 'zh-CN';
-  const active = games.filter(game => game.status !== 'ENDED')
-    .sort((a, b) => Number(myTurn(b)) - Number(myTurn(a)));
-  const completed = games.filter(game => game.status === 'ENDED');
-  const history = filter.history ?? (!active.length && completed.length > 0);
+  const history = filter.history ?? (!games.length && historyCount > 0);
   const query = filter.query.trim().toLowerCase();
-  const list = history ? completed : active;
-  const matches = list.filter(game =>
-    game.roomCode.toLowerCase().includes(query) || game.players.some(player => player.name.toLowerCase().includes(query)));
-  const pages = Math.ceil(matches.length / pageSize);
-  const page = Math.max(0, Math.min(filter.page, pages - 1));
+  const { result, retry } = useHistoryPage(account.id, history && ready, historyCount, filter.page, query);
+  const waiting = history && historyCount > 0 && !result;
+  const failed = history && result && !result.data;
+  const count = history ? historyCount : games.length;
+  const active = history ? [] : games.filter(game => game.roomCode.toLowerCase().includes(query)
+    || game.players.some(player => player.name.toLowerCase().includes(query)))
+    .sort((a, b) => Number(myTurn(b)) - Number(myTurn(a)));
+  const pages = Math.ceil((history ? result?.data?.total ?? 0 : active.length) / pageSize);
+  const page = history ? result?.data?.page ?? 0 : Math.max(0, Math.min(filter.page, pages - 1));
+  const matches = history ? result?.data?.games ?? [] : active.slice(page * pageSize, (page + 1) * pageSize);
   const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
   const labels = {
     PLAYING: zh ? ['进行中', '继续游戏'] : ['Playing', 'Resume'],
@@ -125,17 +187,17 @@ function SavedGames({ games, filter, onFilter, ready, onOpen }: Pick<Props, 'gam
           onClick={() => {
             if (history !== Boolean(index)) onFilter({ history: Boolean(index), query: '', page: 0 });
           }}>
-          {title}<span>{index ? completed.length : active.length}</span>
+          {title}<span>{index ? historyCount : games.length}</span>
         </button>)}
       </div>
-      {list.length > 0 && <label className="home-search">
+      {count > 0 && <label className="home-search">
         <HudIcon name="search" />
-        <input type="search" aria-label={search} placeholder={search} value={filter.query}
+        <input type="search" aria-label={search} placeholder={search} value={filter.query} maxLength={128}
           onChange={event => onFilter({ history, query: event.target.value, page: 0 })} />
       </label>}
     </div>
     <div className="saved-games" aria-live="polite">
-      {matches.slice(page * pageSize, (page + 1) * pageSize).map(game => {
+      {matches.map(game => {
         const names = game.players.map(player => player.name).join(' · ');
         const date = game.completedAt ?? game.updatedAt;
         const [status, action] = myTurn(game) ? (zh ? ['轮到你', '继续游戏'] : ['Your turn', 'Play'])
@@ -157,7 +219,10 @@ function SavedGames({ games, filter, onFilter, ready, onOpen }: Pick<Props, 'gam
       })}
       {!matches.length && <div className="home-empty">
         <span className="lobby-avatar" />
-        {query && list.length ? <>{zh ? '没有匹配的对局' : 'No matching games'}
+        {waiting ? (ready ? zh ? '正在加载历史对局…' : 'Loading history…' : zh ? '等待连接…' : 'Waiting for connection…')
+          : failed ? <>{zh ? '历史对局加载失败。' : 'Could not load history.'}
+            <button disabled={!ready} onClick={retry}>{zh ? '重试' : 'Retry'}</button></>
+          : query && count ? <>{zh ? '没有匹配的对局' : 'No matching games'}
           <button onClick={() => onFilter({ history, query: '', page: 0 })}>{zh ? '清除搜索' : 'Clear search'}</button></>
           : history ? (zh ? '对局结束后，可以在这里回看结算。' : 'Finished games and scores will appear here.')
             : (zh ? '创建游戏或加入房间后，可以从这里继续。' : 'Create or join a game to pick it up here later.')}
@@ -165,10 +230,10 @@ function SavedGames({ games, filter, onFilter, ready, onOpen }: Pick<Props, 'gam
     </div>
     {pages > 1 && <nav className="home-pages" aria-label={zh ? '对局翻页' : 'Game pages'}>
       <button disabled={!page} aria-label={zh ? '上一页' : 'Previous page'}
-        onClick={() => onFilter({ ...filter, page: page - 1 })}><HudIcon name="back" /></button>
+        onClick={() => onFilter({ ...filter, history, page: page - 1 })}><HudIcon name="back" /></button>
       {page + 1} / {pages}
       <button disabled={page + 1 === pages} aria-label={zh ? '下一页' : 'Next page'}
-        onClick={() => onFilter({ ...filter, page: page + 1 })}><HudIcon name="back" /></button>
+        onClick={() => onFilter({ ...filter, history, page: page + 1 })}><HudIcon name="back" /></button>
     </nav>}
   </section>;
 }
@@ -215,7 +280,8 @@ export default function AccountHome(props: Props) {
       </div>
       {pasteError && <span role="alert" id="room-hint">{zh ? '请粘贴 4 位房间码或完整邀请链接。' : 'Paste a four-character code or a full invitation link.'}</span>}
     </header>
-    <SavedGames games={props.games} ready={props.ready} onOpen={props.onOpen} filter={props.filter} onFilter={props.onFilter} />
+    <SavedGames key={props.account.id} account={props.account} games={props.games} historyCount={props.historyCount}
+      ready={props.ready} onOpen={props.onOpen} filter={props.filter} onFilter={props.onFilter} />
     <nav className="account-resources" aria-label={zh ? '探索森林' : 'Explore'}>
       <button onClick={props.onPractice}><HudIcon name="forest" />{zh ? '教学与自由练习' : 'Lessons & free play'}</button>
       <a href="/guide.html">

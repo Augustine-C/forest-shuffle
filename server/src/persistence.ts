@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { DatabaseSync } from 'node:sqlite';
-import type { AccountProfile, GameStatus, GameSummary } from '../../shared/types';
+import type { AccountProfile, GameHistoryPage, GameStatus, GameSummary } from '../../shared/types';
 import { GameState, type GameSnapshotV1 } from './game/gameState';
 
 export interface AccountRecord extends AccountProfile {
@@ -20,6 +20,26 @@ export interface StoredGame {
 }
 
 type Row = Record<string, unknown>;
+
+const historyPageSize = 3;
+
+// Use exactly the same public projection for live changes and the SQLite index.
+export function summarizeGame(record: StoredGame, accountId: string): GameSummary {
+    const { roomCode, status, game, memberships, updatedAt, completedAt } = record;
+    const currentPlayerId = memberships.get(accountId);
+    if (!currentPlayerId || !game.players.has(currentPlayerId)) throw new Error('You are not a player in this game');
+    const players = Array.from(game.players.values(), ({ id, name, isHost }) => ({ id, name, isHost }));
+    if (players.some(player => typeof player.name !== 'string' || typeof player.id !== 'string')) {
+        throw new Error('Invalid player in saved game');
+    }
+    return {
+        roomCode, status, players, currentPlayerId, isHost: game.players.get(currentPlayerId)!.isHost, updatedAt,
+        ...(status === 'PLAYING' && { activePlayerId: players[game.activePlayerIndex].id }),
+        ...(completedAt && { completedAt })
+    };
+}
+
+const parseSummary = (row: Row) => JSON.parse(String(row.summary_json)) as GameSummary;
 
 export class Persistence {
     private database: DatabaseSync;
@@ -69,7 +89,71 @@ export class Persistence {
             ) STRICT;
             CREATE INDEX IF NOT EXISTS sessions_account_idx ON sessions(account_id);
             CREATE INDEX IF NOT EXISTS memberships_account_idx ON game_memberships(account_id);
+            CREATE TABLE IF NOT EXISTS game_summaries (
+                room_code TEXT NOT NULL,
+                account_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                search_text TEXT NOT NULL,
+                summary_json TEXT NOT NULL,
+                PRIMARY KEY(room_code, account_id),
+                FOREIGN KEY(room_code, account_id)
+                    REFERENCES game_memberships(room_code, account_id) ON DELETE CASCADE
+            ) STRICT;
+            CREATE INDEX IF NOT EXISTS summaries_page_idx
+                ON game_summaries(account_id, status, updated_at DESC, room_code);
         `);
+        this.backfillSummaries();
+    }
+
+    private backfillSummaries() {
+        // Read only missing room codes from the membership index. Process one snapshot
+        // at a time and leave an unreadable old save intact for recovery.
+        this.database.exec('BEGIN IMMEDIATE');
+        try {
+            const missing = this.database.prepare(`
+                SELECT DISTINCT m.room_code FROM game_memberships m
+                LEFT JOIN game_summaries s USING(room_code, account_id)
+                WHERE s.room_code IS NULL
+            `).all();
+            for (const row of missing) {
+                const code = String(row.room_code);
+                let summaries: Map<string, GameSummary>;
+                try {
+                    summaries = this.summariesFor(this.loadGame(code)!);
+                } catch (error) {
+                    // SQLite failures must abort the transaction, even during a backfill.
+                    if (error instanceof Error && 'code' in error) throw error;
+                    console.warn(`Skipping unreadable game ${code} during summary migration`);
+                    continue;
+                }
+                this.writeSummaries(summaries);
+            }
+            this.database.exec('COMMIT');
+        } catch (error) {
+            this.database.exec('ROLLBACK');
+            throw error;
+        }
+    }
+
+    private summariesFor(record: StoredGame): Map<string, GameSummary> {
+        const summaries = new Map<string, GameSummary>();
+        for (const accountId of record.memberships.keys()) {
+            summaries.set(accountId, summarizeGame(record, accountId));
+        }
+        return summaries;
+    }
+
+    private writeSummaries(summaries: Map<string, GameSummary>) {
+        const insert = this.database.prepare(`
+            INSERT OR REPLACE INTO game_summaries
+                (room_code, account_id, status, updated_at, search_text, summary_json)
+            VALUES (?, ?, ?, ?, ?, ?)
+        `);
+        for (const [accountId, summary] of summaries) {
+            const search = [summary.roomCode, ...summary.players.map(player => player.name)].join('\n').toLowerCase();
+            insert.run(summary.roomCode, accountId, summary.status, summary.updatedAt, search, JSON.stringify(summary));
+        }
     }
 
     createAccount(account: AccountRecord) {
@@ -145,6 +229,7 @@ export class Persistence {
                 INSERT INTO game_memberships (room_code, account_id, player_id) VALUES (?, ?, ?)
             `);
             record.memberships.forEach((playerId, accountId) => insert.run(record.roomCode, accountId, playerId));
+            this.writeSummaries(this.summariesFor(record));
             this.database.exec('COMMIT');
         } catch (error) {
             this.database.exec('ROLLBACK');
@@ -167,30 +252,40 @@ export class Persistence {
     }
 
     listGames(accountId: string): GameSummary[] {
-        const rows = this.database.prepare(`
-            SELECT g.*, m.player_id FROM games g
-            JOIN game_memberships m ON m.room_code = g.room_code
-            WHERE m.account_id = ?
-            ORDER BY CASE g.status WHEN 'PLAYING' THEN 0 WHEN 'LOBBY' THEN 1 ELSE 2 END, g.updated_at DESC
-        `).all(accountId) as Row[];
-        return rows.map(row => {
-            const game = GameState.fromSnapshot(JSON.parse(String(row.snapshot_json)) as GameSnapshotV1);
-            const playerId = String(row.player_id);
-            return {
-                roomCode: String(row.room_code),
-                status: row.status as GameStatus,
-                players: Array.from(game.players.values()).map(player => ({
-                    id: player.id,
-                    name: player.name,
-                    isHost: player.isHost
-                })),
-                currentPlayerId: playerId,
-                activePlayerId: row.status === 'PLAYING' ? Array.from(game.players.keys())[game.activePlayerIndex] : undefined,
-                isHost: game.players.get(playerId)?.isHost === true,
-                updatedAt: String(row.updated_at),
-                completedAt: row.completed_at ? String(row.completed_at) : undefined
-            };
-        });
+        return this.database.prepare(`
+            SELECT summary_json FROM game_summaries WHERE account_id = ?
+            ORDER BY CASE status WHEN 'PLAYING' THEN 0 WHEN 'LOBBY' THEN 1 ELSE 2 END, updated_at DESC, room_code
+        `).all(accountId).map(parseSummary);
+    }
+
+    listActiveGames(accountId: string): GameSummary[] {
+        return this.database.prepare(`
+            SELECT summary_json FROM game_summaries WHERE account_id = ? AND status IN ('PLAYING', 'LOBBY')
+            ORDER BY status DESC, updated_at DESC, room_code
+        `).all(accountId).map(parseSummary);
+    }
+
+    countHistory(accountId: string): number {
+        return Number(this.database.prepare(`
+            SELECT COUNT(*) AS total FROM game_summaries WHERE account_id = ? AND status = 'ENDED'
+        `).get(accountId)!.total);
+    }
+
+    listHistory(accountId: string, page: number, query: string): GameHistoryPage {
+        // instr treats '%' and '_' as literal characters, matching the client filter.
+        const search = query.trim().toLowerCase();
+        const where = `WHERE account_id = ? AND status = 'ENDED'` + (search ? ' AND instr(search_text, ?) > 0' : '');
+        const params = search ? [accountId, search] : [accountId];
+        const total = search
+            ? Number(this.database.prepare(`SELECT COUNT(*) AS total FROM game_summaries ${where}`).get(...params)!.total)
+            : this.countHistory(accountId);
+        const last = Math.max(0, Math.ceil(total / historyPageSize) - 1);
+        const current = Number.isSafeInteger(page) ? Math.max(0, Math.min(page, last)) : 0;
+        const games = this.database.prepare(`
+            SELECT summary_json FROM game_summaries ${where}
+            ORDER BY updated_at DESC, room_code LIMIT ? OFFSET ?
+        `).all(...params, historyPageSize, current * historyPageSize).map(parseSummary);
+        return { games, total, page: current };
     }
 
     private gameFromRow(row: Row): StoredGame {

@@ -25,3 +25,15 @@ Add deterministic success and rejection cases to the relevant `test*.ts` scripts
 Use `npm --prefix server run test:validation` for input checks. Other focused targets include `test:placement`, `test:clearing`, `test:effects`, `test:nested`, `test:scoring`, `test:lessons` and `verify:data`. Run `npm --prefix server test` for the entire server suite.
 
 For event or snapshot changes, exercise `test:multiplayer`, `test:history` and `test:persistence`. Check two viewers, stale requests and reconnecting during a pending action in the browser.
+
+## Summaries and memory
+
+[Persistence](../../server/src/persistence.ts) saves one small summary per seat in the same transaction as the snapshot and memberships. The first startup after an upgrade fills missing summaries from existing saves. Unreadable saves are logged and left intact. Repair them from a backup and restart to retry. Before upgrading persistent data follow the [backup procedure](../../README.md#accounts-and-persistent-games).
+
+Rooms load on demand. Only unfinished rooms stay in memory. After a successful final save, drop the cached room and send the final states and [summary changes](../shared/README.md#account-lists) from the current record. Opening a result reads SQLite again. Use the authenticated history route for search and paging. The original full-list HTTP endpoint remains available for compatibility.
+
+Run `npm --prefix server run benchmark:lists` for two-seat full-list and first-page timings at 1–200 completed games per account. These in-memory SQLite measurements exclude network and rendering. Compare the 100-game full-list result with the 10 ms goal on the same machine. Keep timing out of pass/fail tests.
+
+## Sessions and invitations
+
+An authenticated loopback request to `/api/invite` can obtain a single unambiguous LAN IPv4 address from [invite.ts](../../server/src/invite.ts). Other requests receive no host suggestion. Use `npm --prefix server run test:invite` to exercise interface selection. Logging out deletes the current session and closes sockets for that session only.

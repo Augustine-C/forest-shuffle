@@ -8,7 +8,8 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { GameState, type GameSnapshotV1 } from './game/gameState';
 import { serializeGameState } from './game/serialization';
-import { Persistence, type AccountRecord, type StoredGame } from './persistence';
+import { inviteHost } from './invite';
+import { Persistence, summarizeGame, type AccountRecord, type StoredGame } from './persistence';
 import { createAccountSession, hashPassword, hashSessionToken, parseCookies, publicAccount, registerAccount, sessionCookieName, sessionDurationMs, validateCredentials, verifyPassword } from './auth';
 
 const findApplicationRoot = (startDirectory: string): string => {
@@ -59,9 +60,25 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
         } catch (error) { sendApiError(response, error, 401); }
     });
 
+    // A second tab can replace the shared cookie while this tab still owns an
+    // earlier socket. The optional ID only detects a mismatch, never authenticates.
+    app.use('/api', (request, response, next) => {
+        const expected = request.get('X-Expected-Account');
+        if (expected && getRequestAccount(request, persistence)?.id !== expected) {
+            return sendApiError(response, new Error('Session changed'), 409);
+        }
+        next();
+    });
+
     app.post('/api/auth/logout', (request, response) => {
         const token = parseCookies(request.headers.cookie)[sessionCookieName];
-        if (token) persistence.deleteSession(hashSessionToken(token));
+        if (token) {
+            const hash = hashSessionToken(token);
+            persistence.deleteSession(hash);
+            const session = io.in(sessionRoom(hash));
+            session.emit('session_closed');
+            session.disconnectSockets(true);
+        }
         response.setHeader('Set-Cookie', cookieHeader('', 0, request.secure));
         response.status(204).end();
     });
@@ -97,6 +114,23 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
         } catch (error) { sendApiError(response, error); }
     });
 
+    app.get('/api/invite', (request, response) => {
+        if (!getRequestAccount(request, persistence)) return sendApiError(response, new Error('Not signed in'), 401);
+        response.set('Cache-Control', 'no-store').json({ host: inviteHost(request) ?? null });
+    });
+
+    app.get('/api/games/history', (request, response) => {
+        const account = getRequestAccount(request, persistence);
+        if (!account) return sendApiError(response, new Error('Not signed in'), 401);
+        const { page = '0', query = '' } = request.query;
+        if (typeof page !== 'string' || !/^\d+$/.test(page) || !Number.isSafeInteger(Number(page)) ||
+            typeof query !== 'string' || query.length > 128) {
+            return sendApiError(response, new Error('Invalid history query'));
+        }
+        response.set('Cache-Control', 'no-store').json(persistence.listHistory(account.id, Number(page), query.trim()));
+    });
+
+    // Retain the full summary endpoint for older clients. The home screen loads history on demand.
     app.get('/api/games', (request, response) => {
         const account = getRequestAccount(request, persistence);
         if (!account) return sendApiError(response, new Error('Not signed in'), 401);
@@ -106,7 +140,7 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
     const httpServer = createServer(app);
     const io = new Server(httpServer, { cors: { origin: true, credentials: true } });
     const games = new Map<string, StoredGame>();
-    for (const record of persistence.loadUnfinishedGames()) games.set(record.roomCode, record);
+    const sessionRoom = (hash: string) => `session:${hash}`;
 
     const accountRoom = (accountId: string) => `account:${accountId}`;
     const audienceRoom = (roomCode: string) => `game:${roomCode}:audience`;
@@ -115,15 +149,17 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
         const roomCode = String(value ?? '').trim().toUpperCase();
         const cached = games.get(roomCode);
         if (cached) return cached;
+        // Load saves on first use. Finished games are read-only and never retained.
         const loaded = persistence.loadGame(roomCode);
-        if (loaded) games.set(roomCode, loaded);
+        if (loaded && loaded.status !== 'ENDED') games.set(roomCode, loaded);
         return loaded;
     };
     const getPlayerList = (record: StoredGame) => Array.from(record.game.players.values()).map(player => ({
         id: player.id, name: player.name, isHost: player.isHost, hand: [], handCount: player.hand.length, forest: [], cave: []
     }));
-    const emitGamesList = (accountId: string) => io.to(accountRoom(accountId)).emit('games_list_update', persistence.listGames(accountId));
-    const emitListsForGame = (record: StoredGame) => record.memberships.forEach((_playerId, accountId) => emitGamesList(accountId));
+    const emitSummary = (record: StoredGame) => record.memberships.forEach((_playerId, accountId) => {
+        io.to(accountRoom(accountId)).emit('game_summary_update', summarizeGame(record, accountId));
+    });
     const emitPlayerList = (record: StoredGame) => io.to(audienceRoom(record.roomCode)).emit('player_list_update', getPlayerList(record));
     const emitGameEvent = (record: StoredGame, event: 'game_start' | 'game_state_update') => {
         record.memberships.forEach((playerId, accountId) => {
@@ -143,6 +179,7 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
             }
             record.updatedAt = new Date().toISOString();
             persistence.saveGame(record);
+            if (record.status === 'ENDED') games.delete(record.roomCode);
         } catch (error) {
             record.game = GameState.fromSnapshot(priorSnapshot as GameSnapshotV1);
             Object.assign(record, prior);
@@ -164,14 +201,17 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
         const token = parseCookies(socket.handshake.headers.cookie)[sessionCookieName];
         const account = token ? persistence.getAccountForSession(hashSessionToken(token)) : undefined;
         if (!account) return next(new Error('Authentication required'));
+        const expected = socket.handshake.auth?.accountId;
+        if (expected !== undefined && expected !== account.id) return next(new Error('Session changed'));
         socket.data.account = account;
+        socket.join(sessionRoom(hashSessionToken(token!)));
         next();
     });
 
     io.on('connection', socket => {
         const account = socket.data.account as AccountRecord;
         socket.join(accountRoom(account.id));
-        socket.emit('games_list_update', persistence.listGames(account.id));
+        socket.emit('games_list_update', persistence.listActiveGames(account.id), persistence.countHistory(account.id));
         const handle = (work: () => void) => { try { work(); } catch (error) { socket.emit('error', (error as Error).message); } };
 
         socket.on('create_game', () => handle(() => {
@@ -188,7 +228,7 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
             openForSocket(socket, record, account);
             socket.emit('game_created', { roomCode, currentPlayerId: playerId });
             emitPlayerList(record);
-            emitGamesList(account.id);
+            emitSummary(record);
         }));
 
         socket.on('join_game', ({ roomCode: value }) => handle(() => {
@@ -213,7 +253,7 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
             }
             openForSocket(socket, record, account);
             emitPlayerList(record);
-            emitListsForGame(record);
+            emitSummary(record);
         }));
 
         socket.on('open_game', ({ roomCode: value }) => handle(() => {
@@ -243,14 +283,14 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
             if (record.status !== requiredStatus) throw new Error(requiredStatus === 'LOBBY' ? 'Game already started' : 'Game is not active');
             return { record, playerId, player: record.game.players.get(playerId)! };
         };
-        const finishMutation = (record: StoredGame) => { emitGameEvent(record, 'game_state_update'); emitListsForGame(record); };
+        const finishMutation = (record: StoredGame) => { emitGameEvent(record, 'game_state_update'); emitSummary(record); };
 
         socket.on('start_game', ({ roomCode, startingPlayerId, includedDecks }) => handle(() => {
             const { record, player } = authorizedGame(roomCode, 'LOBBY');
             if (!player.isHost) throw new Error('Only the host can start a lobby game');
             persistMutation(record, () => { record.game.startGame(startingPlayerId, includedDecks); record.status = 'PLAYING'; });
             emitGameEvent(record, 'game_start');
-            emitListsForGame(record);
+            emitSummary(record);
         }));
         socket.on('draw_card', ({ roomCode, revision, source, cardId }) => handle(() => {
             const { record, playerId } = authorizedGame(roomCode, 'PLAYING', revision);

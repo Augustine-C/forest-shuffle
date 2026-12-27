@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { socket } from './services/socket';
-import { apiRequest } from './services/api';
+import { ApiError, apiRequest } from './services/api';
 import { roomMessage } from './components/roomFlow';
 import Lobby from './components/Lobby';
 import Game from './components/Game';
@@ -34,7 +34,9 @@ function App() {
     // Keep existing bookmarks to the painted forest preview working.
     return params.get('practice') === '1' || params.get('style') === 'E' ? 'preview' : null;
   });
-  const [loading, setLoading] = useState(true);
+  const [boot, setBoot] = useState<'checking' | 'failed' | 'changed' | 'ready'>('checking');
+  const [historyCount, setHistoryCount] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [games, setGames] = useState<GameSummary[]>([]);
@@ -50,12 +52,20 @@ function App() {
   const [rules, setRules] = useState<RulesContext>();
 
   useEffect(() => {
+    if (boot !== 'checking') return;
     localStorage.removeItem('forest_shuffle_session');
-    apiRequest<{ account: AccountProfile }>('/api/auth/me')
-      .then(result => setAccount(result.account))
-      .catch(() => setAccount(null))
-      .finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    apiRequest<{ account: AccountProfile }>('/api/auth/me', { signal: AbortSignal.timeout(10000) })
+      .then(result => {
+        if (!active) return;
+        setAccount(result.account);
+        setBoot('ready');
+      })
+      .catch(error => {
+        if (active) setBoot(error instanceof ApiError && error.status === 401 ? 'ready' : 'failed');
+      });
+    return () => { active = false; };
+  }, [boot]);
 
   useEffect(() => {
     if (!notice) return;
@@ -63,19 +73,28 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  useEffect(() => { roomCodeRef.current = roomCode; }, [roomCode]);
+  const clearSession = () => {
+    roomCodeRef.current = null;
+    setRequest(undefined); setNotice(''); setRoomCode(null); setPlayerId(undefined);
+    setGameState(null); setPlayers([]); setGameStarted(false); setIsHost(false);
+    setGameFilter({ query: '', page: 0 });
+    setGames([]); setHistoryCount(0); setIsConnected(false); setRetrying(false); setAccount(null);
+  };
 
   useEffect(() => {
     if (!account) { socket.disconnect(); return; }
+    let restoring = false;
     const onConnect = () => {
+      setRetrying(false);
       setIsConnected(true);
       if (roomCodeRef.current) {
+        restoring = true;
         setRequest('restore');
         socket.emit('open_game', { roomCode: roomCodeRef.current });
       }
     };
-    const onDisconnect = () => { setIsConnected(false); setRequest(undefined); };
-    const onGameStart = ({ gameState }: { gameState: SerializedGameState }) => { setRequest(undefined); setGameState(gameState); setGameStarted(true); };
+    const onDisconnect = () => { setRetrying(true); setIsConnected(false); setRequest(undefined); };
+    const onGameStart = ({ gameState }: { gameState: SerializedGameState }) => { restoring = false; setRequest(undefined); setGameState(gameState); setGameStarted(true); };
     const onGameStateUpdate = (state: SerializedGameState) => { setNotice(''); setGameState(state); setGameStarted(true); };
     const onGameJoined = ({ roomCode, currentPlayerId, isHost, status }: { roomCode: string; currentPlayerId: string; isHost?: boolean; status?: GameStatus }) => {
       const url = new URL(location.href);
@@ -83,7 +102,8 @@ function App() {
         url.searchParams.delete('room');
         history.replaceState(null, '', url);
       }
-      if (!status || status === 'LOBBY') setRequest(undefined);
+      roomCodeRef.current = roomCode;
+      if (!status || status === 'LOBBY') { restoring = false; setRequest(undefined); }
       if (status === 'LOBBY') setGameFilter({ history: false, query: '', page: 0 });
       setRoomCode(roomCode); setPlayerId(currentPlayerId); setIsHost(Boolean(isHost)); setGameStarted(status !== undefined && status !== 'LOBBY');
     };
@@ -91,21 +111,53 @@ function App() {
       setRoomCode(roomCode); setPlayerId(currentPlayerId); setIsHost(true); setGameStarted(false);
     };
     const onPlayerListUpdate = (nextPlayers: Player[]) => setPlayers(nextPlayers);
-    const onGamesListUpdate = (nextGames: GameSummary[]) => setGames(nextGames);
-    const onError = (message: string) => { setRequest(undefined); setNotice(message); };
+    const onGamesListUpdate = (nextGames: GameSummary[], completed: number) => {
+      setGames(nextGames);
+      setHistoryCount(completed);
+    };
+    const onSummary = (summary: GameSummary) => {
+      setGames(previous => {
+        const others = previous.filter(game => game.roomCode !== summary.roomCode);
+        if (summary.status === 'ENDED') return others;
+        return [summary, ...others].sort((a, b) => Number(a.status === 'LOBBY') - Number(b.status === 'LOBBY')
+          || b.updatedAt.localeCompare(a.updatedAt));
+      });
+      if (summary.status === 'ENDED') setHistoryCount(count => count + 1);
+    };
+    const onError = (message: string) => {
+      if (restoring) {
+        restoring = false;
+        roomCodeRef.current = null;
+        setRoomCode(null); setGameState(null); setGameStarted(false); setPlayers([]);
+      }
+      setRequest(undefined);
+      setNotice(message);
+    };
+    const changed = (event?: Event) => {
+      if (event instanceof CustomEvent && event.detail !== account.id) return;
+      clearSession();
+      setBoot('changed');
+    };
     const onConnectError = (error: Error) => {
       setIsConnected(false);
-      if (error.message.includes('Authentication')) {
-        setAccount(null); setRoomCode(null); setGameState(null); setGameStarted(false);
-      }
+      setRetrying(true);
+      if (error.message === 'Session changed') changed();
+      if (error.message === 'Authentication required') clearSession();
     };
+    window.addEventListener('session-changed', changed);
+    socket.auth = { accountId: account.id };
+    socket.on('session_closed', clearSession);
+    socket.on('game_summary_update', onSummary);
     socket.on('connect', onConnect); socket.on('disconnect', onDisconnect); socket.on('connect_error', onConnectError);
     socket.on('game_start', onGameStart); socket.on('game_state_update', onGameStateUpdate);
     socket.on('game_created', onGameCreated); socket.on('game_joined', onGameJoined);
     socket.on('player_list_update', onPlayerListUpdate); socket.on('games_list_update', onGamesListUpdate); socket.on('error', onError);
     socket.connect();
-    // The socket sends the current list on connect and after each move.
+    // Reconnection replaces the active list and count, covering any missed updates.
     return () => {
+      window.removeEventListener('session-changed', changed);
+      socket.off('session_closed', clearSession);
+      socket.off('game_summary_update', onSummary);
       socket.off('connect', onConnect); socket.off('disconnect', onDisconnect); socket.off('connect_error', onConnectError);
       socket.off('game_start', onGameStart); socket.off('game_state_update', onGameStateUpdate);
       socket.off('game_created', onGameCreated); socket.off('game_joined', onGameJoined);
@@ -124,6 +176,7 @@ function App() {
   const backToGames = () => {
     setNotice('');
     setRequest(undefined);
+    roomCodeRef.current = null;
     if (roomCode && socket.connected) socket.emit('close_game', { roomCode });
     setRoomCode(null); setPlayerId(undefined); setPlayers([]); setGameState(null); setGameStarted(false); setIsHost(false);
   };
@@ -133,14 +186,11 @@ function App() {
     requestRoom('create_game');
   };
   const logout = async () => {
-    socket.disconnect(); await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-    backToGames();
-    setGameFilter({ query: '', page: 0 });
-    setGames([]);
-    setAccount(null);
+    await apiRequest('/api/auth/logout', { expectedAccount: account?.id, method: 'POST', signal: AbortSignal.timeout(10000) });
+    socket.disconnect();
+    clearSession();
   };
 
-  if (loading) return <ForestLoading />;
   if (practice) return <Practice preview={practice === 'preview'} onExit={() => {
     const url = new URL(location.href);
     url.searchParams.delete('practice');
@@ -167,12 +217,25 @@ function App() {
     </Suspense>
     {rules && <RulesPage context={rules} returnLabel={zh ? '返回卡牌图鉴' : 'Back to cards'} onClose={() => setRules(undefined)} />}
   </>;
+  if (boot === 'checking') return <ForestLoading />;
+  if (boot === 'failed' || boot === 'changed') return <main className="loading-screen">
+    <strong>{t('forestShuffle')}</strong>
+    <span role="alert">{boot === 'changed'
+      ? (zh ? '浏览器的登录账号已切换，请重新载入。' : 'The signed-in account changed. Reload to continue.')
+      : zh ? '暂时无法确认登录状态，请检查网络。' : 'Could not check your session. Check your connection.'}</span>
+    <button className="account-primary" onClick={() => setBoot('checking')}>
+      {boot === 'changed' ? (zh ? '重新载入' : 'Reload') : zh ? '重试' : 'Retry'}
+    </button>
+  </main>;
   if (!account) return <><div className="status-bar"><LanguageSwitcher /></div><AuthScreen onPractice={() => setLearning(true)} onAuthenticated={setAccount} /></>;
 
   return <>
     <div className="status-bar"><LanguageSwitcher /><span>{t('status')}: {isConnected ? t('connected') : t('disconnected')}</span></div>
     {(!isConnected || opening || notice) && <div className="session-notice" role="status">
-      {!isConnected ? (zh ? '连接中断，正在重连…' : 'Reconnecting…')
+      {!isConnected ? retrying ? <>
+        {zh ? '连接中断，正在重连…' : 'Reconnecting…'}
+        <button className="retry-connection" onClick={() => socket.connect()}>{zh ? '立即重试' : 'Retry now'}</button>
+      </> : (zh ? '正在连接…' : 'Connecting…')
         : request ? progress[request]
         : <>{roomMessage(notice, zh)}
           <button aria-label={t('closeNotice')} onClick={() => setNotice('')}>×</button></>}
@@ -181,7 +244,7 @@ function App() {
       : roomCode && gameStarted ? <ForestLoading restoring />
       : roomCode ? <Lobby ready={isConnected && !opening} onStart={data => requestRoom('start_game', data)} roomCode={roomCode} players={players} isHost={isHost} playerId={playerId} onOpenRules={() => setRules('setup')} onBackToGames={backToGames} />
       : <AccountHome
-          account={account} games={games} ready={isConnected && !opening}
+          account={account} games={games} historyCount={historyCount} ready={isConnected && !opening}
           filter={gameFilter} onFilter={setGameFilter} onAccountChange={setAccount}
           onCreate={() => requestRoom('create_game')}
           onJoin={code => requestRoom('join_game', { roomCode: code })}

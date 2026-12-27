@@ -2,8 +2,9 @@ import assert from 'assert';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { DatabaseSync } from 'node:sqlite';
 import { GameState } from './game/gameState';
-import { Persistence, type StoredGame } from './persistence';
+import { Persistence, summarizeGame, type StoredGame } from './persistence';
 import { createAccountSession, hashSessionToken, registerAccount, verifyPassword } from './auth';
 import type { PendingAction } from '../../shared/types';
 
@@ -68,11 +69,92 @@ function checkDeferredSnapshotRoundTrip() {
     assert.equal(restoredInternals.deferredCardResolution.placedTree, restored.players.get(player.id)!.forest[0]);
 }
 
+function checkSummaries(databasePath: string) {
+    let db = new Persistence(databasePath);
+    for (const id of ['a', 'b', 'other']) {
+        db.createAccount({ id, username: id, displayName: id, passwordSalt: '', passwordHash: '' });
+    }
+    const game = new GameState(2);
+    game.addPlayer('host', '', 'Oak', true);
+    game.addPlayer('guest', '', 'Pine');
+    game.startGame('host');
+    const now = new Date().toISOString();
+    const active: StoredGame = {
+        roomCode: 'LIVE', status: 'PLAYING', createdAt: now, updatedAt: now,
+        game, memberships: new Map([['a', 'host'], ['b', 'guest']])
+    };
+    db.saveGame(active);
+    assert.deepStrictEqual(db.listActiveGames('b'), [summarizeGame(active, 'b')]);
+    assert.throws(() => summarizeGame(active, 'other'));
+    assert.deepStrictEqual(Object.keys(summarizeGame(active, 'a').players[0]).sort(), ['id', 'isHost', 'name']);
+
+    // An invalid seat fails after the game and memberships were written. Roll back all three.
+    const ended: StoredGame = { ...active, status: 'ENDED', completedAt: now };
+    assert.throws(() => db.saveGame({ ...ended, memberships: new Map([['a', 'missing']]) }), /not a player/);
+    assert.equal(db.loadGame('LIVE')?.status, 'PLAYING');
+    assert.equal(db.loadGame('LIVE')?.memberships.size, 2);
+    assert.deepStrictEqual(db.listActiveGames('a'), [summarizeGame(active, 'a')]);
+    assert.equal(db.countHistory('a'), 0);
+
+    game.gameEnded = true;
+    // All rooms share a timestamp. Ensure page boundaries are stable across restarts.
+    for (const roomCode of ['F003', 'F001', 'F005', 'F002', 'F004', 'BROK', 'NEXT']) {
+        game.players.get('guest')!.name = roomCode === 'F005' ? '白桦%_É' : 'Pine';
+        db.saveGame({ ...ended, roomCode });
+    }
+    db.saveGame({ ...ended, roomCode: 'HIDE', memberships: new Map([['other', 'host']]) });
+    db.close();
+
+    // Simulate the previous schema, including two unreadable histories.
+    const legacy = new DatabaseSync(databasePath);
+    legacy.exec(`
+        DROP TABLE game_summaries;
+        UPDATE games SET snapshot_json = 'invalid' WHERE room_code = 'BROK';
+        UPDATE games SET snapshot_version = 2 WHERE room_code = 'NEXT';
+    `);
+    legacy.close();
+    db = new Persistence(databasePath);
+    try {
+        assert.throws(() => db.loadGame('BROK'), /Could not restore/);
+        assert.throws(() => db.loadGame('NEXT'), /unsupported snapshot/);
+        assert.equal(db.countHistory('a'), 5);
+        assert.equal(db.countHistory('b'), 5);
+        assert.equal(db.countHistory('other'), 1);
+        assert.equal(db.listActiveGames('a')[0].roomCode, 'LIVE');
+        assert.equal(db.listGames('a').length, 6);
+        const first = db.listHistory('a', -1, '');
+        assert.equal(first.total, 5);
+        assert.equal(first.page, 0);
+        assert.deepStrictEqual(first.games.map(item => item.roomCode), ['F001', 'F002', 'F003']);
+        const last = db.listHistory('b', 999, '');
+        assert.equal(last.page, 1);
+        assert.deepStrictEqual(last.games.map(item => item.roomCode), ['F004', 'F005']);
+        assert(last.games.every(item => item.currentPlayerId === 'guest' && !item.isHost));
+        for (const query of [' 白桦 ', '%', '_', 'é', 'f005']) {
+            const matches = db.listHistory('a', 1, query);
+            assert.equal(matches.total, 1);
+            assert.equal(matches.games[0].roomCode, 'F005');
+        }
+        assert.equal(db.listHistory('a', 1, 'pine').total, 4);
+        assert.deepStrictEqual(db.listHistory('a', 1, 'hide'), { total: 0, page: 0, games: [] });
+        // New list reads must not depend on availability of the underlying snapshot.
+        const damage = new DatabaseSync(databasePath);
+        damage.exec(`UPDATE games SET snapshot_json = 'invalid' WHERE room_code = 'F001'`);
+        damage.close();
+        assert.throws(() => db.loadGame('F001'), /Could not restore/);
+        assert.deepStrictEqual(db.listHistory('a', 0, ''), first);
+        assert.equal(db.listGames('a').length, 6);
+    } finally {
+        db.close();
+    }
+}
+
 async function run() {
     checkDeferredSnapshotRoundTrip();
     const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'forest-shuffle-persistence-'));
     const databasePath = path.join(temporaryDirectory, 'test.sqlite');
     try {
+        checkSummaries(path.join(temporaryDirectory, 'summaries.sqlite'));
         let persistence = new Persistence(databasePath);
         const alice = await registerAccount(persistence, 'Alice.Test', 'password-one', 'Alice');
         const bob = await registerAccount(persistence, 'bob_test', 'password-two', 'Bob');

@@ -397,6 +397,9 @@
   font-size: .88rem;
   white-space: nowrap;
 }
+.room-code-card .invite-link:disabled { color: var(--muted); }
+.room-code-card:has(.invite-link:disabled),
+.room-code-card:not(:has(.invite-link)) { min-width: min(300px, var(--lobby-width)); justify-content: center; }
 .room-code-card .manual-link {
   position: absolute;
   top: 100%;
@@ -409,7 +412,9 @@
   border: 1px solid var(--gold);
   padding: 8px;
   font-size: 1rem;
+  cursor: text;
 }
+.room-code-card .manual-link:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 @media(max-width: 480px), (max-height: 510px) {
   .room-code-card { gap: 5px; }
   .room-code-card .invite-link { padding-inline: 7px; font-size: .8rem; }

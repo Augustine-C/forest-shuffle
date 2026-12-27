@@ -74,3 +74,4 @@
   .session-notice:not(:has(button)) { animation-delay: .25s; animation-fill-mode: backwards; pointer-events: none; }
   @keyframes enter-table { from { opacity: 0; } }
 }
+.session-notice .retry-connection { width: auto; min-height: 44px; border-radius: 12px; font: inherit; padding-inline: 12px; white-space: nowrap; }

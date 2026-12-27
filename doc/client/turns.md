@@ -4,7 +4,9 @@
 
 [App.tsx](../../client/src/App.tsx) connects the shared socket after authentication. Creating a room establishes the host. Joining uses the invite code. Opening an existing room restores the player's seat. On reconnect, the app sends `open_game` for the current room. It never replays the previous move.
 
-`game_joined` sets the room, seat and status. A lobby receives `player_list_update`. For play and results, `game_start` supplies `{ gameState }` and `game_state_update` supplies the next state directly. `games_list_update` refreshes the account's list independently. See [room lifecycle](../server/README.md#room-and-action-lifecycle).
+`game_joined` sets the room, seat and status. A lobby receives `player_list_update`. For play and results, `game_start` supplies `{ gameState }` and `game_state_update` supplies the next state directly. The [account list](../shared/README.md#account-lists) receives one summary for each changed room. See [room lifecycle](../server/README.md#room-and-action-lifecycle).
+
+Invites preserve the browser origin and port. On loopback, replace the hostname with the authenticated server's LAN suggestion. When no single address is available, share the room code. A failed sign-out keeps the current view and offers retry. A successful logout or a `session_closed` event clears local seat data. A failed initial session check can be retried without losing the invitation.
 
 ## Draft and submit
 
@@ -28,3 +30,5 @@ During `playPaidCards`, each `play_pending_paid_card` reserves a card, its payme
 ## Check a change
 
 Run `node scripts/testTurnFlow.mjs` for prompts and selection helpers. With two accounts, try a mixed draw, a split-card preview, a cancelled payment and reconnecting mid-choice. Check that the second player sees only [public information](../shared/README.md). Follow the [browser checks](README.md#browser-checks) for language and input coverage.
+
+When a browser tab changes accounts, the cookie can change before another tab reconnects. The client includes its expected account on history, profile, password and logout requests and on the Socket.IO handshake. Reject a mismatch and reload identity before displaying any other seat.

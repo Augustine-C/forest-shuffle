@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DeckType, Player } from '../../../shared/types';
 import { useI18n } from '../i18n';
 import { HudIcon } from './forest/ForestHud';
+import { inviteOrigin } from './invite';
 import './Woodland.css';
 import './Lobby.css';
 
@@ -22,15 +23,17 @@ const decks = [
   { id: 'edge', title: 'edge', description: 'edgeDesc' },
 ] as const;
 
-function RoomCode({ code }: { code: string }) {
+function RoomCode({ code, origin }: { code: string; origin?: string | null }) {
   const { language, t } = useI18n();
   const codeText = useRef<HTMLElement>(null);
   const zh = language === 'zh-CN';
   const manualLink = useRef<HTMLInputElement>(null);
-  const invite = new URL('/?room=' + code, location.origin).href;
+  const linkButton = useRef<HTMLButtonElement>(null);
+  const invite = origin ? new URL('/?room=' + code, origin).href : '';
   const [status, setStatus] = useState<'copied' | 'link' | 'manual' | 'manualLink'>();
   useEffect(() => {
     if (status === 'manualLink') {
+      manualLink.current?.focus();
       manualLink.current?.select();
       return;
     }
@@ -40,6 +43,7 @@ function RoomCode({ code }: { code: string }) {
   }, [status]);
 
   const copy = async (link = false) => {
+    if (link && !invite) return;
     try {
       await navigator.clipboard.writeText(link ? invite : code);
       setStatus(link ? 'link' : 'copied');
@@ -64,16 +68,19 @@ function RoomCode({ code }: { code: string }) {
         </>}
       </svg>
     </button>
-    <button type="button" className="invite-link" onClick={() => copy(true)}>
-      {zh ? '复制邀请链接' : 'Copy invite link'}
-    </button>
-    {status === 'manualLink' && <input className="manual-link" readOnly value={invite}
+    {origin !== null && <button type="button" className="invite-link" ref={linkButton}
+      disabled={!invite} onClick={() => copy(true)}>
+      {invite ? (zh ? '复制邀请链接' : 'Copy invite link') : (zh ? '查找内网地址…' : 'Finding LAN…')}
+    </button>}
+    {status === 'manualLink' && invite && <input className="manual-link" readOnly value={invite}
       aria-label={zh ? '手动复制邀请链接' : 'Copy invite link manually'}
       ref={manualLink} onFocus={event => event.target.select()}
+      onKeyDown={event => { if (event.key === 'Escape') linkButton.current?.focus(); }}
       onBlur={() => setStatus(undefined)} />}
     <span role="status">{status === 'link' ? (zh ? '已复制链接，发给好友即可邀请' : 'Link copied. Send it to friends.')
       : status === 'copied' ? t('copied') : status === 'manual'
-      ? (language === 'zh-CN' ? '长按或手动复制房间码' : 'Select and copy the code') : null}</span>
+      ? (zh ? '长按或手动复制房间码' : 'Select and copy the code')
+      : origin === null ? (zh ? '无法确定内网地址，请分享房间码' : 'LAN address unavailable. Share the code.') : null}</span>
   </div>;
 }
 
@@ -113,6 +120,21 @@ export default function Lobby({ roomCode, players, isHost, playerId, ready, onSt
   const zh = language === 'zh-CN';
   const [startingPlayerId, setStartingPlayerId] = useState(playerId ?? '');
   const [includedDecks, setIncludedDecks] = useState<DeckType[]>(['basic']);
+  const [origin, setOrigin] = useState<string | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4000);
+    let active = true;
+    inviteOrigin(controller.signal).catch(() => null).then(value => {
+      if (active) setOrigin(value);
+      window.clearTimeout(timer);
+    });
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [ready]);
   const first = players.find(player => player.id === startingPlayerId)
     ?? players.find(player => player.id === playerId) ?? players[0];
   const toggleExpansion = (deck: 'alpine' | 'edge') => {
@@ -136,7 +158,7 @@ export default function Lobby({ roomCode, players, isHost, playerId, ready, onSt
       <div className="lobby-title">
         <div className="lobby-brand"><HudIcon name="forest" />Forest Shuffle</div>
         <h1>{t('gameLobby')}</h1>
-        <RoomCode code={roomCode} />
+        <RoomCode code={roomCode} origin={origin} />
       </div>
     </header>
     <div className="room-lobby-grid">
@@ -156,8 +178,9 @@ export default function Lobby({ roomCode, players, isHost, playerId, ready, onSt
           ))}
         </ul>
         {players.length < 5 && <p className="invite-hint">
-          {zh ? '发送链接或房间码，还可邀请 ' + (5 - players.length) + ' 位好友' : players.length === 4
-            ? 'Share the link or code to invite one more friend.' : 'Share the link or code to invite up to ' + (5 - players.length) + ' more friends.'}
+          {zh ? '还可邀请 ' + (5 - players.length) + ' 位好友，在首页输入房间码即可加入。'
+            : players.length === 4 ? 'One seat left. Share the code to invite a friend.'
+              : 'Share the code to invite up to ' + (5 - players.length) + ' more friends.'}
         </p>}
       </section>
 

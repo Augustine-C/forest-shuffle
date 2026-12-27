@@ -1,15 +1,28 @@
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+export class ApiError extends Error {
+    readonly status: number;
+
+    constructor(status: number, message: string) {
+        super(message);
+        this.status = status;
+    }
+}
+
+export async function apiRequest<T>(path: string, { expectedAccount, ...options }: RequestInit & { expectedAccount?: string } = {}): Promise<T> {
     const response = await fetch(path, {
         ...options,
         credentials: 'same-origin',
         headers: {
             ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            ...(expectedAccount ? { 'X-Expected-Account': expectedAccount } : {}),
             ...options.headers
         }
     });
     if (!response.ok) {
         const body = await response.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error || `Request failed (${response.status})`);
+        if (expectedAccount && response.status === 409 && body.error === 'Session changed') {
+            window.dispatchEvent(new CustomEvent('session-changed', { detail: expectedAccount }));
+        }
+        throw new ApiError(response.status, body.error || `Request failed (${response.status})`);
     }
     if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;

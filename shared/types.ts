@@ -19,6 +19,12 @@ export interface AccountProfile {
     displayName: string;
 }
 
+export interface GameHistoryPage {
+    games: GameSummary[];
+    total: number;
+    page: number;
+}
+
 export interface GameSummary {
     roomCode: string;
     status: GameStatus;

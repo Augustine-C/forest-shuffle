@@ -31,3 +31,9 @@ One turn can involve several mutations and several public events. Use `revision`
 `playPaidCards.plans` belongs only to the acting seat. Its hand and forest preview reflect the reservations. Scores, public moves and every other seat still reflect committed plays. A missing plan in an older save means an empty draft. Send `undo` or `commit` as the choice ID, or decline to discard all reservations. See the [client flow](../client/turns.md#mole-planning).
 
 After commitment, `chooseMoleCard` exposes a list of opaque choice IDs, species, zero-based tree indices, slots and active bonuses. Send one of the current IDs to resolve that card next. The [server queue](../server/game.md#mole-batches) owns all continuations. Update client and server together. Players with an older open tab must refresh to see the new controls.
+
+## Account lists
+
+On connect or reconnect, `games_list_update` carries an array of unfinished summaries and a second argument with the count of completed games. Each subsequent `game_summary_update` carries just the changed `GameSummary` for the receiving account. Use the room code to replace an entry or remove it when it ends. A fresh initial event replaces both the list and count after missed events.
+
+`GET /api/games/history?page=0&query=...` returns a `GameHistoryPage` of three or fewer completed summaries for the signed-in account. Page numbers start at zero and clamp to the last page. The total counts matches before paging. Search matches literal room-code and player-name substrings. Never include full game state, hands or cave contents in either list.
