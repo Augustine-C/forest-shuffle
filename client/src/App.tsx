@@ -113,6 +113,11 @@ function App() {
     if (roomCode && socket.connected) socket.emit('close_game', { roomCode });
     setRoomCode(null); setPlayerId(undefined); setPlayers([]); setGameState(null); setGameStarted(false); setIsHost(false);
   };
+  const rematch = () => {
+    if (opening || !socket.connected) return;
+    backToGames();
+    requestRoom('create_game');
+  };
   const logout = async () => {
     socket.disconnect(); await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     backToGames();
@@ -139,7 +144,7 @@ function App() {
         : <>{zh ? roomErrors[notice] ?? notice : notice}
           <button aria-label={t('closeDetails')} onClick={() => setNotice('')}>×</button></>}
     </div>}
-    {gameStarted && gameState && roomCode ? <Game connected={isConnected && !opening} gameState={gameState} playerId={playerId} roomCode={roomCode} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} />
+    {gameStarted && gameState && roomCode ? <Game connected={isConnected && !opening} gameState={gameState} playerId={playerId} roomCode={roomCode} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} onRematch={rematch} />
       : roomCode && gameStarted ? <ForestLoading restoring />
       : roomCode ? <Lobby ready={isConnected && !opening} onStart={data => requestRoom('start_game', data)} roomCode={roomCode} players={players} isHost={isHost} playerId={playerId} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} />
       : showGallery ? <CardGallery onBack={() => setShowGallery(false)} />
@@ -152,7 +157,7 @@ function App() {
           onPractice={() => setPractice(true)} onLogout={logout}
           onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setShowRules(true)}
         />}
-    {showRules && <RulesPage returnLabel={gameStarted ? t('backToGame') : roomCode ? t('backToLobby') : t('backHome')} onClose={() => setShowRules(false)} />}
+    {showRules && <RulesPage returnLabel={gameState?.gameEnded ? (zh ? '返回结算' : 'Back to results') : gameStarted ? t('backToGame') : roomCode ? t('backToLobby') : t('backHome')} onClose={() => setShowRules(false)} />}
   </>;
 }
 

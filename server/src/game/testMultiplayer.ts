@@ -1,3 +1,4 @@
+import type { ScoreBreakdown } from '../../../shared/types';
 import assert from 'node:assert/strict';
 import { createEnhancedCard } from './cards';
 import { GameState } from './gameState';
@@ -35,6 +36,8 @@ alice.cave = [createEnhancedCard(32)!, createEnhancedCard(33)!];
 bob.cave = [createEnhancedCard(34)!];
 const aliceView = serializeGameState(game, 'alice');
 const bobView = serializeGameState(game, 'bob');
+assert.equal(aliceView.finalBreakdowns, undefined);
+assert.equal(bobView.finalBreakdowns, undefined);
 assert.deepEqual(aliceView.players.find(player => player.id === 'alice')?.hand.map(card => card.cardId), [23]);
 assert.deepEqual(aliceView.players.find(player => player.id === 'bob')?.hand, []);
 assert.deepEqual(aliceView.players.find(player => player.id === 'bob')?.cave, []);
@@ -76,6 +79,17 @@ const finalBobView = serializeGameState(game, 'bob');
 assert.deepEqual(finalAliceView.finalScores, expectedScores);
 assert.deepEqual(finalBobView.finalScores, expectedScores);
 assert.deepEqual(finalAliceView.finalScores, finalBobView.finalScores);
+assert.deepEqual(finalAliceView.finalBreakdowns, finalBobView.finalBreakdowns);
+assert.deepEqual(finalAliceView.finalBreakdowns?.alice, finalAliceView.myScoreBreakdown);
+assert.deepEqual(finalAliceView.finalBreakdowns?.bob, finalBobView.myScoreBreakdown);
+assert.deepEqual(finalAliceView.players.find(player => player.id === 'bob')?.hand, []);
+assert.deepEqual(finalBobView.players.find(player => player.id === 'alice')?.hand, []);
+for (const [id, score] of Object.entries(expectedScores)) {
+    const result: ScoreBreakdown | undefined = finalAliceView.finalBreakdowns?.[id];
+    assert(result);
+    assert.equal(result.total, score);
+    assert.equal(result.items.reduce((total, item) => total + item.points, 0), score);
+}
 assert.deepEqual(finalAliceView.players.find(player => player.id === 'bob')?.cave, []);
 assert.deepEqual(finalBobView.players.find(player => player.id === 'alice')?.cave, []);
 

@@ -18,7 +18,8 @@ import { LanguageSwitcher, useI18n } from '../i18n';
 import { translateCardTag, translateCardText, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
 import GameIcon from './GameIcon';
 import TurnFeedback from './TurnFeedback';
-import { bonusPayments, eligibleSpecies, standings, turnHint } from './turnFlow';
+import WinterResults from './WinterResults';
+import { bonusPayments, eligibleSpecies, turnHint } from './turnFlow';
 import { iconForDeck, iconForTreeSymbol } from './gameIconData';
 
 interface SelectedPlacement {
@@ -33,9 +34,10 @@ interface GameProps {
     roomCode: string;
     onOpenRules: () => void;
     onBackToGames: () => void;
+    onRematch: () => void;
 }
 
-export default function Game({ connected, gameState, playerId, roomCode, onOpenRules, onBackToGames }: GameProps) {
+export default function Game({ connected, gameState, playerId, roomCode, onOpenRules, onBackToGames, onRematch }: GameProps) {
     const { language, t } = useI18n();
     const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
     const [selectedSpeciesIndex, setSelectedSpeciesIndex] = useState<number>(0);
@@ -56,7 +58,7 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
     const [viewedForestPlayerId, setViewedForestPlayerId] = useState(playerId);
 
     const myPlayer = gameState.players.find((p: Player) => p.id === playerId);
-    const scoreBreakdown = gameState.myScoreBreakdown;
+    const [startedLive] = useState(!gameState.gameEnded);
     const viewedForestPlayer = gameState.players.find((p: Player) => p.id === viewedForestPlayerId) ?? myPlayer;
     const isViewingMyForest = viewedForestPlayer?.id === playerId;
 
@@ -370,7 +372,7 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
 
     if (!myPlayer) return <div>{language === 'zh-CN' ? '错误：游戏状态中找不到该玩家' : 'Error: Player not found in game state'}</div>;
 
-    const scoreDetails = <>
+    const scoreDetails = (scoreBreakdown: SerializedGameState['myScoreBreakdown'], total: number) => <>
         <div className="score-breakdown-list">
             {!scoreBreakdown && <p className="score-breakdown-unavailable">{t('breakdownUnavailable')}</p>}
             {scoreBreakdown?.items.map((item, index) => (
@@ -385,30 +387,14 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
         </div>
         <div className="score-breakdown-total">
             <span>{t('totalScore')}</span>
-            <strong>{scoreBreakdown?.total ?? gameState.myScore}</strong>
+            <strong>{scoreBreakdown?.total ?? total}</strong>
         </div>
     </>;
 
     if (gameState.gameEnded) {
-        const results = standings(gameState.players, gameState.finalScores);
-        return <main className="game-over">
-            <p>{zh ? '房间' : 'Room'} · {roomCode} · {t('winterCount', { count: gameState.winterCardsDrawn })}</p>
-            <h1>{t('gameOver')}</h1>
-            <ol className="final-scores" aria-label={zh ? '最终排名' : 'Final standings'}>
-                {results.map(({ player, rank, score }) => (
-                    <li key={player.id} data-first={rank === 1}>
-                        <b>#{rank}</b><span>{player.name} {player.id === playerId && '(' + t('you') + ')'}</span>
-                        <strong>{t('pointCount', { count: score })}</strong>
-                    </li>
-                ))}
-            </ol>
-            <details className="result-detail">
-                <summary>{t('myScore')} · {t('scoreBreakdown')}</summary>
-                {scoreDetails}
-            </details>
-            <button className="account-primary" onClick={onBackToGames}>{t('backHome')}</button>
-            <button className="account-link" onClick={onOpenRules}>{t('viewRules')}</button>
-        </main>;
+        return <WinterResults state={gameState} viewer={myPlayer.id} roomCode={roomCode}
+            animate={startedLive} connected={connected} painted={painted}
+            scoreDetails={scoreDetails} onHome={onBackToGames} onRules={onOpenRules} onRematch={onRematch} />;
     }
 
     const Board = flat || unavailable ? CardForest : ForestView;
@@ -701,7 +687,7 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
                     </summary>
                     <div className="score-breakdown">
                         <h3>{t('scoreBreakdown')}</h3>
-                        {scoreDetails}
+                        {scoreDetails(gameState.myScoreBreakdown, gameState.myScore)}
                     </div>
                 </details>
 

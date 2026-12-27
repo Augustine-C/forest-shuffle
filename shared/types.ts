@@ -252,4 +252,5 @@ export interface SerializedGameState {
     includedDecks: DeckType[];
     pendingAction?: PendingAction;
     finalScores?: Record<string, number>;
+    finalBreakdowns?: Record<string, ScoreBreakdown>;
 }

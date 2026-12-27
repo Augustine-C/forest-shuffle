@@ -825,8 +825,3 @@ body {
     transform: scale(1);
   }
 }
-
-.game-over {
-  text-align: center;
-  padding: 100px;
-}
