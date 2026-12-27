@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildBook, exampleCards } from '../client/src/components/rulesBook.ts';
+import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
 import { bonusPayments, eligibleSpecies, lastMove, standings, turnHint } from '../client/src/components/turnFlow.ts';
 
 assert.match(turnHint(0, 0, false), /^Draw 2 from the deck$/);
@@ -32,3 +35,20 @@ assert.deepEqual(lastMove(state([]), state([], 5)), { player, kind: 'draw', coun
 assert.equal(lastMove(state([]), state([])), undefined);
 assert.equal(lastMove(state([]), { ...state([], 6), turnNumber: 11 }), undefined);
 console.log('Checked turn hints, payments, public move feedback and tied rankings.');
+
+// Detect translated heading drift and broken deep links to split-card artwork.
+const topics = ['overview', 'components', 'setup', 'draw', 'pay', 'place', 'effects', 'scoring', 'symbols', 'credits'];
+for (const [language, file] of [['en', 'rules.md'], ['zh-CN', 'rules.zh-CN.md']]) {
+  const source = readFileSync(new URL('../help/game-rules/' + file, import.meta.url), 'utf8');
+  const { pages } = buildBook(language, source);
+  assert.deepEqual(pages.map(page => page.id), topics);
+  assert.deepEqual(pages.filter(page => page.lesson).map(page => page.id), Object.keys(exampleCards));
+  for (const page of pages) {
+    assert.ok(page.markdown.length > 0 && page.text.includes(page.title), language + ' ' + page.id);
+  }
+}
+for (const [lesson, name] of Object.entries({ draw: 'Birch', pay: 'Linden', place: 'Red Fox', scoring: 'Goshawk' })) {
+  const { card, side } = exampleCards[lesson];
+  assert.equal(cards[card].species[side], name);
+}
+console.log('Checked bilingual rule chapters and illustrated card links.');

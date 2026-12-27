@@ -1,181 +1,185 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CardOrientation, DeckType, EnhancedCard } from '../../../shared/types';
 import { cardCatalog } from '../data/cardCatalog';
-import Card from './Card';
+import { getCardArtwork } from './cardArtwork';
 import { useI18n } from '../i18n';
-import { translateCardTag, translateCardText, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
+import { entryFor, entryName, groupLabel, groups } from '../guide/entries';
+import type { RulesContext } from './RulesPage';
+import CardNotes from '../guide/CardNotes';
 import './CardGallery.css';
-import GameIcon from './GameIcon';
-import { iconForTag, iconForTreeSymbol } from './gameIconData';
 
-type DeckFilter = 'all' | DeckType;
-type OrientationFilter = 'all' | CardOrientation;
-
-interface CardGalleryProps {
-  onBack: () => void;
+const Viewer = lazy(() => import('../guide/Viewer'));
+const narrow = matchMedia('(max-width: 900px)');
+function subscribe(listener: () => void) {
+  narrow.addEventListener('change', listener);
+  return () => narrow.removeEventListener('change', listener);
 }
 
-const artworkKey = (card: EnhancedCard) => card.orientation === 'Tree' || card.isWinterCard
-  ? `${card.deck}:${card.species[0]?.name ?? 'winter'}`
-  : `${card.deck}:${card.cardId}`;
+type Choice = { card: EnhancedCard; side: number };
 
-export default function CardGallery({ onBack }: CardGalleryProps) {
+function linkedCard(): Choice | undefined {
+  const params = new URLSearchParams(location.search);
+  const card = cardCatalog.find(item => item.cardId === Number(params.get('card')));
+  if (card) return { card, side: card.isSplitCard && params.get('side') === '1' ? 1 : 0 };
+}
+
+function artworkKey(card: EnhancedCard) {
+  return card.orientation === 'Tree' || card.isWinterCard
+    ? card.deck + ':' + (card.species[0]?.name ?? 'winter') : card.cardId;
+}
+
+// Lead with a mix of tree, animal and plant cards before the numbered collection.
+const featured = [72, 10, 122, 81, 157, 179, 220, 117];
+const collection = [...cardCatalog].sort((a, b) =>
+  (featured.indexOf(a.cardId) + 1 || 99) - (featured.indexOf(b.cardId) + 1 || 99));
+
+interface GalleryProps {
+  onBack: () => void;
+  onOpenRules: (context: RulesContext) => void;
+}
+
+function Inspector({ selected: { card, side }, onPick, onClose, onOpenRules }: {
+  onOpenRules: GalleryProps['onOpenRules'];
+  selected: Choice; onPick: (choice: Choice) => void; onClose: () => void;
+}) {
   const { language, t } = useI18n();
-  const speciesName = (name: string) => language === 'zh-CN' ? translateSpeciesName(name) : name;
-  const cardText = (text: string, kind: 'effect' | 'bonus' | 'points') =>
-    language === 'zh-CN' ? translateCardText(text, kind) : text;
-  const deckLabels: Record<DeckType, string> = {
-    basic: t('baseGame'), alpine: t('alpine'), edge: t('edge')
-  };
+  const zh = language === 'zh-CN';
+  const entries = card.species.map(part => entryFor(part.name));
+  const current = entries[side];
+  const deck = card.deck === 'basic' ? t('baseGame') : t(card.deck);
+  const labels = card.orientation === 'hCard' ? (zh ? ['左', '右'] : ['Left', 'Right']) : (zh ? ['上', '下'] : ['Top', 'Bottom']);
+  const container = useRef<HTMLDivElement>(null);
+  useEffect(() => { container.current?.scrollTo(0, 0); }, [card]);
+  return <div className="gallery-inspector" ref={container}>
+    <header>
+      <div>
+        <small>{t('cardNumber', { number: card.cardId })} · {deck}</small>
+        <h2>{current ? entryName(current, zh) : t('winterCard')}</h2>
+      </div>
+      <button aria-label={t('closeDetails')} onClick={onClose}>×</button>
+    </header>
+    {current ? <>
+      {card.isSplitCard && <div className="gallery-sides" role="group" aria-label={zh ? '选择半张牌' : 'Choose a half'}>
+        {entries.map((entry, index) => entry && <button key={index} aria-pressed={index === side}
+          onClick={() => onPick({ card, side: index })}>{labels[index]} · {entryName(entry, zh)}</button>)}
+      </div>}
+      <Suspense fallback={<div className="gallery-loading" />}>
+        <Viewer entry={current} compact />
+      </Suspense>
+      <a className="gallery-species" href={`/guide.html?card=${card.cardId}#${current.key}`}>
+        {zh ? '打开物种图鉴' : 'Open field guide'} ↗
+      </a>
+      <CardNotes key={card.cardId + '-' + side} card={card} side={side} />
+    </> : <>
+      <div className="winter-plate" style={getCardArtwork(card)} />
+      <p>{zh ? '冬季卡不会进入手牌。翻出第三张冬季卡时，对局立即结束，开始结算。'
+        : 'Winter cards never enter your hand. When the third winter card appears, play ends immediately and scoring begins.'}</p>
+    </>}
+    <nav className="gallery-lessons" aria-label={t('rules')}>
+      {!card.isWinterCard && <>
+        <button onClick={() => onOpenRules('pay')}>{zh ? '支付图解' : 'Paying'}</button>
+        <button onClick={() => onOpenRules('place')}>{zh ? '放置图解' : 'Placing'}</button>
+      </>}
+      <button onClick={() => onOpenRules('scoring')}>{zh ? '计分图解' : 'Scoring'}</button>
+    </nav>
+  </div>;
+}
+
+export default function CardGallery({ onBack, onOpenRules }: GalleryProps) {
+  const { language, t } = useI18n();
+  const zh = language === 'zh-CN';
+  const mobile = useSyncExternalStore(subscribe, () => narrow.matches);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [search, setSearch] = useState('');
+  const [deck, setDeck] = useState('all');
+  const [orientation, setOrientation] = useState('all');
+  const [group, setGroup] = useState('all');
+  const [selected, setSelected] = useState(linkedCard);
+  const [hideDuplicates, setHideDuplicates] = useState(() => !linkedCard());
+  const deckLabels: Record<DeckType, string> = { basic: t('baseGame'), alpine: t('alpine'), edge: t('edge') };
   const orientationLabels: Record<CardOrientation, string> = {
     Tree: t('trees'), hCard: t('leftRight'), vCard: t('topBottom'), wCard: t('winter')
   };
-  const [search, setSearch] = useState('');
-  const [deck, setDeck] = useState<DeckFilter>('all');
-  const [orientation, setOrientation] = useState<OrientationFilter>('all');
-  const [hideDuplicates, setHideDuplicates] = useState(false);
-  const [selectedCard, setSelectedCard] = useState<EnhancedCard | null>(null);
 
-  const filteredCards = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const seenArtwork = new Set<string>();
-    return cardCatalog.filter(card => {
-      if (deck !== 'all' && card.deck !== deck) return false;
-      if (orientation !== 'all' && card.orientation !== orientation) return false;
-      if (query && !String(card.cardId).includes(query) &&
-        !card.species.some(species => species.name.toLowerCase().includes(query) ||
-          translateSpeciesName(species.name).includes(search.trim()))) return false;
-      if (!hideDuplicates) return true;
-      const key = artworkKey(card);
-      if (seenArtwork.has(key)) return false;
-      seenArtwork.add(key);
-      return true;
+  const query = search.trim().toLowerCase().replace(/^#/, '');
+  const seen = new Set<string | number>();
+  const choices: Choice[] = [];
+  for (const card of collection) {
+    if (deck !== 'all' && deck !== card.deck) continue;
+    if (orientation !== 'all' && orientation !== card.orientation) continue;
+    const byNumber = String(card.cardId).includes(query);
+    const side = card.species.findIndex(species => {
+      const entry = entryFor(species.name);
+      if (!entry || (group !== 'all' && entry.group !== group)) return false;
+      return byNumber || [entry.name, entry.chinese, species.name].some(name => name.toLowerCase().includes(query));
     });
-  }, [deck, hideDuplicates, orientation, search]);
+    if (side < 0 && !(card.isWinterCard && group === 'all' && (byNumber || 'winter 冬季卡'.includes(query)))) continue;
+    const key = artworkKey(card);
+    if (hideDuplicates && seen.has(key)) continue;
+    seen.add(key);
+    const featuredFox = card.cardId === featured[0] && group === 'all' && !query;
+    choices.push({ card, side: featuredFox ? 1 : Math.max(side, 0) });
+  }
 
-  return (
-    <main className="gallery-page">
-      <header className="gallery-header">
-        <button className="gallery-back" onClick={onBack}>← {t('backHome')}</button>
-        <div>
-          <p className="gallery-kicker">{t('cardReference')}</p>
-          <h1>{t('galleryTitle')}</h1>
-          <p>{t('galleryIntro')}</p>
+  const active = selected ?? (!mobile ? choices[0] : undefined);
+  const opened = !!selected && mobile;
+  useEffect(() => {
+    const dialog = sheet.current;
+    if (!opened || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [opened]);
+
+  const inspector = active && <Inspector onOpenRules={onOpenRules} selected={active} onPick={setSelected} onClose={() => setSelected(undefined)} />;
+  return <main className="gallery-page">
+    <header className="gallery-header">
+      <button className="gallery-back" onClick={onBack}>← {t('backHome')}</button>
+      <h1>{zh ? '卡牌图鉴' : 'Card gallery'}</h1>
+    </header>
+    <section className="gallery-controls" aria-label={t('cardFilters')} onChange={() => setSelected(undefined)}>
+      <input aria-label={t('search')} type="search" placeholder={zh ? '物种或卡牌编号' : 'Name or #'}
+        value={search} onChange={event => setSearch(event.target.value)} />
+      <select aria-label={zh ? '物种类别' : 'Species group'} value={group} onChange={e => setGroup(e.target.value)}>
+        <option value="all">{zh ? '全部物种' : mobile ? 'Group' : 'All species'}</option>
+        {groups.map(item => <option value={item} key={item}>{groupLabel(item, zh)}</option>)}
+      </select>
+      <select aria-label={t('deck')} value={deck} onChange={e => setDeck(e.target.value)}>
+        <option value="all">{mobile && !zh ? 'Deck' : t('allDecks')}</option>
+        {Object.entries(deckLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+      <select aria-label={t('cardType')} value={orientation} onChange={e => setOrientation(e.target.value)}>
+        <option value="all">{mobile && !zh ? 'Type' : t('allTypes')}</option>
+        {Object.entries(orientationLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+      <label><input type="checkbox" checked={hideDuplicates} onChange={e => setHideDuplicates(e.target.checked)} />{mobile && !zh ? 'Hide repeats' : t('hideDuplicates')}</label>
+    </section>
+    <div className="gallery-layout">
+      <section aria-label={t('cards')}>
+        <div className="gallery-summary">
+          <span aria-live="polite">{t('physicalCards', { shown: choices.length, total: cardCatalog.length })}</span>
+          <button onClick={() => {
+            setSearch(''); setDeck('all'); setOrientation('all'); setGroup('all'); setHideDuplicates(false); setSelected(undefined);
+          }}>{zh ? '重置筛选' : 'Reset filters'}</button>
         </div>
-      </header>
-
-      <section className="gallery-controls" aria-label={t('cardFilters')}>
-        <label className="gallery-search">
-          <span>{t('search')}</span>
-          <input
-            type="search"
-            placeholder={t('searchPlaceholder')}
-            value={search}
-            onChange={event => {
-              setSearch(event.target.value);
-              setSelectedCard(null);
-            }}
-          />
-        </label>
-        <label>
-          <span>{t('deck')}</span>
-          <select value={deck} onChange={event => {
-            setDeck(event.target.value as DeckFilter);
-            setSelectedCard(null);
-          }}>
-            <option value="all">{t('allDecks')}</option>
-            {Object.entries(deckLabels).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>{t('cardType')}</span>
-          <select value={orientation} onChange={event => {
-            setOrientation(event.target.value as OrientationFilter);
-            setSelectedCard(null);
-          }}>
-            <option value="all">{t('allTypes')}</option>
-            {Object.entries(orientationLabels).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="gallery-checkbox">
-          <input
-            type="checkbox"
-            checked={hideDuplicates}
-            onChange={event => {
-              setHideDuplicates(event.target.checked);
-              setSelectedCard(null);
-            }}
-          />
-          {t('hideDuplicates')}
-        </label>
+        <div className="gallery-grid">
+          {choices.map(choice => {
+            const { card } = choice;
+            const names = card.species.map(part => {
+              const item = entryFor(part.name);
+              return item ? entryName(item, zh) : part.name;
+            }).join(' · ') || t('winterCard');
+            return <button key={card.cardId} className="gallery-card" title={names} aria-pressed={active?.card === card}
+              onClick={() => setSelected(choice)}>
+              <span className="gallery-art" style={getCardArtwork(card)} />
+              <span className="gallery-caption"><small>#{card.cardId}</small> {names}</span>
+            </button>;
+          })}
+          {!choices.length && <p>{t('noCards')}</p>}
+        </div>
       </section>
-
-      <div className="gallery-summary">
-        {t('physicalCards', { shown: filteredCards.length, total: cardCatalog.length })}
-      </div>
-
-      <div className="gallery-layout">
-        <section className="gallery-grid" aria-label={t('cards')}>
-          {filteredCards.map(card => (
-            <article key={card.cardId} className="gallery-card">
-              <Card
-                card={card}
-                isSelected={selectedCard?.cardId === card.cardId}
-                onClick={() => setSelectedCard(card)}
-              />
-              <div className="gallery-card-caption">
-                <span>#{card.cardId}</span>
-                <span>{deckLabels[card.deck]}</span>
-              </div>
-            </article>
-          ))}
-          {filteredCards.length === 0 && (
-            <p className="gallery-empty">{t('noCards')}</p>
-          )}
-        </section>
-
-        <aside className={`gallery-details ${selectedCard ? 'open' : ''}`} aria-live="polite">
-          {selectedCard ? (
-            <>
-              <div className="gallery-details-heading">
-                <div>
-                  <span>{t('cardNumber', { number: selectedCard.cardId })}</span>
-                  <h2>{selectedCard.species.map(species => speciesName(species.name)).join(' / ') || t('winterCard')}</h2>
-                </div>
-                <button onClick={() => setSelectedCard(null)} aria-label={t('closeDetails')}>×</button>
-              </div>
-              <div className="gallery-details-meta">
-                <span>{deckLabels[selectedCard.deck]}</span>
-                <span>{orientationLabels[selectedCard.orientation]}</span>
-              </div>
-              {selectedCard.species.map((species, index) => (
-                <section key={`${species.name}-${index}`} className="gallery-species-details">
-                  <h3>{speciesName(species.name)}</h3>
-                  <div className="gallery-species-meta">
-                    <span>{t('cost')} {species.speciesData.cost}</span>
-                    {species.treeSymbol && <span><GameIcon name={iconForTreeSymbol(species.treeSymbol)} />{t('treeSymbol')}: {language === 'zh-CN' ? translateTreeSymbol(species.treeSymbol) : species.treeSymbol}</span>}
-                  </div>
-                  <div className="gallery-tags">
-                    {species.speciesData.tags.map(tag => <span key={tag}><GameIcon name={iconForTag(tag)} />{language === 'zh-CN' ? translateCardTag(tag) : tag}</span>)}
-                  </div>
-                  {species.speciesData.effect && <p><strong>{t('effect')}:</strong> {cardText(species.speciesData.effect, 'effect')}</p>}
-                  {species.speciesData.bonus && <p><strong>{t('bonus')}:</strong> {cardText(species.speciesData.bonus, 'bonus')}</p>}
-                  {species.speciesData.points && <p className="gallery-points"><GameIcon name="points" /><span><strong>{t('points')}:</strong> {cardText(species.speciesData.points, 'points')}</span></p>}
-                </section>
-              ))}
-            </>
-          ) : (
-            <div className="gallery-details-placeholder">
-              <span>↖</span>
-              <p>{t('selectCardDetails')}</p>
-            </div>
-          )}
-        </aside>
-      </div>
-    </main>
-  );
+      {mobile ? <dialog ref={sheet} className="gallery-details" aria-label={t('cardReference')}
+        onCancel={() => setSelected(undefined)} onClick={e => { if (e.target === sheet.current) setSelected(undefined); }}>{inspector}</dialog>
+        : <aside className="gallery-details">{inspector}</aside>}
+    </div>
+  </main>;
 }

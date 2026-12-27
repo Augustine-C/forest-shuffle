@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { socket } from './services/socket';
 import { apiRequest } from './services/api';
 import Lobby from './components/Lobby';
 import Game from './components/Game';
-import CardGallery from './components/CardGallery';
-import RulesPage from './components/RulesPage';
+import RulesPage, { type RulesContext } from './components/RulesPage';
 import Practice from './components/forest/Practice';
 import AuthScreen, { ForestLoading } from './components/AuthScreen';
 import AccountHome, { type GameFilter } from './components/AccountHome';
 import { LanguageSwitcher, useI18n } from './i18n';
 import type { AccountProfile, GameStatus, GameSummary, Player, SerializedGameState } from '../../shared/types';
 import './App.css';
+
+const CardGallery = lazy(() => import('./components/CardGallery'));
 
 function App() {
   const { t, language } = useI18n();
@@ -37,8 +38,8 @@ function App() {
   const roomCodeRef = useRef<string | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [isHost, setIsHost] = useState(false);
-  const [showGallery, setShowGallery] = useState(false);
-  const [showRules, setShowRules] = useState(false);
+  const [showGallery, setShowGallery] = useState(() => new URLSearchParams(location.search).has('card'));
+  const [rules, setRules] = useState<RulesContext>();
 
   useEffect(() => {
     localStorage.removeItem('forest_shuffle_session');
@@ -134,6 +135,20 @@ function App() {
     history.replaceState(null, '', url);
     setPractice(false);
   }} />;
+  // Like the field guide, the card catalogue is read-only and can be linked before sign-in.
+  if (showGallery && !roomCode) return <>
+    <div className="status-bar"><LanguageSwitcher /></div>
+    <Suspense fallback={<ForestLoading />}>
+      <CardGallery onBack={() => {
+        const url = new URL(location.href);
+        url.searchParams.delete('card');
+        url.searchParams.delete('side');
+        history.replaceState(null, '', url);
+        setShowGallery(false);
+      }} onOpenRules={setRules} />
+    </Suspense>
+    {rules && <RulesPage context={rules} returnLabel={zh ? '返回卡牌图鉴' : 'Back to cards'} onClose={() => setRules(undefined)} />}
+  </>;
   if (!account) return <><div className="status-bar"><LanguageSwitcher /></div><AuthScreen onPractice={() => setPractice(true)} onAuthenticated={setAccount} /></>;
 
   return <>
@@ -144,10 +159,9 @@ function App() {
         : <>{zh ? roomErrors[notice] ?? notice : notice}
           <button aria-label={t('closeDetails')} onClick={() => setNotice('')}>×</button></>}
     </div>}
-    {gameStarted && gameState && roomCode ? <Game connected={isConnected && !opening} gameState={gameState} playerId={playerId} roomCode={roomCode} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} onRematch={rematch} />
+    {gameStarted && gameState && roomCode ? <Game connected={isConnected && !opening} gameState={gameState} playerId={playerId} roomCode={roomCode} onOpenRules={setRules} onBackToGames={backToGames} onRematch={rematch} />
       : roomCode && gameStarted ? <ForestLoading restoring />
-      : roomCode ? <Lobby ready={isConnected && !opening} onStart={data => requestRoom('start_game', data)} roomCode={roomCode} players={players} isHost={isHost} playerId={playerId} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} />
-      : showGallery ? <CardGallery onBack={() => setShowGallery(false)} />
+      : roomCode ? <Lobby ready={isConnected && !opening} onStart={data => requestRoom('start_game', data)} roomCode={roomCode} players={players} isHost={isHost} playerId={playerId} onOpenRules={() => setRules('setup')} onBackToGames={backToGames} />
       : <AccountHome
           account={account} games={games} ready={isConnected && !opening}
           filter={gameFilter} onFilter={setGameFilter} onAccountChange={setAccount}
@@ -155,9 +169,9 @@ function App() {
           onJoin={code => requestRoom('join_game', { roomCode: code })}
           onOpen={code => requestRoom('open_game', { roomCode: code })}
           onPractice={() => setPractice(true)} onLogout={logout}
-          onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setShowRules(true)}
+          onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setRules('overview')}
         />}
-    {showRules && <RulesPage returnLabel={gameState?.gameEnded ? (zh ? '返回结算' : 'Back to results') : gameStarted ? t('backToGame') : roomCode ? t('backToLobby') : t('backHome')} onClose={() => setShowRules(false)} />}
+    {rules && <RulesPage context={rules} returnLabel={gameState?.gameEnded ? (zh ? '返回结算' : 'Back to results') : gameStarted ? t('backToGame') : roomCode ? t('backToLobby') : t('backHome')} onClose={() => setRules(undefined)} />}
   </>;
 }
 

@@ -1,0 +1,13 @@
+.card-notes { font-size: .94rem; line-height: 1.55; }
+.specimen-tags, .specimen-tags span, .card-notes b, .payment-example { display: flex; align-items: center; gap: 6px; }
+.specimen-tags { flex-wrap: wrap; }
+.specimen-tags span { padding: 3px 9px; border-radius: 20px; font-size: .83rem; background: #2745370e; }
+.card-notes .game-icon { width: 21px; height: 21px; object-fit: contain; }
+.card-notes b { display: inline-flex; vertical-align: bottom; color: #285737; margin-right: .65em; }
+.card-notes p { margin: .8rem 0 0; }
+.card-notes details { border-block: 1px solid #1c4a352b; margin-top: 12px; }
+.card-notes summary { padding: .72rem 0; font-weight: 700; color: #164433; cursor: pointer; }
+.card-notes summary span { float: right; color: #755422; font-size: .88rem; }
+.card-notes details p { margin: 0 0 .8em; }
+.payment-example { margin: .15rem 0 .7rem; font-size: 1.35rem; }
+.payment-example i { width: 43px; aspect-ratio: 300 / 466; border-radius: 4px; box-shadow: 0 2px 4px #654e2d50; }

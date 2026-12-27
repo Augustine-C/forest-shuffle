@@ -18,6 +18,7 @@ import { LanguageSwitcher, useI18n } from '../i18n';
 import { translateCardTag, translateCardText, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
 import GameIcon from './GameIcon';
 import TurnFeedback from './TurnFeedback';
+import type { RulesContext } from './RulesPage';
 import WinterResults from './WinterResults';
 import { bonusPayments, eligibleSpecies, turnHint } from './turnFlow';
 import { iconForDeck, iconForTreeSymbol } from './gameIconData';
@@ -32,7 +33,7 @@ interface GameProps {
     gameState: SerializedGameState;
     playerId: string | undefined;
     roomCode: string;
-    onOpenRules: () => void;
+    onOpenRules: (context: RulesContext) => void;
     onBackToGames: () => void;
     onRematch: () => void;
 }
@@ -394,11 +395,18 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
     if (gameState.gameEnded) {
         return <WinterResults state={gameState} viewer={myPlayer.id} roomCode={roomCode}
             animate={startedLive} connected={connected} painted={painted}
-            scoreDetails={scoreDetails} onHome={onBackToGames} onRules={onOpenRules} onRematch={onRematch} />;
+            scoreDetails={scoreDetails} onHome={onBackToGames} onRules={() => onOpenRules('scoring')} onRematch={onRematch} />;
     }
 
     const Board = flat || unavailable ? CardForest : ForestView;
     const showPlacement = selectedCard?.isSplitCard && !selectedPlacement;
+    const rulesContext: RulesContext = mulliganAction ? 'setup'
+        : drawSourceAction ? 'draw'
+        : showPlacement ? 'place'
+        : selectedCard && !hasEnoughPayment ? 'pay'
+        : selectedCard ? 'place'
+        : myPendingAction ? 'effects'
+        : cave ? 'scoring' : 'turn';
     const insufficient = effectiveCost > myPlayer.hand.length - 1;
     const symbol = selectedCard?.species[selectedSpeciesIndex]?.treeSymbol;
     const matching = selectedCard && !showPlacement && !sapling && !freePlayPendingAction && !insufficient
@@ -725,7 +733,7 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
                         ))}
                         <LanguageSwitcher />
                         {!flat && !unavailable && <ArtSwitch painted={painted} choose={setPainted} />}
-                        <button onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); onOpenRules(); }}>{t('rules')}</button>
+                        <button onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); onOpenRules(rulesContext); }}>{t('rules')}</button>
                         <button onClick={onBackToGames}>{t('backHome')}</button>
                     </div>
                 </details>

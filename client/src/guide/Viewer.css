@@ -1,0 +1,37 @@
+.specimen { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.studio {
+  position: relative;
+  min-height: clamp(340px, 55svh, 730px);
+  border-radius: 19px;
+  overflow: hidden;
+  background: #b6bb88 url('../assets/habitat-forest.jpg') center / cover;
+  box-shadow: inset 0 0 0 1px #fff5bf47;
+}
+.studio[data-habitat=alpine] { background-image: url('../assets/habitat-alpine.jpg'); }
+.studio[data-habitat=edge] { background-image: url('../assets/habitat-edge.jpg'); }
+.specimen[data-compact=true] .studio { min-height: clamp(205px, 28svh, 320px); border-radius: 14px; }
+.studio canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+.studio canvas:active { cursor: grabbing; }
+.studio :is(p, small, .motion) {
+  position: absolute;
+  color: #fff9e8;
+  font: 500 .8rem/1.4 system-ui, sans-serif;
+  border: 1px solid #fff4be49;
+  background: #0b2a25dc;
+  border-radius: 24px;
+}
+.studio :is(p, small) { left: 50%; transform: translateX(-50%); width: max-content; max-width: 96%; top: 46%; text-align: center; padding: 6px 14px; pointer-events: none; margin: 0; }
+.studio small { top: auto; bottom: 10px; }
+.studio .motion { top: 10px; left: 10px; padding: 2px; display: flex; }
+.specimen button { padding: 7px 12px; background: transparent; border-radius: 24px; color: inherit; font: inherit; cursor: pointer; border: 0; }
+.specimen button:enabled:hover { background: #ffffff24; }
+.specimen button:disabled { opacity: .5; cursor: default; }
+.specimen .motion button { padding: 5px 9px; min-height: 30px; }
+.specimen :is(.angles, .styles) { display: flex; gap: 3px; align-self: center; flex-wrap: wrap; justify-content: center; font-size: .92rem; }
+.specimen .styles { background: #031d1969; padding: 3px; border-radius: 24px; }
+.specimen button[aria-pressed=true], .specimen button[aria-pressed=true]:hover { background: #ffde94; color: #193526; font-weight: 650; }
+@media (max-width: 810px) {
+  .studio { min-height: clamp(300px, 43svh, 520px); }
+  .specimen button { padding: 8px 9px; }
+  .specimen .angles { font-size: .84rem; }
+}
