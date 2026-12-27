@@ -105,6 +105,8 @@ This writes `generated/atelier/animals/RedFox.blend`. Review it and copy it into
 
 ### Materials and lighting
 
+See the [species reviews and rendering measurements](docs/forest-rendering.md) for the two model tiers, terrain, vegetation and camera checks.
+
 Blender builds the fur tufts, feather layers, branch geometry and foliage. The game and field guide apply brush shading in `client/src/components/forest/paint.ts`. Keep the `-kv -vtf` export options to preserve surface UVs.
 
 Desktop rendering adds contact shading and depth of field in `lens.ts`. Mobile uses the simplified models and a smaller shadow map and skips the extra depth pass. The Blender library contains the painted meshes, UVs and rigs. The canopy lighting, fine surface shaders and camera effects run in the browser.
@@ -166,7 +168,7 @@ npm run build
 npm test
 ```
 
-The root `npm test` runs `npm run test:forest` followed by the server tests. The forest suite decodes both model variants and the background meshes, checks skeletons, animation clips and guide coverage, and tests card previews, placement, habitat alignment and stable tree positions.
+The root `npm test` runs `npm run test:forest` followed by the server tests. The forest suite decodes both model variants, checks terrain, vegetation, skeletons, animated bounds and guide coverage, and tests card previews, placement, habitat alignment and stable tree positions.
 
 Server tests cover card-data integrity, core game flow, effects/scoring integration, winter-card termination, and invalid action rejection.
 

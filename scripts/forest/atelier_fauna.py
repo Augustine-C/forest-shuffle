@@ -10,6 +10,7 @@ from math import cos, pi, sin, tau
 from mathutils import Euler, Vector
 
 import atelier_bird
+import atelier_plumage
 import shapes
 import wildlife
 
@@ -28,8 +29,8 @@ PIGMENTS = {
     '#fa8125': '#ff7223', '#c1cddd': '#bee1db', '#3f4931': '#535c36',
     '#5e5630': '#777443', '#4a482f': '#465039', '#cbae5f': '#ffcf62',
     '#763037': '#923234', '#a43c1e': '#c0471d', '#29233e': '#28214b',
-    '#4c4ed2': '#5963f3', '#6eac36': '#69ac41', '#efff6c': '#fcff85',
-    '#a8c1bc': '#afcdda', '#8a3625': '#ab4427', '#d78c78': '#db7958',
+    '#6eac36': '#69ac41',
+    '#8a3625': '#ab4427', '#d78c78': '#db7958',
     '#201d29': '#191628', '#141422': '#10121d', '#fffaf1': '#fff5dd',
 }
 
@@ -83,14 +84,6 @@ def plumage(center, radii, rotation, color, rows=12, density=34, sector=None, pa
     def on_skin(a, b, lift):
         return o + frame @ Vector(((x+lift)*cos(a)*cos(b), (y+lift)*sin(a)*cos(b), (z+lift)*sin(b)))
 
-    if pattern == 'barred':
-        # The goshawk has fine, continuous dark bands down its pale chest.
-        for j in range(7):
-            b = .48-.203*j
-            path = [on_skin(t*.107, b+.045*cos(t*.33), .006) for t in range(-11, 12)]
-            for i in range(len(path)-1):
-                shapes.rod(path[i], path[i+1], .006, .006, '#535667', 5)
-        return
     count = max(6, density//4)
     for j in range(rows//4):
         for i in range(count):
@@ -112,9 +105,13 @@ def plumage(center, radii, rotation, color, rows=12, density=34, sector=None, pa
                 paint = '#777c85'
             dab(pts, paint)
             if pattern == 'spotted':
-                shapes.ball(pts[5], (.009, .009, .009), '#623d25')
+                shapes.ball(pts[5], (.013, .011, .011), '#623d25', detail=0)
             elif pattern == 'streaked':
-                shapes.rod(pts[5], pts[3], .016, .002, '#5e3925', 5)
+                # Fork the tawny owl's dark quill into short side bars.
+                for t, w, col in ((.77, .118, '#7c482d'), (.55, -.138, '#784127'),
+                                  (1, .014, '#503029')):
+                    tip = on_skin(a+t*sweep+w, b-t*length, .014)
+                    atelier_plumage.feather(pts[5], tip, .013, (1, 0, 0), col)
 
 
 def vane(start, end, width, normal, color, thickness=.25, quill=False):
@@ -123,8 +120,6 @@ def vane(start, end, width, normal, color, thickness=.25, quill=False):
     if color == '#6eac36':
         # The cricket's broad hindwing is tucked against its abdomen.
         depth = .47
-    elif color in ('#4c4ed2', '#a8c1bc'):
-        depth = .186
     atelier_bird.plume(start, end, width, width*depth, color, normal)
 
 
@@ -170,21 +165,24 @@ def folded_wing(key, s):
             for j in range(5):
                 x = -.313+j*.048
                 vane((x, .427*s, .708-.012*j), (x-.021, .424*s, .634-.013*j), .009, normal, INK)
+    # Stagger the tips below the coverts to break up the rounded wing mass.
+    for j in range(5):
+        tone = stripe if key == 'EurasianMagpie' and j >= 2 else wing
+        if key == 'CommonNightingale':
+            tone = '#c6642e'
+        if key == 'Goshawk':
+            tone = '#627483'
+        atelier_plumage.feather((-.213+j*.086, s*(.419-.009*j), .614+.017*j),
+                                 (-.557+j*.08, s*(.262+.027*j), .477+.023*j),
+                                 .043, normal, light(tone, .064*sin(2*j)), .31*s)
     if key == wildlife.GROUSE:
-        rounded((.172, s*.334, .797), (.069, .038, .066), IVORY)
+        for j in range(3):
+            vane((.218, s*.328, .841-.023*j), (.084, s*.416, .759-.017*j),
+                 .032, normal, IVORY)
     for j in range(5):
         a = (.127+j*.023, s*(.195+j*.028), .912-j*.033)
         b = (-.349+j*.071, s*(.32+j*.022), .727+j*.004)
         vane(a, b, .068-.006*j, normal, light(top, .291-.093*j))
-
-
-def bird_eye(center, radius, iris, facing):
-    n = Vector((cos(facing), sin(facing), 0))
-    center = Vector(center)
-    for shift, size, color in ((0, 1.21, '#674028'), (.157, 1, iris), (.336, .778, INK)):
-        shapes.ball(center+n*radius*shift, (.361*radius, size*radius, .956*size*radius),
-                    color, (0, 0, facing), detail=2)
-    shapes.ball(center+n*radius*.655+Vector((0, 0, .28*radius)), (.2*radius,)*3, '#fff9d1')
 
 
 PALETTE = {
@@ -198,22 +196,13 @@ PALETTE = {
 }
 
 
-def spotted_wing(center, radii, color, rotation=(0, 0, 0), detail=1):
-    # Cut both sides of each marking from a thin, irregular lozenge instead
-    # of placing spherical bumps on the butterfly's wing.
-    if abs(rotation[0]) < .3 or rotation[1] or rotation[2]:
+def small_volume(center, radii, color, rotation=(0, 0, 0), detail=1):
+    # Tiny toe pads, dots, catches of light and joints never need an entire
+    # sphere subdivision, even in the guide. Preserve the larger silhouettes.
+    if max(radii) < .054:
+        shapes.ball(center, radii, PIGMENTS.get(color, color), rotation, detail=0)
+    else:
         rounded(center, radii, color, rotation, detail)
-        return
-    x, y, z = radii
-    o = Vector(center)
-    frame = Euler(rotation).to_matrix()
-
-    def edge(row, u, v):
-        depth, r = row
-        scallop = 1+.077*sin(u*6+v*7)
-        p = Vector((u*x*r*scallop, v*y*r*(1-.12*u), depth*z))
-        return o + frame @ p, light(color, .085*v-.157*u)
-    atelier_bird.shell([(-1, .725), (-.56, 1), (.56, 1), (1, .725)], 12, edge)
 
 
 def membrane(vertices, faces, color, uv=None):
@@ -255,7 +244,30 @@ def bat_marks(key):
                 light(fur, .36), 12, 29, sector=0)
     else:
         plumage((0, 0, .292), (.236, .246, .457), (0, pi/2, 0), fur, 14, 35, sector=pi)
+    # Tapered locks on the shoulder follow the long axis of the body. The
+    # underside of a suspended bat faces the player, so reverse the strokes.
+    guard = {
+        'HypsugoSavii': '#ffcc7a', 'BarbastelleBat': '#aa99a2',
+        'BrownLongEaredBat': '#e0a167', 'Bechsteinsbat': '#f6b286',
+        'CommonPipistrelle': '#bc622a', 'GreaterHorseshoeBat': '#f7c694',
+    }[key]
     for s in SIDES:
+        shapes.part()
+        for i in range(7):
+            phase = i*1.784+s*.717
+            x = .229-.062*i+.032*sin(phase)
+            y = s*(.017+.146*sin(phase)**2)
+            def point(u, v, lift):
+                h = max(.01, 1-(u/.457)**2-(v/.246)**2)**.5
+                if hanging:
+                    return (.073+.229*h+lift,v,.609-.68*u)
+                return (u,v,.292+.236*h+lift)
+            length = .108+.089*sin(phase)**2
+            width = .014+.006*cos(i*2.14)
+            pts = [point(x-length*u, y+v*width+s*.04*u, h) for u,v,h in (
+                (-.1,0,-.014),(.24,-1,.009),(.67,-.42,.014),
+                (1,0,.004),(.39,.94,.009),(.32,0,.017))]
+            dab(pts, blend(fur, guard, .38 if i%3 else .59))
         shapes.part('earL' if s > 0 else 'earR')
         base = .071 if key == 'BarbastelleBat' else .119
         sign = -1 if hanging else 1
@@ -305,29 +317,16 @@ def terrestrial_marks(key):
                 y = .182-.213*x*x
                 vane((x, s*y, .367), (x-.107, s*(y+.01), .331),
                      .019, (0, s, .5), '#ffac14' if key == 'FireSalamander' else '#98bed0')
-    elif key == 'Beehive':
-        for j in range(4):
-            r = (.41, .462, .465, .33)[j]
-            for s in SIDES:
-                a = .45*s+.22*j
-                b = a+.43
-                z = .622+.191*j
-                vane((r*sin(a), -r*cos(a), z), (r*sin(b), -r*cos(b), z+.05),
-                     .016, (0, -1, .12), '#ffce72')
-    else:
+    elif key not in ('Beehive', 'VioletCarpenterBee'):
         # Painted reflections follow the curved shell or the narrow abdomen.
         shapes.part('tail')
         if key == 'WoodAnt':
             vane((-.421, -.071, .539), (-.633, -.071, .509), .019, (0, 0, 1), '#7d4743')
-        elif key in ('StagBeetle', 'VioletCarpenterBee'):
+        elif key == 'StagBeetle':
             for s in SIDES:
                 shapes.part('wingL' if s > 0 else 'wingR')
-                if key == 'StagBeetle':
-                    vane((-.238, .159*s, .575), (-.692, .184*s, .582),
-                         .024, (0, 0, 1), '#e17742')
-                else:
-                    vane((.037, .151*s, .516), (-.768, s*.774, .793),
-                         .038, (0, 0, 1), '#7293ff')
+                vane((-.235, .064*s, .568), (-.59, .067*s, .573),
+                     .018, (0, 0, 1), '#da7546')
         elif key == 'GreatGreenBushCricket':
             for s in SIDES:
                 shapes.part('wingL' if s > 0 else 'wingR')
@@ -351,7 +350,6 @@ def drawing_tools():
     poses.plumage = plumage
     poses.vane = vane
     poses.folded_wing = folded_wing
-    poses.bird_eye = bird_eye
     poses.mesh = membrane
     poses.ball = rounded
     return poses
@@ -363,7 +361,7 @@ painted = drawing_tools()
 def build(key):
     if key not in KEYS:
         raise ValueError(key)
-    painted.ball = spotted_wing if key in wildlife.BUTTERFLIES else rounded
+    painted.ball = rounded if key in wildlife.BIRDS or key in wildlife.OWLS else small_volume
     painted.build(key)
     if key in wildlife.BATS:
         bat_marks(key)

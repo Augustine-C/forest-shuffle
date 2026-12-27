@@ -198,13 +198,19 @@ export function paintedGround(frost: { value: number }) {
       vec3 dry = texture2D(brushMap,slope*vec2(.49,.36)).rgb-.5;
       float field = texture2D(grainMap,slope*vec2(.038,.062)).g;
       float pool = texture2D(grainMap,slope*vec2(.094,.173)).g;
-      float shade = mix(field,pool,.34)+.19*brush.r+.13*dry.r + .061*cos(slope.y*4.8-3.4);
+      float shade = mix(field,pool,.34)+.19*brush.r+.13*dry.r
+        + .053*cos(slope.y*4.8-3.4+3.2*field+1.8*brush.g);
       float sun = smoothstep(.588,.632,shade);
       // Broken glades in the grass, with a sunlit break near the root flare.
       float path = abs(slope.y-.67+.17*sin(p.x+.4) + .45*dry.r+.51*brush.r);
       sun = max(sun,(1.-smoothstep(.11,.29,path))*smoothstep(.24,.45,pool+.11*brush.r));
       vec3 ground = mix(vec3(.028,.062,.036),vec3(.078,.124,.036),smoothstep(.34,.55,shade));
-      ground = mix(ground,vec3(.49,.382,.052),sun);
+      // Exposed warm earth threads between cool moss on the raised banks.
+      float earth = smoothstep(.5,.72,pool-.14*dry.g+.38*brush.b);
+      ground = mix(ground,vec3(.158,.093,.038),.66*earth);
+      ground = mix(ground,vec3(.44,.34,.068),sun);
+      float bank = smoothstep(.02,.43,pWorld.y+.062*brush.g);
+      ground *= mix(vec3(1.),vec3(.56,.86,.89),bank);
       float stipple = texture2D(brushMap,p*vec2(.47,.22)+.19).g-.5;
       // Break the hoarfrost into the same brushwork as the turf. Retain the
       // warmer glints and leave dark gaps below trees for contact shadows.
@@ -218,17 +224,52 @@ export function paintedGround(frost: { value: number }) {
   return material;
 }
 
-export function paintedGrass() {
+// Rock, earth and shallow water share one brush texture. Use local height
+// for cracks and world coordinates for lichen, so neighboring stones differ.
+export function paintedBank(kind: 'rock' | 'mound' | 'pond') {
+  const material = new MeshLambertMaterial({vertexColors:true});
+  material.customProgramCacheKey = () => 'bank-'+kind;
+  material.onBeforeCompile = shader => {
+    pigment(shader);
+    const water = kind==='pond';
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec2 uv = pWorld.xz + vec2(.25,.56)*pWorld.y;
+      vec3 grain = texture2D(brushMap,uv*vec2(.9,1.3)).rgb-.5;
+      vec3 fleck = texture2D(brushMap,uv*vec2(2.7,3.1)+.37).rgb-.5;
+      float height = pRest.y*16383.;
+      ${water ? `
+        float sky = texture2D(brushMap,uv*vec2(.41,2.7)+.14*grain.r).g;
+        float ripple = smoothstep(.57,.72,sky+.13*fleck.r);
+        diffuseColor.rgb += ripple*vec3(.19,.29,.28)*smoothstep(.005,.048,diffuseColor.b);
+        diffuseColor.rgb *= .83+.59*grain.r;
+      ` : `
+        float moss = smoothstep(.086,.27,grain.g+.47*fleck.r);
+        float strata = height+.22*grain.g+.15*fleck.r;
+        float seam = 1.-smoothstep(.004,.037,abs(fract(strata*2.)-.42));
+        diffuseColor.rgb *= (.91+.94*grain.r+.62*fleck.r)*(1.-.38*seam);
+        diffuseColor.rgb *= mix(.27,1.,smoothstep(.02,.88,strata));
+        ${kind==='rock' ? 'diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.112,.139,.035),.84*moss);' : ''}
+      `}
+    `);
+  };
+  return material;
+}
+
+export function paintedGrass(frost: { value: number }) {
   const material = new MeshLambertMaterial({side:DoubleSide,vertexColors:true});
   material.onBeforeCompile = shader => {
     pigment(shader);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `
+    shader.uniforms.frost = frost;
+    shader.fragmentShader = 'uniform float frost;\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
       vec2 uv = vec2(pWorld.x+.43*pWorld.z,pWorld.y-.48*pWorld.z);
       vec3 dab = texture2D(brushMap,uv*.74).rgb-.5;
       reflectedLight.directDiffuse *= .23;
       reflectedLight.indirectDiffuse = diffuseColor.rgb * vec3(.59,.71,.57)
-        * (.77+1.07*dab.r+.28*dab.b+smoothstep(.065,.23,pWorld.y));
+        * (.85+1.07*dab.r+.28*dab.b+.67*smoothstep(.025,.19,pWorld.y));
+      float ice = smoothstep(.51,1.,frost)*smoothstep(.05,.24,diffuseColor.g+.09*dab.r);
+      reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse,vec3(.39,.51,.59),ice*.72);
     `);
   };
   return material;

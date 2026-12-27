@@ -5,6 +5,7 @@ import {
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { setMotionBounds } from './motionBounds';
 import { paintSurface } from './paint';
 import { keyOf, type Figure } from './composition';
 
@@ -18,6 +19,7 @@ export function model(name: string, lite: boolean) {
     result = loader.loadAsync(url).then(asset => {
       asset.scene.traverse(part => {
         if (!(part instanceof Mesh)) return;
+        if (part instanceof SkinnedMesh) setMotionBounds(part);
         const mat: MeshStandardMaterial = part.material;
         mat.side = DoubleSide;
         mat.shadowSide = mat.name.startsWith('Coat') ? BackSide : DoubleSide;
@@ -75,7 +77,6 @@ export function install(actor: Actor, asset: Awaited<ReturnType<typeof model>>, 
     part.material.customProgramCacheKey = original.customProgramCacheKey;
     // Weather belongs to this renderer only, never to the cached guide model.
     if (!actor.figure.slot) paintSurface(part.material, keyOf(actor.figure.name), frost);
-    part.frustumCulled = false;
   });
   actor.visual = visual;
   actor.root.add(visual);

@@ -1,6 +1,5 @@
 import {
-  BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector3, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping,
-  type Material, type WebGLProgramParametersWithUniforms
+  BackSide, Mesh, ShaderMaterial, SphereGeometry, Vector3, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping
 } from 'three';
 
 // One tile of deterministic, independently filtered noise bands. Mipmaps keep
@@ -100,65 +99,4 @@ export function skydome() {
       }`
   });
   return new Mesh(new SphereGeometry(49,32,16),material);
-}
-const coords = `
-  varying vec3 vHabitat;
-  varying vec3 vRest;
-  varying vec2 vPanel;
-`;
-
-// Filter direct sunlight through a distant canopy. Project parallel to the sun
-// so the same patch of light crosses grass, trunks and animals as they move.
-export function woodlandLight(shader:WebGLProgramParametersWithUniforms) {
-  shader.uniforms.toSun = {value:sunDirection.clone().normalize()};
-  shader.uniforms.detailMap = {value:texture};
-  shader.vertexShader = coords+shader.vertexShader.replace('#include <project_vertex>',`
-    vec4 habitat = vec4(transformed,1.);
-    #ifdef USE_INSTANCING
-      habitat = instanceMatrix * habitat;
-    #endif
-    vHabitat = (modelMatrix * habitat).xyz;
-    vRest = position / 16383.;
-    vPanel = uv;
-    #include <project_vertex>
-  `);
-  shader.fragmentShader = atmosphere+coords+'uniform sampler2D detailMap;\n'+shader.fragmentShader
-    .replace('#include <fog_fragment>', '')
-    .replace('#include <colorspace_fragment>',`
-      #ifdef USE_FOG
-        vec3 dir = normalize(vHabitat-cameraPosition);
-        float haze = smoothstep(fogNear,fogFar,vFogDepth);
-        vec3 mist = horizon(dir);
-        // Integrate broad gaps in the canopy along the sightline. Fade in
-        // beyond the focal habitat so the penumbra never obscures play.
-        vec2 ahead = dir.xz-dir.y*toSun.xz/toSun.y;
-        vec2 start = cameraPosition.xz-cameraPosition.y*toSun.xz/toSun.y;
-        float shaft = 0.;
-        for(int k=0;k<6;k++) {
-          vec2 samplePos = start+ahead*(float(k)+.5)*(min(vFogDepth,20.)/6.);
-          shaft += smoothstep(.42,.64,texture2D(detailMap,samplePos*.043).g);
-        }
-        mist *= .72+shaft*vec3(.175,.137,.088);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, mist, haze);
-      #endif
-      #include <colorspace_fragment>
-    `)
-    .replace('#include <lights_fragment_end>',`
-      #include <lights_fragment_end>
-      #ifdef USE_FOG
-        vec2 skyPos = vHabitat.xz - vHabitat.y*toSun.xz/toSun.y;
-        vec4 canopy = texture2D(detailMap,skyPos*.043);
-        float leaflets = texture2D(detailMap,skyPos*.17 + canopy.g*.027).g;
-        float density = .54*canopy.g+.29*leaflets+.17*canopy.b;
-        float sunlit = smoothstep(.345,.527,density);
-        float exposed = smoothstep(.2,5.7,vHabitat.y);
-        reflectedLight.directDiffuse *= mix(.18+.94*sunlit,1.,exposed);
-        reflectedLight.directSpecular *= mix(.24+.76*sunlit,1.,exposed);
-        reflectedLight.indirectDiffuse *= mix(.73+sunlit*.27,1.,exposed);
-      #endif
-    `);
-}
-
-export function naturalLight(material:Material) {
-  material.onBeforeCompile = woodlandLight;
 }

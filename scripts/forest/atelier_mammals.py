@@ -125,8 +125,9 @@ def daub(profile, side, x, z, length, breadth, color):
     # Keep the stroke flush against the tapered volume. A broken diagonal
     # highlight rather than needle-shaped tufts suggests the direction of fur.
     verts, cols, faces = [], [], []
-    for i,w in enumerate((.02,.65,1,.88,.59,.38,.02)):
-        t = i/6
+    widths = (.02,.81,1,.61,.02)
+    for i,w in enumerate(widths):
+        t = i/(len(widths)-1)
         for j in (-1,0,1):
             dx = x-length*t
             dz = z-length*(.25*t+.31*t*t)+j*w*breadth
@@ -195,8 +196,8 @@ def trunk(stag):
     else:
         profile = [(-44,79,89,5,'#a94117'),
                    (-39,71,97,14,'#b54913'),(-30,67,102,18,'#ca5116'),
-                   (-20,65,104,20,'#d05519'),(-10,66,104,19,'#e75e1c'),
-                   (-2,66,103,17,'#dc591a'),(7,65,101,16,'#d55215'),
+                   (-20,65,104,20,'#d05519'),(-10,68,104,19,'#e75e1c'),
+                   (-2,70,103,17,'#dc591a'),(7,67,101,16,'#d55215'),
                    (16,63,101,16,'#d44b12'),(25,61,103,17,'#c94715'),
                    (32,60,104,17,'#cd5119'),(40,60,107,19,'#d24c11'),
                    (48,60,110,20,'#d95416'),(56,61,112,19,'#cb4a11'),
@@ -341,7 +342,17 @@ def brush_tail(stag):
             edge = (i-10.65+1.37*grain)*.92
             return mix(c,mix('#fce9ca','#deb78d',max(0,-u.z)*.71),edge)
 
-        sweep(soften(path),28,paint)
+        sweep(soften(path),24,paint)
+        # Make the white tail tip a fan of unequal tufts. Readable from
+        # either side, including when the tail rolls away from the body.
+        for i in range(7):
+            a = tau*i/7
+            up = Vector((-.29*sin(a),cos(a),sin(a)))
+            start = Vector((-107,1,35))
+            middle = Vector((-126,5,23))
+            end = Vector((-144-4*sin(3*i),9,15))
+            stroke(start+up*10,middle+up*13,end+up*(7+2*cos(i)),
+                   3.9,1.6,mix('#f0cb95',CREAM,.47+.43*sin(i*2.9)),up)
         for side in SIDES:
             # Long primary plumes, split into fine points just above the tip.
             for p,q,r,w,c in [
@@ -422,6 +433,14 @@ def ruff(stag):
 
     for side in SIDES:
         if stag:
+            # Break the straight ridge behind the ear and lead its gloss
+            # into the longer locks below the withers.
+            for i in range(6):
+                z = 219-i*4
+                x = 56-i*1.9
+                stroke((x+5,side*8,z),(x-.9,side*12,z-4),
+                       (x-11+2*sin(i*4),side*11,z-8-3*cos(i)),3.4,1.5,
+                       mix('#73371e','#da8632',.42+.32*sin(i)),(-1,side*.38,.48))
             # A sparse, broken contour against the light.
             stroke((82,side*6,210),(94,side*7,198),(101,side*7,184),
                    4.4,1.9,'#563120',(1,side*.4,0))
@@ -448,6 +467,10 @@ def ruff(stag):
                 (19,6.7,9,.27,.8,'#da7f2d',3.4)]:
                 lay(side,*values)
         else:
+            for i in range(5):
+                y = side*(1.8+2.58*i)
+                stroke((75,y*.6,101),(82-i*.67,y,88),(77-2.8*i,y,62+3*i+2*cos(i)),
+                       3.3,1.16,mix('#f3ce93',CREAM,.5+.47*cos(i*4)),(1,side*.5,0))
             for values in [
                 (16,-7.1,9,.46,1.22,'#ffedcc',2.4),
                 (13,-5.8,10,-.94,1.12,'#fff4d9',2.4),
@@ -496,7 +519,7 @@ def face(stag):
         pts = [point(eye_x,eye_z,2.07 if stag else 1.47)]
         cols = [INK]
         faces = []
-        n = 20
+        n = 16
         for i,r in enumerate((.36,.54,.72,.86,1,1.13,1.34)):
             for j in range(n):
                 a = tau*j/n
@@ -505,7 +528,10 @@ def face(stag):
                 lift = .29+height*.39*max(0,1-r*r)
                 pts.append(point(eye_x+u*width,eye_z+v*height,lift))
                 if i < 2:
-                    c = '#161118'
+                    # A horizontal pupil on the stag and a narrower vertical
+                    # pupil on the fox, painted into the cornea itself.
+                    pupil = v*v*2.21+u*u if stag else u*u*2.49+v*v
+                    c = mix('#161118','#af6024',min((pupil-.28)*4,.65-v*.67))
                 elif i == 2:
                     c = mix('#bf6a21','#30191b',.33+v*.8)
                 elif i <= 4:
@@ -530,6 +556,10 @@ def face(stag):
         if stag:
             stroke(point(73,225,.1),point(84,222,.7),point(96,223,.2),2.7,.71,
                    '#cb7235',normal)
+            stroke(point(85,231,.2),point(89,229,.58),point(96,226,.1),1.16,.49,
+                   '#72381c',normal)
+            stroke(point(96,218,.1),point(104,219,.67),point(114,220,.2),1.93,.62,
+                   '#ecc288',normal)
             mouth = [(102,218.4),(106,217.9),(111,217.6),(115,218.2)]
         else:
             # The warm cheek and cool, lighter lower edge interleave.
@@ -539,6 +569,13 @@ def face(stag):
                     ((85,117),(73,115),(56,17,103),3.2,'#d64b0a'),
                     ((78,119),(70,117),(54,16,110),2.9,'#bd3d0e')]:
                 stroke(point(*p),point(*q,1.17),(r[0],side*r[1],r[2]),w,1.03,c,normal)
+            stroke(point(87,120,.19),point(91,118.8,.57),point(96,117,.12),
+                   .88,.36,'#7a321a',normal)
+            for i in range(4):
+                root = point(103-i*1.62,115.1-.51*i)
+                sweep([(*root,.236,.236,'#65422a'),
+                       (98-i*.78,side*10,115.8-i*.73,.154,.154,'#ecbd87'),
+                       (92+i*.69,side*(17.3-i*.4),117-i*2.27,.036,.036,CREAM)],4)
             mouth = [(94,114.4),(99,113.8),(105,113.4),(109,113.6)]
         sweep([(*point(x,z,.24),.51 if i else .12,.51 if i else .1,'#44221d')
                for i,(x,z) in enumerate(mouth)],7)
@@ -598,11 +635,21 @@ def antler(side):
             u = v.normalized()
             return mix(mix(c,'#3c241e',max(0,.18-u.z)*.56),
                        '#ffd06e',max(0,u.z*.84-u.x*.44-.28)*1.32)
-        sweep(soften(path),9,tint)
+        sweep(soften(path),8,tint)
 
     # The beam lifts above the ear and rolls out to a three-point crown.
     # A slight difference in the forks keeps the two sides readable in profile.
     skew = 3*side
+    # Dark pedicle and pale, knobbly coronet where the beam meets the skull.
+    ridge = []
+    for center,radius in [((75,side*9,243),6.4), ((73,side*11,247),8.25),
+                          ((72,side*12,249),6.2)]:
+        radius_vec = Vector((.84,.52*side,0))*radius
+        axis = Vector((-.47,side*.73,.76)).normalized()
+        height_vec = axis.cross(radius_vec)
+        ridge.append([Vector(center)+(cos(a)*radius_vec+sin(a)*height_vec)*(1+.076*sin(7*a))
+                      for a in (tau*j/16 for j in range(16))])
+    rings(ridge,['#6b311f']*16+['#c28c58','#916134']*8+['#65432a']*16)
     beam([(75,8,242,6.1),(70,14,251,6.7),(62,22,257,6),
           (51,29,260,5.1),(38,37,262,4.6),(26,45,266,4.4),
           (13,52,271,4.86),(-1,56,274,4.7),(-17,58,273,4.34),

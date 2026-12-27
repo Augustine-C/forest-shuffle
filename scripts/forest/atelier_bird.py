@@ -32,6 +32,23 @@ def shell(rows, steps, make):
     mesh(vertices, faces, paint)
 
 
+def eye(center, radius, iris, facing):
+    """Continuous socket, iris and cornea. The lower iris picks up warm bounce."""
+    n = Vector((cos(facing), sin(facing), 0))
+    side = Vector((-n.y, n.x, 0))
+    up = Vector((0, 0, 1))
+    c = Vector(center)
+    def lens(row, u, v):
+        depth, size, color = row
+        pos = c + radius*(n*depth + side*u*size + up*(.924*v*size))
+        return pos, tint(color, 1-.25*v if color == iris else 1+.24*v)
+    shell([(-.48, .93, '#41333a'), (.02, 1.19, '#543528'), (.22, 1.11, '#a47750'),
+           (.28, 1, '#171727'), (.34, .92, iris), (.48, .692, iris),
+           (.51, .636, '#0e1018'), (.605, .39, '#172034'), (.633, .13, '#131622')], 14, lens)
+    ball(c + radius*(n*.583 - side*.24 + up*.282), (.165*radius,)*3, '#fff8df', detail=0)
+    ball(c + radius*(n*.51 + side*.28 - up*.445), (.082*radius,)*3, '#ac9176', detail=0)
+
+
 def torso():
     # Each horizontal section gives the height, back and breast silhouettes,
     # half breadth and the colours of the mantle, flank and breast.
@@ -117,12 +134,11 @@ def face():
              [(7, j, (j+1)%7) for j in range(7)],
              ['#f68e50', '#f98a52', '#ff8040', '#d9572e', '#b93624',
               '#ef552c', '#ec5d30', '#f97041'])
-        # Inset dark eye with a warm lid, reflected sky and a single catchlight.
-        ball((20, s*17.67, 84), (3.68, 1.07, 3.44), '#83502b')
-        ball((20.2, s*18.24, 84.05), (3.21, 1.32, 3.07), '#0c0b12', detail=2)
-        ball((20.24, s*19.37, 85.09), (1.58, .22, .67), '#384051')
-        ball((21.48, s*19.26, 85.45), (.637, .37, .641), '#fff6d8')
-        ball((19.15, s*19.42, 82.94), (.36, .19, .22), '#b7845e')
+        eye((20, s*17.75, 84.27), 3.11, '#814e32', 1.39*s)
+        for j in range(3):
+            plume((22-j*2, s*(16.84-.16*j), 88+j*.93),
+                  (5-j*.7, s*(14.78-j*.44), 86+j*1.62),
+                  .85+j*.245, .35, ('#1e2d41', '#2a354a', '#44495e')[j], (0, s, .42))
 
     # A deep seed-cracking upper bill curves down over the shorter lower one.
     def mandible(row, u, v):
@@ -205,6 +221,12 @@ def folded_wing(s):
         plume((-30+j*6, s*(30.6+j*.5), 47-j),
               (-35+j*5, s*28.8, 42-j*2.36), 2.49, .59, color, (0, s, .27))
 
+    # Shadowed primary tips emerge from under the broken wing bar.
+    for j in range(4):
+        plume((-17-4*j, s*(30.2-.85*j), 39.3+j*1.34),
+              (-50-j*4.2, s*(19.9-j*1.81), 26-j*.31), 2.54, .81,
+              ('#555468', '#1b1c29', '#40475a', '#24243b')[j], (0, s, .27))
+
     # Broad facets flow over the shoulder, ending in a tapered point.
     for origin, end, width, color in (
         ((1, 17, 74), (-36, 21, 52), 4.9, '#c7b589'),
@@ -242,7 +264,7 @@ def foot(s):
         for i in range(4):
             rod(path[i], path[i+1], widths[i], widths[i+1], '#40272a' if i < 2 else '#18151d')
             if i < 2:
-                ball(path[i+1], (widths[i+1]*1.04,)*3, '#543333')
+                ball(path[i+1], (widths[i+1]*1.04,)*3, '#543333', detail=0)
 
 
 def build(key):

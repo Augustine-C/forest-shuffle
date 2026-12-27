@@ -98,6 +98,9 @@ def tube(path, color, n=12, feather=0, bib=None):
 
 
 def brush(key,path,color,feather=0):
+    if key in TRUNK:
+        shift = rump_shift(key)
+        path = [(x+shift,y,z,r) for x,y,z,r in path]
     part('tail',path[0][:3])
     tube(path,color,20 if key==SQUIRREL else 16,feather)
     part()
@@ -110,7 +113,7 @@ class Portrait(anatomy.Head):
         self.fur,self.dark,self.light = PAINT[k]
         c,d,h = self.fur,self.dark,self.light
         wide = k in (*BOARS,*HEAVY)
-        w = .172 if wide else .069 if k in ('Mole','Hedgehog') else .109
+        w = .162 if wide else .063 if k in ('Mole','Hedgehog') else .109
         n = self.length
         tall = .307 if k in (*DEER,'Wolf') else .338
         breadth = .261 if k in DEER else .327 if k in CATS else .309
@@ -121,9 +124,20 @@ class Portrait(anatomy.Head):
                 (n,-.144,w,w*1.06),(n+.033,-.127,w*.5,w*.69)]
         if k in (*HARES,'EuropeanWaterVole','EuropeanFatDormouse'):
             path[6] = (.226+(n-.226)*.52,-.093,.18,.188)
+        elif k in CATS:
+            # Push the orbital plane forward and keep the chin below the nose.
+            path[5:8] = [(.251,-.038,.229,.247),(.305,-.097,.163,.171),
+                         (n,-.144,.121,.108)]
+        elif k in BOARS:
+            # A long, sloping wedge runs from the crest down to the snout.
+            path[:3] = [(-.495,.041,.118,.113),(-.314,.039,.239,.269),
+                        (-.127,.023,.314,.312)]
+            path[6] = (n-.119,-.099,.174,.17)
+        elif k=='BrownBear':
+            path[5:7] = [(.227,-.041,.225,.219),(.403,-.097,.189,.167)]
         self.profile = path
-        size = 28
-        self.eye_t = 4.02 if k in (*HARES,*DEER) else 4.68 if k in (*CATS,'Wolf') else 4.34
+        size = 24
+        self.eye_t = 4.02 if k in (*HARES,*DEER) else 4.89 if k in (*CATS,'Wolf') else 4.34
         xeye = anatomy.interpolate(path,self.eye_t)[0]
         rows, colors = [], []
         for i in range(25):
@@ -141,17 +155,24 @@ class Portrait(anatomy.Head):
                 elif k in ('EuropeanBadger','RupicapraRupicapra'):
                     tint = mix(h,d,(.298-abs(u-.51+1.19*x))*11)
                 elif k in BOARS:
-                    tint = mix(c,d,.11+x*.7)
+                    tint = mix(c,d,.16+x*.63-.22*u)
+                    tint = mix(tint,h,(u-.43)*(.77 if k in PIGLETS else .37))
                 elif k == 'EuropeanBison':
                     tint = mix(d,c,x*.81)
                 elif k == 'BrownBear':
-                    tint = mix(c,h,(x-.18)*4)
+                    tint = mix(c,h,(x-.214-.061*u)*3.35)
                 elif k == 'Hedgehog':
                     tint = mix(h,d,.28+x*.88)
                 elif k == 'MarmotaMarmota':
                     tint = mix(tint,d,(u+.12)*1.14)
                 elif k in CATS:
                     tint = mix(tint,d,(cos(15*cos(a)+sin(13*x))-.54)*2.6 if u>.48 else 0)
+                    tint = mix(tint,h,(x-.22)*14 if u<.16 else 0)
+                    tint = mix(tint,d,(.083-abs(level-.33*x+.014))*10 if x<.19 else 0)
+                elif k=='EuropeanFatDormouse':
+                    tint = mix(tint,d,(.178-abs(u-.216))*6.7)
+                elif k in HARES:
+                    tint = mix(tint,h,(x-.283)*3.4 if u<.13 else 0)
                 elif k == 'Wolf':
                     tint = mix(tint,d,(u-.16)*1.53)
                     tint = mix(tint,h,(-level-.013)*10)
@@ -163,39 +184,40 @@ class Portrait(anatomy.Head):
                 colors.append(plane(tint,u*.86,.65*cos(i*1.27+j*2.18)))
             rows.append(row)
         rings(rows,colors)
-        if k in (*CATS,'Wolf',*HARES,SQUIRREL,'EuropeanBison','MarmotaMarmota'):
-            length = .245 if k=='Lynx' else .183 if k=='Wolf' else .117
+        if k in (*CATS,'Wolf','EuropeanBison','MarmotaMarmota'):
+            length = .244 if k in ('Lynx','EuropeanBison') else .131
             for side in SIDES:
-                for i in range(3):
-                    x = .093-i*.089
-                    z = -.018-.034*i
-                    tone = h if k in (*CATS,'Wolf') else mix(c,d,i*.12)
-                    stroke(self.point((x,.23*side,z+.08)),
-                           self.point((x-.056,.303*side,z-.022)),
-                           self.point((x-.14,(.313+.023*i)*side,z-length)),
-                           .078*self.scale,.042*self.scale,tone,(0,side,0))
+                for i in range(6):
+                    x = .165-i*.052
+                    z = .018-.032*sin(i*.71)
+                    tone = mix(c,h,.74-.07*i) if k in (*CATS,'Wolf') else mix(c,d,.15+i*.12)
+                    tip = length*(.91+.15*sin(2.8*i))
+                    stroke(self.point((x,.184*side,z+.045)),
+                           self.point((x-.098,.288*side,z-.041)),
+                           self.point((x-.221,(.289+tip*.42)*side,z-.04-tip)),
+                           .096*self.scale,.048*self.scale,tone,(0,side,0))
 
     def eyes(self):
         k = self.key
-        width = .026 if k=='Mole' else .067 if k in (*HARES,SQUIRREL,'EuropeanFatDormouse') else .053
-        height = width*(.94 if k in (*SITTING,*TINY) else .72)
+        width = .021 if k=='Mole' else .066 if k in (*HARES,SQUIRREL,'EuropeanFatDormouse') else .057
+        height = width*(.88 if k in (*SITTING,*TINY,*CATS) else .75)
         gold = '#e49b26' if k in (*CATS,'Wolf') else '#a25721'
         for side in SIDES:
             def socket(u,v,r):
-                x,z,w,h = anatomy.interpolate(self.profile,self.eye_t+u*width/.081)
-                top = .057+height*(v-u*.1)
-                bulge = .005+width*.3*(1-r*r)
+                x,z,w,h = anatomy.interpolate(self.profile,self.eye_t+u*width/(.072 if k in CATS else .083))
+                top = .057+height*(v-u*(.23 if k in CATS else .1))
+                bulge = .007+width*.31*(1-r*r)
                 return (x,side*(w*sqrt(max(.001,1-((top-z)/h)**2))+bulge),top)
 
             pts, cols, faces = [self.point(socket(0,0,0))], [INK], []
-            n = 20
+            n = 16
             for i,r in enumerate((.31,.52,.68,.8,.93,1,1.12)):
                 for j in range(n):
                     a = tau*j/n
                     u = cos(a)*r
                     v = sin(a)*r*(1-abs(cos(a))*(.38 if k in CATS else .15))
                     pts.append(self.point(socket(u,v,r)))
-                    c = mix('#17121a',gold,((u*(1.78 if k in CATS else 1))**2+v*v-.21)*6)
+                    c = mix('#151119',gold,((u*(1.56 if k in CATS else 1))**2+v*v-.29)*5)
                     c = mix(c,INK,.28+v*.72+(r-.71)*2.85)
                     if i==6:
                         c = mix(self.dark,'#d88338',.29 if v<0 else 0)
@@ -205,28 +227,50 @@ class Portrait(anatomy.Head):
                     face = (0,b,e) if not i else (b-n,b,e,e-n)
                     faces.append(face if side<0 else face[::-1])
             mesh(pts,faces,cols)
-            self.spot(socket(.13,.31,.28),(width*.142,)*3,'#fff9df')
+            self.spot(socket(.16,.31,.32),(width*.176,)*3,'#fff9df',detail=0)
 
     def nose(self):
         k = self.key
         pig = k in BOARS
         color = PINK if k in (*PIGLETS,'Mole','EuropeanFatDormouse',*CATS) else '#281b21'
-        r = .169 if pig else .129 if k in HEAVY else .091 if k in DEER else .06
+        r = .17 if pig else .142 if k in HEAVY else .103 if k in (*DEER,'Wolf') else .068
         x = self.length
-        self.spot((x+.023,0,-.116),(.047,r,r*(.81 if pig else .67)),color,-.11)
+        # A broad top plane and a tapered base catch separate values. Boars
+        # have a flatter, striated disc, with nostrils set into the front face.
+        rows,colors = [],[]
+        for dx,w in ((-.027,.68),(.017,1),(.054,.94),(.071,.69),(.073,.11)):
+            row = []
+            for j in range(12):
+                a = tau*j/12
+                u = sin(a)
+                y = r*w*cos(a)*(1+(.048 if pig else .29)*u)
+                z = -.108+r*w*u*(.83 if pig else .72)
+                row.append(self.point((x+dx,y,z)))
+                colors.append(mix(color,'#eda57e' if pig else '#af8780',(.36*u-.06)*w))
+            rows.append(row)
+        rings(rows,colors)
         for side in SIDES:
-            self.spot((x+.06,side*r*.41,-.114),(.013,r*.22,r*.186),'#160f14')
+            self.spot((x+.07,side*r*.45,-.109),(.009,r*.19,r*(.256 if pig else .156)),'#160f14',roll=-side*.44)
             if not pig:
-                self.sweep([(x-.118,side*.114,-.187,.002),(x-.058,side*.102,-.192,.007),
-                            (x+.012,side*r*.66,-.171,.003)],'#583123',sides=5)
-            if k in ('EuropeanWaterVole','EuropeanPolecat','Hedgehog',*CATS):
+                # Follow the actual muzzle instead of using a fixed width.
+                mouth = []
+                for t,depth,thick in ((5.63,-.44,.002),(6.25,-.56,.008),(6.84,-.48,.007),(7.38,-.28,.002)):
+                    xx,z,w,h = anatomy.interpolate(self.profile,t)
+                    mouth.append((xx,side*(w*sqrt(1-depth*depth)+.002),z+depth*h,thick))
+                self.sweep(mouth,'#542929',sides=4)
+            if k in ('EuropeanWaterVole','EuropeanPolecat','Hedgehog',*CATS,
+                     'EuropeanFatDormouse',*HARES,SQUIRREL,'BeechMarten'):
                 for i in range(3):
-                    self.sweep([(x-.065,.087*side,-.15,.004),(x-.096,.194*side,-.144,.0028),
-                                (x-.205+i*.061,side*.37,-.204+.047*i,.001)],CREAM,sides=4)
+                    self.sweep([(x-.052,.07*side,-.13,.006),(x-.078,.205*side,-.164+.024*i,.004),
+                                (x-.225+i*.046,side*(.438-.035*i),-.244+.082*i,.0009)],CREAM,sides=3)
 
     def sweep(self,path,color,sides=10,steps=4):
         # Apply the head transform to tusks, horns and whiskers alike.
-        tube([(*self.point((x,y,z)),r*self.scale) for x,y,z,r in path],color,sides)
+        path = [(*self.point((x,y,z)),r*self.scale) for x,y,z,r in path]
+        if sides<=4:
+            sweep([(*p,r,r,color) for *p,r in path],sides)
+        else:
+            tube(path,color,sides)
 
     def ears(self):
         if self.key not in SITTING:
@@ -237,22 +281,23 @@ class Portrait(anatomy.Head):
             base = (-.087,.158*side,.203)
             bone('ear',side,self.point(base))
             high = .34 if squirrel else .926 if self.key=='EuropeanHare' else .689
-            back = .093-side*.058 if squirrel else .292-side*.217
+            back = .093-side*.058 if squirrel else .334-side*.299
             rows,cols = [],[]
             for i in range(15):
                 t = i/14
-                width = (.125 if squirrel else .12)*sin((.17+.828*t)*pi)**.6
+                breadth = .142 if self.key=='LepusTimidus' else .123
+                width = breadth*sin((.17+.828*t)*pi)**.6
                 if squirrel:
                     width *= 1-.66*t
                 row = []
                 for j in range(16):
                     a = tau*j/16
                     q = sin(a)
-                    x = -back*t + width*(.28*cos(a)+.67*q*q)
-                    y = side*(.139*t+q*width)
+                    x = -back*t + width*(.28*cos(a)+.67*q*q)+.055*sin(pi*t)
+                    y = side*(.139*t+q*width+.063*sin(pi*t))
                     p = anatomy.add(base,(x,y,t*high))
                     row.append(self.point(p))
-                    c = self.dark if t>.82 else self.fur
+                    c = '#30212b' if t>.82 else self.fur
                     if cos(a)>.47 and .04<t<.89:
                         c = mix(self.dark,'#f19e68',t*.68+abs(q)*.54)
                     elif abs(q)>.85 and t<.84:
@@ -274,35 +319,79 @@ FIGURE = {
     'FallowDeer': (1.26,.363,.408,.051,1.14,.124,1.061,2.076,.802,.628),
     'CapraIbex': (1.051,.389,.45,.073,1.07,.143,1.039,1.597,.884,.583),
     'RupicapraRupicapra': (1.15,.322,.391,.056,1.12,.123,1.009,1.848,.767,.598),
-    'WildBoar': (.883,.476,.474,.114,1.142,.149,1.036,.824,1.312,.669),
-    'WildBoarFemale': (.847,.454,.433,.101,1.124,.136,1.002,.768,1.207,.682),
-    'Squeaker': (.784,.394,.375,.067,1.06,.123,.979,.829,1.109,.541),
-    'SqueakerEdge': (.823,.373,.363,.063,1.102,.115,.976,.851,1.066,.56),
-    'Wolf': (.997,.348,.381,.058,1.167,.128,1.056,1.367,.972,.649),
-    'Lynx': (1.036,.331,.361,.017,1.06,.132,.982,1.411,1.013,.361),
-    'EuropeanWildcat': (.832,.293,.321,.033,1.1,.117,.973,1.123,.927,.358),
-    'BeechMarten': (.512,.228,.253,.016,1.027,.09,1.063,.759,.789,.465),
-    'EuropeanPolecat': (.46,.238,.234,.012,1.071,.091,1.039,.617,.756,.44),
-    'Raccoon': (.647,.377,.386,-.03,1.01,.123,.987,.758,.954,.471),
-    'EuropeanBadger': (.586,.393,.38,-.014,1.021,.138,1.019,.617,.899,.637),
-    'EuropeanFatDormouse': (.43,.345,.349,.016,.92,.097,.874,.484,.827,.426),
-    'EuropeanWaterVole': (.434,.329,.327,.013,.88,.09,.873,.421,.814,.401),
-    'MarmotaMarmota': (.551,.428,.454,.14,1.04,.128,.809,.889,1.056,.419),
-    'Mole': (.386,.334,.314,.009,.88,.132,.817,.409,.849,.665),
-    'Hedgehog': (.487,.393,.422,.013,.922,.091,.794,.447,.807,.608),
-    'EuropeanBison': (1.017,.542,.531,.211,1.475,.173,1.202,1.051,1.341,.523),
-    'BrownBear': (1.051,.531,.537,.149,1.236,.191,1.233,1.142,1.191,.597),
+    'WildBoar': (.941,.478,.516,.101,1.123,.149,1.013,.848,1.258,.669),
+    'WildBoarFemale': (.899,.445,.471,.085,1.114,.136,.997,.806,1.189,.682),
+    'Squeaker': (.831,.418,.428,.012,.984,.119,.953,.899,1.173,.468),
+    'SqueakerEdge': (.861,.416,.403,.01,.997,.117,.971,.924,1.132,.496),
+    'Wolf': (1.089,.361,.418,.085,1.182,.14,1.092,1.501,1.041,.614),
+    'Lynx': (1.092,.364,.381,-.045,1.065,.153,.955,1.389,.979,.367),
+    'EuropeanWildcat': (.871,.313,.337,.008,1.083,.121,.967,1.134,.927,.364),
+    'BeechMarten': (.599,.249,.263,.036,1.079,.09,1.063,.823,.839,.465),
+    'EuropeanPolecat': (.531,.25,.254,-.019,1.021,.091,1.024,.674,.786,.44),
+    'Raccoon': (.74,.413,.429,-.076,.977,.117,.942,.781,1.031,.471),
+    'EuropeanBadger': (.662,.421,.398,-.049,.996,.132,.986,.623,.94,.644),
+    'EuropeanFatDormouse': (.471,.356,.359,.009,.942,.097,.843,.56,.894,.416),
+    'EuropeanWaterVole': (.457,.378,.359,-.018,.887,.09,.843,.462,.889,.39),
+    'MarmotaMarmota': (.628,.481,.487,.145,1.011,.128,.805,1.059,1.04,.419),
+    'Mole': (.404,.345,.317,-.024,.941,.136,.817,.376,.849,.671),
+    'Hedgehog': (.513,.413,.45,-.063,.858,.091,.791,.396,.807,.617),
+    'EuropeanBison': (1.112,.536,.563,.188,1.32,.177,1.129,1.128,1.375,.549),
+    'BrownBear': (1.171,.579,.621,.086,1.116,.212,1.163,1.342,1.223,.607),
 }
+
+# Distance from rump to shoulder and lift of the flank above the pelvis.
+# The foreleg socket stays under the withers. Shortening the rear sections
+# changes the stride as well as the proportions of the rib cage.
+TRUNK = {
+    'Squeaker': (.691,.17), 'SqueakerEdge': (.746,.141),
+    'EuropeanFatDormouse': (.768,.22), 'EuropeanWaterVole': (.807,.16),
+    'MarmotaMarmota': (.921,.186), 'Hedgehog': (.897,.205),
+    'Mole': (.978,.045), 'Raccoon': (.913,.148),
+    'EuropeanBadger': (1,.076), 'BeechMarten': (1,.162),
+    'EuropeanPolecat': (1,.112), 'EuropeanWildcat': (.965,.09),
+    'Lynx': (.929,.085), 'Wolf': (1,.071),
+}
+
+
+def rump_shift(key):
+    return (1-TRUNK[key][0])*(1.035+.537)
+
+
+def paw_arch(center,r,fur,claws=False,toes=4):
+    """One rounded arch with scalloped knuckles and a continuous flat sole."""
+    x,y,z = center
+    rows,colors = [],[]
+    for forward,radius,lift in [(-.89,.35,.43),(-.53,.79,.53),(-.13,.99,.59),
+                                 (.38,1,.44),(.79,.981,.381),(1.12,.899,.35),(1.31,.68,.245)]:
+        row = []
+        for i in range(4*toes):
+            a = tau*i/(4*toes)
+            lateral,up = cos(a),sin(a)
+            crest = .5-.5*cos(tau*toes*(.5+.5*lateral))
+            weight = max(0,forward-.45)
+            dx = forward+weight*(.18*crest-.36*lateral*lateral)
+            dz = lift*up+.084*weight*crest
+            row.append((x+r*dx,y+r*.813*radius*lateral,z+r*max(-.54,dz+lift-.54)))
+            tint = mix(fur,INK,.16-.34*up+weight*(1-crest)*.46)
+            colors.append(mix(tint,'#f7c072',.18*up*crest))
+        rows.append(row)
+    rings(rows,colors)
+    if claws:
+        for i in range(toes):
+            v = (i+.5)*2/toes-1
+            p = (x+r*(1.078-.222*v*v),y+r*v*.65,z-r*.283)
+            rod(p,anatomy.add(p,(.65,.113*v,-.226),r),r*.102,0,'#d3ba9b',5)
 
 
 def coat(key,x,u):
     c,d,h = PAINT[key]
     grain = .54*sin(12*x-9*u)+.46*sin(9*x-16*u+.72)
     if key in PIGLETS and -.52 < u < .95:
-        wiggle = .041*sin(x*5.6+u*3)
-        band = cos(12.4*(u+wiggle))
-        c = mix(c,d,.12-band*.92)
-        c = mix(c,h,.04+band*(.95 if key=='Squeaker' else .61))
+        wiggle = .064*sin(x*5.6+u*3)+.047*sin(13*x+2*u)
+        band = cos((11 if key=='Squeaker' else 13.4)*(u+wiggle))
+        ink = max(0,min(1,(.74-x)*4,(x+.67)*7))
+        c = mix(c,d,(.12-band*(.67 if key=='Squeaker' else 1))*ink)
+        c = mix(c,h,(.04+band*(.95 if key=='Squeaker' else .51))*ink)
     elif key == 'Wolf':
         c = mix(c,d,(u+.03+grain*.11)*1.37)
     elif key == 'EuropeanPolecat':
@@ -312,11 +401,24 @@ def coat(key,x,u):
         c = mix(c,d,(band-.36)*1.82 if u>-.38 else 0)
         c = mix(c,d,(u-.93)*20)
     elif key == 'EuropeanBison':
-        c = mix(c,d,(x+.13)*1.24)
+        c = mix(c,d,(x+.37)*1.53+.18*grain)
+    elif key == 'RupicapraRupicapra':
+        c = mix(c,d,(x-.27)*2.4+.17*grain)
+    elif key == 'CapraIbex':
+        c = mix(c,d,(u-.48)*1.14)
+    elif key == 'Raccoon':
+        c = mix(c,d,(u-.32)*.71+.13*grain)
+    elif key == 'EuropeanBadger':
+        c = mix(c,d,(-u+.21)*1.78)
+    elif key == 'Mole':
+        c = mix(c,'#8583a2',(.52*u+.11*grain))
     elif key == 'Hedgehog':
         c = mix(c,d,(u+.44)*2.36)
     elif key == 'FallowDeer':
-        c = mix(c,h,1-abs(u+.26)*8)
+        c = mix(c,h,1-abs(u+.201)*7)
+        c = mix(c,d,(u-.902)*9)
+    elif key=='RoeDeer':
+        c = mix(c,h,(-x-.82+.07*u)*5)
     else:
         c = mix(c,d,(u-.59)*.68)
     if key not in (*HEAVY,*BOARS,'EuropeanPolecat','EuropeanBadger'):
@@ -350,10 +452,18 @@ def quadruped(key):
             holes.update((i,j) for i in range(first,first+4) for j in range(j0,j0+4))
             omit.update((i,j) for i in range(first+1,first+4) for j in range(j0+1,j0+4))
             sockets[side,rear] = [(first+i,j0+j) for i,j in rim]
-    profile = [(-1.035,z,.04*w,.16*h),(-.968,z,.53*w,.627*h),(-.866,z,.81*w,.858*h),
-               (-.65,z,w,h),(-.39,z+.009,w*.97,h*.957),(-.17,z,w*.92,h*.914),
-               (.092,z+rise*.4,w*.974,h*.973),(.356,z+rise*.88,w,h*swell*.964),
-               (.537,z+rise,w,h*swell),(.764,z+rise,.813*w,h*swell*.81),
+    length,arch = TRUNK.get(key,(1,0))
+    def flank(x):
+        return .537+(x-.537)*length
+    lean = key in (*DEER,*CATS,'Wolf','BeechMarten','EuropeanPolecat')
+    tuck = .159 if lean else .032
+    profile = [(flank(-1.035),z,.04*w,.16*h),(flank(-.941),z,.674*w,.69*h),
+               (flank(-.729),z,w,h),(flank(-.539),z+.012,w*.97,h*.96),
+               (flank(-.355),z+h*(tuck+arch*.68),w*(.93-tuck),h*(.934-tuck+arch*.39)),
+               (flank(-.151),z+h*(.69*tuck+arch),w*.94,h*(.962-tuck*.74+arch*.19)),
+               (flank(.092),z+rise*.45+h*arch*.76,w*1.019,h*1.019),
+               (flank(.34),z+rise*.88+h*arch*.32,w*1.04,h*swell*.991),
+               (.537,z+rise,w,h*swell),(.764,z+rise,.83*w,h*swell*.81),
                (.923,z+rise,.155*w,h*.258)]
     samples = [anatomy.interpolate(profile,i*.5) for i in range(21)]
     idx,pts,colors,faces = {},[],[],[]
@@ -378,7 +488,7 @@ def quadruped(key):
         index = 4 if rear else 16
         x,center,breadth,depth = samples[index]
         y = side*breadth*.516
-        height = max(center-depth*.885,paw*1.36)
+        height = max(center-depth*.837,paw*1.55)
         radius = min(paw*(1.43 if rear else 1.26),breadth*.472)
         top = [idx[p] for p in opening]
         collar = []
@@ -402,19 +512,20 @@ def quadruped(key):
     for (side,rear),(opening,x,y,height,radius) in legs.items():
         name = ('legB' if rear else 'legF') + ('L' if side>0 else 'R')
         part(name,(x,y,height))
-        stride = side*height*(.181 if rear else -.161)
-        foot = x+stride
+        # Contrapposto keeps all four planted feet readable at the game camera.
+        stride = side*max(height,.33)*(.217 if rear else -.239)
+        foot = x+stride+(-.049 if rear else .038)
         if key=='Mole':
             y *= 1.48 if rear else 2.34
             foot += .045
-        knee = x+stride*.34+height*(.092 if rear else -.051)
-        heel = x+stride*.82-height*(.111 if rear else .015)
+        knee = x+stride*.29+height*(.093 if rear else -.072)
+        heel = x+stride*.77-height*(.137 if rear else .002)
         lower = d if key in (*BOARS,*HEAVY,*DEER,'BeechMarten','EuropeanBadger','EuropeanPolecat','Raccoon') else c
         rr = paw*(.409 if hoof else .63)
         ground = paw*.58
         rows = [(x,y,height,radius,radius*1.13,c),
-                (knee,y,height*.81+ground*.19,radius*.74,radius*.875,mix(c,lower,.32)),
-                ((knee+heel)*.5,y,height*.601+ground*.399,rr*1.36,rr*1.54,mix(c,lower,.59)),
+                (knee,y,height*.79+ground*.21,radius*.824,radius*.957,mix(c,lower,.32)),
+                ((knee+heel)*.5,y,height*.601+ground*.399,rr*1.47,rr*1.76,mix(c,lower,.59)),
                 (heel,y,height*.37+ground*.63,rr*1.21,rr*1.26,lower),
                 ((heel+foot)*.5,y,height*.18+ground*.82,rr,rr,lower),
                 (foot,y,ground,rr*1.18,rr*1.21,lower)]
@@ -427,6 +538,12 @@ def quadruped(key):
                 ring.append(len(verts))
                 verts.append((px+s*cos(a),py+r*sin(a),pz))
                 tone = plane(tint,-cos(a)*.44,sin(j*1.7+i*.55))
+                if key=='EuropeanBison' and not rear:
+                    tone = mix(d,tone,i*.126)
+                if key=='EuropeanBadger':
+                    tone = mix(d,tone,.36-i*.11)
+                if key in CATS:
+                    tone = mix(tone,light,(i-7)*.17)
                 if key in CATS and i<6 and cos(j*1.7+i*2)>.58:
                     tone = mix(tone,d,.66)
                 cols.append(tone)
@@ -447,14 +564,16 @@ def quadruped(key):
                        (x+paw*.361,yy,paw*.11,paw*.27,paw*.651,INK),
                        (x+paw*.331,yy,paw*.063,paw*.262,paw*.625,INK)],8)
         elif key=='Mole':
-            ball((x,y,.093),(.15,.115 if rear else .184,.091),PINK)
+            spread = .045 if rear else .073
+            ball((x,y,.093),(.139,.12 if rear else .184,.091),PINK)
             for i in range(-2,3):
-                q = (x+.17-.01*i*i,y+.068*i,.061)
+                q = (x+.17-.01*i*i,y+spread*i,.061)
                 rod((x,y,.091),q,.039,.031,PINK)
-                rod(q,anatomy.add(q,(.12,.016*i,-.056)),.028,0,CREAM)
+                rod(q,anatomy.add(q,(.064 if rear else .144,.014*i,-.056)),.028,0,CREAM)
         else:
             claws = key in ('EuropeanBadger','EuropeanPolecat','BrownBear','Raccoon')
-            anatomy.paw((x+paw*.22,y,paw*.54),paw,light if key in CATS else lower,claws,5 if claws else 4)
+            tint = mix(c,light,.61) if key in CATS else lower
+            paw_arch((x+paw*.22,y,paw*.54),paw,tint,claws,5 if claws else 4)
     part()
     mantle(key,samples)
 
@@ -462,58 +581,100 @@ def quadruped(key):
 def mantle(key,samples):
     c,d,h = PAINT[key]
     rng = Random(key)
+    # Lay a bent ribbon *on* the changing rib cage. Earlier straight
+    # locks stood off the smaller animals and looked like isolated flecks.
+    def ribbon(start,angle,run,drop,breadth,tint):
+        vertices,colors,faces = [],[],[]
+        for i,w in enumerate((.03,.71,1,.58,.025)):
+            t = i*.25
+            x,z,r,s = anatomy.interpolate(samples,start-run*t)
+            for rim in (-1,1):
+                a = angle+rim*w*breadth-drop*t*(.73+.27*t)
+                vertices.append((x,side*(r+.004)*cos(a),z+(s+.004)*sin(a)))
+                base = coat(key,x,sin(a))
+                colors.append(mix(base,tint,(.15+.46*w)*(.81+.14*rim)))
+            if i:
+                faces.append((i*2-2,i*2-1,i*2+1,i*2))
+        mesh(vertices,faces,colors)
+
     for side in SIDES:
         if key in ('FallowDeer','Lynx'):
             for i in range(4,16):
-                x,z,r,s = samples[i]
                 for j in range(4):
-                    if rng.random() < .28:
+                    if rng.random() < .27:
                         continue
-                    a = -.091+j*.332+rng.uniform(-.071,.071)
-                    w = rng.uniform(.018,.039)
-                    p = Vector((x,side*(r+.005)*cos(a),z+(s+.005)*sin(a)))
+                    # Separate irregular rows of small cream ovals from
+                    # the broader, scattered dark patches on the lynx.
+                    deer = key=='FallowDeer'
+                    u = i+rng.uniform(-.42,.42)
+                    x,z,r,s = anatomy.interpolate(samples,u)
+                    a = -.043+j*.321+rng.uniform(-.05 if deer else -.136,.05 if deer else .136)
+                    w = rng.uniform(.016,.037) if deer else rng.uniform(.014,.046)
+                    p = Vector((x,side*(r+.004)*cos(a),z+(s+.004)*sin(a)))
                     q = Vector((0,-side*sin(a),cos(a)))
-                    marking(p,Vector((w*1.23,0,0)),q*w,h if key=='FallowDeer' else d)
+                    slope = rng.uniform(-.24,.24)
+                    marking(p,Vector((w*(1.19 if deer else .91),0,0))+q*w*slope,
+                            q*w,mix(c,h if deer else d,rng.uniform(.73,1)))
         if key=='Hedgehog':
             for i in range(1,20):
-                x,z,r,s = samples[i]
                 for j in range(9):
-                    a = -.26+j*.216+rng.uniform(-.124,.124)
-                    root = Vector((x+rng.uniform(-.043,.043),side*r*cos(a),z+s*sin(a)))
-                    out = Vector((rng.uniform(-.95,-.54),side*cos(a),sin(a)))
-                    length = rng.uniform(.12,.195)
-                    mid = root+out*length*.68
-                    rod(root-out*.04,mid,.053,.024,rng.choice((d,c,'#704630')),5)
-                    rod(mid,root+out*length,.024,0,rng.choice((h,'#d79951','#f4d7ac')),5)
+                    x,z,r,s = anatomy.interpolate(samples,i+rng.uniform(-.38,.38))
+                    a = -.26+j*.216+rng.uniform(-.101,.101)
+                    root = Vector((x,side*r*cos(a),z+s*sin(a)))
+                    out = Vector((rng.uniform(-1.21,-.73),side*cos(a),sin(a)))
+                    length = rng.uniform(.12,.183)
+                    # One banded four-sided spine replaces two capped rods.
+                    cross = out.cross(Vector((1,0,0))).normalized()
+                    blade = out.cross(cross).normalized()
+                    axes = [cross,blade,-cross,-blade]
+                    tip = root+out*length
+                    vertices = [root-out*.048+axis*.058 for axis in axes]
+                    vertices += [root.lerp(tip,.76)+axis*.017 for axis in axes]
+                    vertices.append(tip)
+                    tint = rng.choice((d,c,'#704630'))
+                    colors = [d,tint,c,tint]+[mix(tint,rng.choice((h,'#d79951','#f4d7ac')),.58)]*4+[h]
+                    faces = [(k,(k+1)%4,(k+1)%4+4,k+4) for k in range(4)]
+                    faces.extend((k+4,(k+1)%4+4,8) for k in range(4))
+                    mesh(vertices,faces,colors)
             continue
-        # Sweep the upper flank towards the rump. A dark crest, rump patch
-        # or longer shoulder mantle is added only on the species that has it.
-        for i in range(5,18):
-            x,z,r,s = samples[i]
-            a = rng.uniform(.07,1.24)
-            out = Vector((0,side*cos(a),sin(a)))
-            p = Vector((x,side*r*cos(a),z+s*sin(a)))
-            if key in (*HEAVY,'Wolf') and x>.2:
-                flow = Vector((-.41,.55*side*sin(a),-.91))
-                length = rng.uniform(.26,.41)
-            else:
-                flow = Vector((-.8,.21*side*sin(a),-.39))
-                length = rng.uniform(.12,.279)
-            tint = coat(key,x,sin(a))
-            stroke(p-out*.023,p+flow*length*.51+out*.005,p+flow*length+out*.009,
-                   length*.184,length*.057,tint,out)
-    if key in ('WildBoar','WildBoarFemale'):
-        for i in range(9,19):
-            x,z,r,s = samples[i]
-            stroke((x,0,z+s-.107),(x-.037,0,z+s-.026),(x-.142,0,z+s+rng.uniform(.018,.062)),
-                   .072,.052,mix(c,d,rng.random()*.77),(0,0,1))
+
+        for i in range(6,19):
+            a = rng.uniform(.12,1.28)
+            run = rng.uniform(1.7,3.21)
+            drop = rng.uniform(.21,.49) if i>11 else rng.uniform(.03,.27)
+            tint = mix(d,c,.33) if rng.random()<.41 else mix(c,h,.54)
+            ribbon(i,a,run,drop,rng.uniform(.045,.112),tint)
+            if i%3==0:
+                ribbon(i+.39,a+.149,run*.74,drop*.82,.037,mix(c,h,.43))
+        # Overlap strokes where the mane turns down the shoulder. Their
+        # normals follow the rib cage even at grazing camera angles.
+        if key in (*HEAVY,'Wolf'):
+            for _ in range(11):
+                start = rng.uniform(12.17,17.4)
+                a = rng.uniform(.47,1.37)
+                tone = mix(coat(key,samples[int(start)][0],sin(a)),d,rng.uniform(.11,.52))
+                ribbon(start,a,rng.uniform(.91,2.19),rng.uniform(.44,.81),
+                       rng.uniform(.051,.151),tone)
+    if key in ('WildBoar','WildBoarFemale','EuropeanBison','Wolf'):
+        # Break the continuous crest in a few places only. Sample the back
+        # at each endpoint so the stroke cannot stick out like a spike.
+        for _ in range(11):
+            i = rng.uniform(9,17.6)
+            y = rng.uniform(-.044,.044)
+            run = rng.uniform(.78,1.59)
+            lift = rng.uniform(.012,.042)
+            def ridge(u,dz):
+                x,z,_,s = anatomy.interpolate(samples,i-u*run)
+                return (x,y,z+s+dz)
+            stroke(ridge(0,-.071),ridge(.51,-.002),ridge(1,lift),
+                   .047,.021,mix(c,d,rng.random()*.77),(0,0,1))
 
 
 def seated(key):
     """The tucked hind legs form one mass with the curved back at rest."""
     c,d,h = PAINT[key]
     squirrel = key==SQUIRREL
-    x,z = (.315,1.239) if squirrel else (.622,1.094)
+    x,z = (.267,1.319) if squirrel else (.493,1.087) if key=='LepusTimidus' else (.652,1.171)
     profile = [(-.921,.471,.081,.119),(-.79,.46,.238,.361),
                (-.563,.489,.367,.449),(-.289,.55,.396,.445),
                (-.056,.628,.327,.36),(.131,.717,.276,.327),
@@ -533,6 +694,16 @@ def seated(key):
             colors.append(tint)
         rows.append(row)
     rings(rows,colors)
+    for side in SIDES:
+        for i in range(7,18):
+            # Combed guard hairs follow the rise behind the shoulders.
+            angle = .37+.71*sin(i*7.168)**2
+            xx,zz,w,r = anatomy.interpolate(profile,i/3)
+            p = Vector((xx,side*w*cos(angle),zz+r*sin(angle)))
+            out = Vector((0,side*cos(angle),sin(angle)))
+            run = Vector((-.152,.025*side,-.026 if i<13 else -.139))
+            tint = mix(c,h,.17+.21*cos(i*2.6))
+            stroke(p-out*.064,p+run*.42-out*.009,p+run,.03,.014,tint,out)
     tube([(x-.253,0,z-.376,.134),(x-.164,0,z-.279,.229),
           (x-.1,0,z-.164,.221),(x-.033,0,z-.056,.171)],c,20,.78,h)
     for side in SIDES:
@@ -551,16 +722,16 @@ def seated(key):
         root = (x-.209,y*.78,z-.32)
         bone('legF',side,root)
         if squirrel:
-            wrist = (x+.147,y*.48,.819)
-            tube([(*root,.109),(x-.167,y*.91,.679,.096),
-                  (x+.019,y*.613,.786,.079),(*wrist,.057)],c)
-            anatomy.paw(wrist,.067,c,True)
+            wrist = (x+.103,y*.388,.938+side*.028)
+            tube([(*root,.109),(x-.146,y*.91,.739,.096),
+                  (x+.049,y*.613,.876,.079),(*wrist,.057)],c)
+            paw_arch(wrist,.067,c,True)
         else:
-            wrist = (x+.031+side*.054,y*.82,.07)
+            wrist = (x+.031+side*.072,y*.82,.061)
             tube([(*root,.104),(x-.113,y*.89,.495,.089),
                   (x-.036+side*.032,y*.849,.273,.061),(*wrist,.058)],
                  lambda t: mix(c,h,t*t))
-            anatomy.paw(wrist,.112,mix(c,h,.73))
+            paw_arch(wrist,.112,mix(c,h,.73))
     if squirrel:
         anchor('contact',(-.173,0,0))
         # Broad convex plume with a recurved end and a split orange rim.
@@ -571,11 +742,27 @@ def seated(key):
                 (-1.875,-.064,1.596,.108),(-1.88,-.1,1.421,.011)]
         brush(key,path,lambda t: mix(d,'#e46319',sin(pi*t)**.69),1)
         part('tail')
+        # Angle the strokes along the changing tangent of the plume. Flat
+        # ribbons stay flush even where the outer curve turns downward.
         for side in SIDES:
-            for p,q,r in [((-1.15,.103,.88),(-1.314,.116,1.21),(-1.237,.157,1.52)),
-                          ((-1.1,.134,1.64),(-1.25,.24,1.914),(-1.51,.216,1.98)),
-                          ((-1.56,.129,1.93),(-1.785,.119,1.827),(-1.964,.066,1.606))]:
-                stroke(*[(a,b*side,e) for a,b,e in (p,q,r)],.062,.025,'#dd5813',(0,side,0))
+            for i in range(2,8):
+                pts,colors,faces = [],[],[]
+                for j,breadth in enumerate((.01,.19,.25,.13,.01)):
+                    t = j*.25
+                    u = i-.76+t*1.37
+                    px,py,pz,r = anatomy.interpolate(path,u)
+                    center = Vector((px,py,pz))
+                    along = Vector(anatomy.interpolate(path,u+.02)[:3])-center
+                    across = Vector((along.z,0,-along.x)).normalized()
+                    for edge in (-1,1):
+                        a = .39*sin(i*2.17)+.29*t+edge*breadth
+                        q = center+across*(sin(a)*r)
+                        q.y += side*cos(a)*(r+.005)
+                        pts.append(q)
+                        colors.append(mix(c,'#ffaf46',.16+breadth*(1+.33*edge)))
+                    if j:
+                        faces.append((2*j-2,2*j-1,2*j+1,2*j))
+                mesh(pts,faces,colors)
     else:
         brush(key,[(-.739,0,.556,.112),(-.896,0,.498,.146),
                    (-1.012,0,.42,.088),(-1.059,0,.389,.024)],h,.75)
@@ -594,13 +781,14 @@ def plume(key):
                    (-1.175,.055,z-.164,.018),(-1.233,.017,z-.289,.04)],d)
     elif key in ('Raccoon','EuropeanWildcat'):
         t = .16 if key=='Raccoon' else .124
-        part('tail',(-.881,0,z+.167))
+        base = -.881+rump_shift(key)
+        part('tail',(base,0,z+.167))
         rows = []
         for i in range(34):
             u = i/33
             radius = t*(.93+.06*sin(pi*u))*(1-max(0,(u-.939)*14.45))
             color = d if cos(u*pi*9)<0 or u>.87 else mix(c,h,.36)
-            rows.append((-.881-1.343*u,.136*sin(u*3.55),
+            rows.append((base-1.343*u,.136*sin(u*3.55),
                          z+.167-.485*sin(2.22*u),radius,radius,color))
         sweep(rows,16)
         part()
@@ -617,7 +805,7 @@ def plume(key):
     elif key=='Hedgehog':
         brush(key,[(-.879,0,.343,.064),(-1.071,0,.249,.022)],c)
     elif key=='EuropeanFatDormouse':
-        anchor('contact',(-.109,0,0))
+        anchor('contact',(.049,0,0))
         brush(key,[(-.831,0,.453,.093),(-1.193,.055,.412,.13),
                    (-1.61,.123,.528,.158),(-1.966,.196,.378,.063),
                    (-2.104,.156,.234,.015)],lambda t: mix(c,d,t*.847),.97)
@@ -644,8 +832,21 @@ def shoulders(key):
     elif key not in TINY or key=='MarmotaMarmota':
         b = d if key=='EuropeanBison' else c
         bib = h if key in (*CATS,'BeechMarten','Wolf','EuropeanPolecat') else None
-        tube([(.43,0,z+rise,w*.741),(.71,0,(z+rise)*.526+level*.474,w*.922),
-              (x,0,level,scale*.226)],b,18,.92,bib)
+        # Taper into the skull gradually. Keep the nape inside its rear
+        # section even as the head rotates away from the player.
+        tube([(.37,0,z+rise,w*.764),(.588,0,(z+rise)*.78+level*.22,w*.984),
+              (.762,0,(z+rise)*.428+level*.572,w*.846),
+              (x,0,level,scale*.184)],b,18,.69,bib)
+        if key in ('Wolf','BeechMarten','Lynx','EuropeanBison'):
+            for side in SIDES:
+                for i in range(4):
+                    y = w*(.09+.12*i)*side
+                    a = Vector((x-.168,y*.82,level-.049))
+                    mid = Vector((x-.138,y,level-.269*scale))
+                    tip = .48 if key=='EuropeanBison' else .439 if key=='Wolf' else .371
+                    end = Vector((x-.221-.027*i,y*1.23,level-scale*(tip+.041*sin(i*4))))
+                    color = mix(d,c,.29) if key=='EuropeanBison' else mix(h,c,.12+.14*i)
+                    stroke(a,mid,end,w*.22,w*.063,color,(1,side*.5,0))
 
     yaw = -.511 if key in ('RoeDeer','Lynx','SqueakerEdge','Raccoon','EuropeanPolecat') else -.284
     head = Portrait(key,x,level,scale,muzzle,yaw)
@@ -683,11 +884,12 @@ def shoulders(key):
                         (.019,side*.509,.246,.048),(.127,side*.537,.54,.003)],
                        lambda t:mix('#e7bc84',INK,t*t),sides=12)
     if key in ('CapraIbex','EuropeanBison'):
-        for i in (-1,0,1):
-            y = i*.087
-            head.sweep([(.222,y,-.184,.098),(.187,y,-.289,.082),
-                        (.131,y*1.32,-(.563 if key=='EuropeanBison' else .488)+abs(i)*.07,.009)],
-                       mix(d,c,abs(i)*.22))
+        for i in range(-3,4):
+            y = i*.044
+            length = (.57 if key=='EuropeanBison' else .481)-abs(i)*.034
+            stroke(head.point((.212,y,-.141)),head.point((.182,y*1.22,-.312)),
+                   head.point((.066+.051*cos(i*3),y*1.21,-length-.031*sin(i*2.6))),
+                   .068*scale,.048*scale,mix(d,c,.21+.183*cos(i*2)),(1,0,0))
 
 
 def build(key):

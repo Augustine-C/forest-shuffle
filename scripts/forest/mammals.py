@@ -492,20 +492,31 @@ class Head:
                 height, spread, back, width = (0.966 if key == 'EuropeanHare' else 0.716), 0.141, 0.233+side*0.148, 0.124
             elif key in DEER:
                 height, spread, back, width = 0.273+side*0.019, 0.398, 0.144+side*0.041, 0.117
-            elif key in (*CATS, *BOARS, 'RedFox', 'Wolf', 'RedSquirrel'):
+            elif key in BOARS:
+                # A piglet's open ear is thinner and more upright. The
+                # adults carry a heavier ear swept out over the nape.
+                height, spread, back, width = ((.277, .188, .051+side*.048, .158)
+                                                if key in PIGLETS else (.218, .259, .16+side*.062, .167))
+            elif key in (*CATS, 'RedFox', 'Wolf', 'RedSquirrel'):
                 height, spread, back, width = 0.362, 0.152, 0.104+side*0.029, 0.146
             else:
                 height, spread, back, width = 0.212, 0.139, 0.047, 0.128
                 if key in ('Hedgehog', 'EuropeanWaterVole', 'MarmotaMarmota'):
                     height *= 0.68
                     width *= 0.73
+                elif key in ('Raccoon', 'EuropeanFatDormouse', 'BeechMarten'):
+                    height, spread, width = .237, .172, .151
+                elif key == 'BrownBear':
+                    height, spread, width = .19, .119, .144
             pointed = key in (*CATS, *BOARS, *DEER, 'RedFox', 'Wolf', 'RedSquirrel')
             tint = self.dark if key in ('RedFox', 'Raccoon', *CATS, 'EuropeanBadger') else self.fur
             inner = blend(PINK, self.light, 0.45) if key not in (*BOARS, *HEAVY) else self.dark
+            if key in PIGLETS:
+                inner = '#f3a371'
             norm = sqrt(height*height+spread*spread)
             pts, colors = [], []
-            for row in range(14):
-                u = row/13
+            for row in range(11):
+                u = row/10
                 w = width*(sin(pi*(0.209+0.789*u))**0.574)*(1-0.723*u if pointed else 1)
                 for i in range(16):
                     angle = tau*i/16

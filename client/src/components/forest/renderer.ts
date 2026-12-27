@@ -19,7 +19,6 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   if (signal.aborted) return;
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) throw new Error('WebGL 2 unavailable');
-  const background = woodland();
   const mobile = matchMedia('(pointer:coarse), (max-width:700px)').matches;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let motion = !reduced.matches;
@@ -46,7 +45,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   sun.shadow.bias = -.00011;
   let lens: ReturnType<typeof portraitLens> | undefined;
   const frost = { value: 0 };
-  const ground = landscape(frost);
+  const ground = landscape(frost, mobile);
+  const background = woodland(ground.height);
   const summerSun = sun.color.clone(), winterSun = new Color('#e6f2ff');
   const summerSky = sky.color.clone(), winterSky = new Color('#b5d2f8');
   let season = 0;
@@ -259,7 +259,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       const w = canvas.clientWidth, h = canvas.clientHeight;
       camera.position.set(Math.sin(heading)*range*Math.cos(elevation),range*Math.sin(elevation),
         Math.cos(heading)*range*Math.cos(elevation)).add(focus);
-      camera.position.y = Math.max(.19,camera.position.y);
+      camera.position.y = Math.max(ground.height(camera.position.x,camera.position.z)+.19,camera.position.y);
       camera.lookAt(focus);
       camera.zoom = 1;
       let dx = cover && w>=830 ? w*.169 : 0;
@@ -284,7 +284,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       camera.updateMatrixWorld();
       fog.near = Math.max(6,range-.72);
       fog.far = fog.near+25 - frost.value * 6;
-      background.update(range);
+      background.update(range,camera);
       sun.target.position.copy(focus);
       sun.position.copy(sunDirection).add(focus);
       dome.position.copy(camera.position);
