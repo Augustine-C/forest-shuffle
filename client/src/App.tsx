@@ -6,7 +6,7 @@ import Game from './components/Game';
 import CardGallery from './components/CardGallery';
 import RulesPage from './components/RulesPage';
 import Practice from './components/forest/Practice';
-import AuthScreen from './components/AuthScreen';
+import AuthScreen, { ForestLoading } from './components/AuthScreen';
 import AccountHome, { type GameFilter } from './components/AccountHome';
 import { LanguageSwitcher, useI18n } from './i18n';
 import type { AccountProfile, GameStatus, GameSummary, Player, SerializedGameState } from '../../shared/types';
@@ -121,7 +121,7 @@ function App() {
     setAccount(null);
   };
 
-  if (loading) return <main className="loading-screen">Forest Shuffle…</main>;
+  if (loading) return <ForestLoading />;
   if (practice) return <Practice onExit={() => {
     const url = new URL(location.href);
     url.searchParams.delete('style');
@@ -140,7 +140,7 @@ function App() {
           <button aria-label={t('closeDetails')} onClick={() => setNotice('')}>×</button></>}
     </div>}
     {gameStarted && gameState && roomCode ? <Game connected={isConnected && !opening} gameState={gameState} playerId={playerId} roomCode={roomCode} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} />
-      : roomCode && gameStarted ? <main className="loading-screen">{zh ? '正在恢复对局…' : 'Restoring game…'}</main>
+      : roomCode && gameStarted ? <ForestLoading restoring />
       : roomCode ? <Lobby ready={isConnected && !opening} onStart={data => requestRoom('start_game', data)} roomCode={roomCode} players={players} isHost={isHost} playerId={playerId} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} />
       : showGallery ? <CardGallery onBack={() => setShowGallery(false)} />
       : <AccountHome

@@ -1,12 +1,12 @@
 /* Shared frame for the home screen and multiplayer room. */
-#root:has(.lobby-room, .account-home) {
+#root:has(.lobby-room, .account-home, .forest-entry) {
   --lobby-width: min(1060px, 92vw);
   --lobby-top: max(22px, env(safe-area-inset-top));
   padding: 0;
   max-width: none;
   background: linear-gradient(#0a281fee, #0b2d25ab), url('../assets/moss-table.jpg') center / cover;
 }
-#root:has(.lobby-room, .account-home) > .status-bar {
+#root:has(.lobby-room, .account-home, .forest-entry) > .status-bar {
   position: absolute;
   top: var(--lobby-top);
   right: calc((100% - var(--lobby-width)) / 2);
@@ -16,7 +16,7 @@
   background: #0c2b24e6;
   font-size: .78rem;
 }
-.lobby-room, .account-home {
+.lobby-room, .account-home, .forest-entry {
   --cream: #fff9e8;
   --gold: #ffd981;
   --line: 1px solid #eaf2cd30;
@@ -27,9 +27,9 @@
   isolation: isolate;
   color: var(--cream);
 }
-#root:has(.lobby-room, .account-home) .language-switcher { border: 0; background: #ffffff12; }
-#root:has(.lobby-room, .account-home) .language-switcher button { color: #f5f3df; padding: 6px 12px; font-weight: 650; }
-#root:has(.lobby-room, .account-home) .language-switcher .active { color: #193729; background: #ffedbd; }
+#root:has(.lobby-room, .account-home, .forest-entry) .language-switcher { border: 0; background: #ffffff12; }
+#root:has(.lobby-room, .account-home, .forest-entry) .language-switcher button { color: #f5f3df; padding: 6px 12px; font-weight: 650; }
+#root:has(.lobby-room, .account-home, .forest-entry) .language-switcher .active { color: #193729; background: #ffedbd; }
 .lobby-brand {
   display: flex;
   align-items: center;
@@ -54,9 +54,9 @@
 :is(.player-list li, .home-portraits > span):nth-child(4) .lobby-avatar { background-position: 1% 99%; }
 :is(.player-list li, .home-portraits > span):nth-child(5) .lobby-avatar { background-position: 50% 99%; }
 @media (max-width: 760px) {
-  #root:has(.lobby-room, .account-home) { --lobby-top: max(12px, env(safe-area-inset-top)); --lobby-width: min(94vw, 570px); }
-  #root:has(.lobby-room, .account-home) > .status-bar { padding: 2px; }
-  #root:has(.lobby-room, .account-home) .status-bar > span { display: none; }
-  #root:has(.lobby-room, .account-home) .language-switcher button { padding: 8px 11px; min-height: 34px; }
+  #root:has(.lobby-room, .account-home, .forest-entry) { --lobby-top: max(12px, env(safe-area-inset-top)); --lobby-width: min(94vw, 570px); }
+  #root:has(.lobby-room, .account-home, .forest-entry) > .status-bar { padding: 2px; }
+  #root:has(.lobby-room, .account-home, .forest-entry) .status-bar > span { display: none; }
+  #root:has(.lobby-room, .account-home, .forest-entry) .language-switcher button { padding: 8px 11px; min-height: 34px; }
   .lobby-room { padding-bottom: max(15px, env(safe-area-inset-bottom)); }
 }

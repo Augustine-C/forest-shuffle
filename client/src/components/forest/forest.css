@@ -32,97 +32,6 @@
   font-size: 1.38rem;
 }
 .camera-tools button:hover { background: #ffffff28; }
-.forest-entry { position: fixed; inset: 0; background: #12342c; overflow-y: auto; }
-.glade-cover { position: absolute; inset: 0; min-height: 650px; }
-.glade-cover .camera-tools { top: auto; bottom: 2.5rem; left: 4.5%; right: auto; flex-direction: row; }
-.entry-brand {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  top: 5%;
-  left: 4.5%;
-  gap: .8rem;
-  color: #153e30;
-  pointer-events: none;
-}
-.entry-brand img { width: clamp(48px,5vw,80px); }
-.entry-brand h1 { font: 700 clamp(2rem,4.2vw,5rem)/1 Georgia, serif; letter-spacing: -.05em; margin: 0; }
-.entry-form {
-  position: absolute;
-  top: max(50%,325px);
-  transform: translateY(-50%);
-  right: 5.5%;
-  width: clamp(348px,30vw,450px);
-  background: #fffdf1;
-  border: 1px solid #fffefa;
-  outline: 1px solid #d6d9b9;
-  outline-offset: -8px;
-  border-radius: 1.8rem;
-  color: #153e30;
-  box-shadow: 0 18px 70px #10281955;
-  display: grid;
-  gap: 1.05rem;
-  padding: clamp(1.7rem,3vw,3.2rem);
-}
-.entry-form img { margin: 0 auto; width: 54px; }
-.entry-form h2 { font: 700 clamp(2rem,2.6vw,2.7rem)/1 Georgia, serif; text-align: center; margin: 0; letter-spacing: -.04em; }
-.entry-form p { text-align: center; color: #586a5d; font-size: .92rem; margin: -.32rem 0 .36rem; }
-.entry-form .account-error { color: #ac361c; }
-.entry-form label { display: grid; gap: .34rem; font-size: .92rem; font-weight: 600; }
-.entry-form input {
-  background: #fffffa;
-  border: 1px solid #c4cbb4;
-  color: #153e30;
-  font: inherit;
-  font-weight: 400;
-  border-radius: .7rem;
-  padding: .78rem;
-  min-width: 0;
-}
-.entry-form input:focus { outline: 2px solid #286347; }
-.entry-form .account-primary { background: #1a513b; color: white; font-weight: 700; padding: .88rem; }
-.entry-form .account-primary:hover { background: #286347; }
-.entry-form .entry-link { color: #346043; font-size: .92rem; background: none; border: 0; }
-.entry-link:hover { text-decoration: underline; }
-.forest-entry .try-forest {
-  position: absolute;
-  left: 33%;
-  top: max(calc(100% - 106px),544px);
-  transform: translateX(-50%);
-  border-radius: 4rem;
-  background: #ffda7d;
-  color: #233f29;
-  font-weight: 750;
-  font-size: 1.08rem;
-  border: 2px solid #ffe9a5;
-  padding: .94rem 1.72rem;
-  box-shadow: 0 5px 0 #a3622c, 0 10px 30px #2337024f;
-  display: flex;
-  gap: .6rem;
-  align-items: center;
-  white-space: nowrap;
-}
-.try-forest:hover { filter: brightness(1.08); }
-#root:has(.forest-entry) .status-bar { top: 1.4rem; right: 2.2rem; background: none; padding: 0; }
-#root:has(.forest-entry) .language-switcher { background: #fffbebd9; border-color: #ffffffba; }
-#root:has(.forest-entry) .language-switcher button { color: #184d3b; padding: .32rem .74rem; font-weight: 650; }
-#root:has(.forest-entry) .language-switcher button.active { background: #184d3b; color: #fffbeb; }
-@media(max-width:829px) {
-  .glade-cover { position: relative; height: min(73vw, 480px); min-height: 360px; }
-  .entry-brand { top: 1.3rem; gap: .36rem; }
-  .entry-brand h1 { font-size: clamp(1.32rem,5vw,2.1rem); }
-  .entry-brand img { width: 33px; }
-  .entry-form { position: relative; top: auto; right: auto; width: min(100%,460px); margin: 0 auto; transform: none; border-radius: 1rem; gap: .78rem; }
-  .entry-form img, .glade-cover .camera-tools { display: none; }
-  .forest-entry .try-forest { top: clamp(290px, calc(73vw - 70px),410px); left: 50%; font-size: .95rem; padding: .66rem 1.2rem; }
-  #root:has(.forest-entry) .status-bar { right: 3vw; top: 1.2rem; }
-  #root:has(.forest-entry) .language-switcher button { padding: .25rem .5rem; }
-}
-.glade-cover::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
-  background: linear-gradient(175deg, #fff3cbd9, transparent 30%);
-}
-.glade-cover canvas { position: relative; z-index: -2; }
 .forest-play .glade {
   --pine:#102f29ed;
   --cream:#fffbea;
@@ -327,18 +236,6 @@ body:has(.grove-map) .details-tooltip { display:none; }
 .map-tree .right:empty {right:5%;}
 .map-tree .top:empty {top:5%;}
 .map-tree .bottom:empty {bottom:5%;}
-.forest-entry .guide-entry {
-  position:absolute;right:5.5%;bottom:2.5rem;padding:10px 18px;
-  background:#10362de6;color:#fffbea;border-radius:3rem;
-  text-decoration:none;font-weight:600;
-}
-.guide-entry:hover {background:#22553f;}
-@media(max-width:829px),(max-height:700px) {
-  .forest-entry .guide-entry {right:auto;left:4.5%;bottom:6rem;}
-}
-@media(max-width:829px) {
-  .forest-entry .guide-entry {top:75px;bottom:auto;font-size:13px;padding:7px 12px;}
-}
 @media(max-width:650px) {
   .species-info[data-zoom=true] {
     top:auto;bottom:calc(var(--hud-bottom) + 4px);width:calc(100% - 2 * var(--edge));padding:8px 14px;

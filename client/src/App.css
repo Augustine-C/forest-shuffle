@@ -44,31 +44,14 @@
   color: #fff;
 }
 
-.loading-screen { min-height: 70vh; display: grid; place-items: center; font-size: 1.3rem; }
-.account-shell { width: min(1080px, calc(100% - 2rem)); margin: 2rem auto; }
-.auth-shell { min-height: 72vh; display: grid; grid-template-columns: 1.15fr .85fr; align-items: center; gap: clamp(2rem, 7vw, 6rem); }
-.account-brand svg { width: 4rem; height: 4rem; color: #91b576; }
-.account-brand p { margin: .7rem 0 .25rem; color: #a9c597; text-transform: uppercase; letter-spacing: .12em; font-size: .75rem; }
-.account-brand h1 { margin: 0; font-family: Georgia, serif; font-size: clamp(3rem, 8vw, 6rem); line-height: .9; }
-.account-brand span { display: block; margin-top: 1.25rem; max-width: 32rem; color: #b9c2bb; }
-.account-card { background: linear-gradient(145deg, rgba(50,70,55,.96), rgba(25,36,29,.98)); border: 1px solid rgba(173,205,153,.25); border-radius: 1.2rem; padding: clamp(1.2rem, 4vw, 2rem); box-shadow: 0 22px 60px rgba(0,0,0,.25); }
-.auth-card, .account-card form { display: grid; gap: 1rem; }
-.account-card label { display: grid; gap: .4rem; text-align: left; }
-.account-card input { box-sizing: border-box; width: 100%; padding: .78rem .9rem; border: 1px solid #607265; border-radius: .6rem; background: #18211b; color: white; font: inherit; }
-.account-primary, .account-card button { border: 0; border-radius: .65rem; padding: .75rem 1rem; background: #92b872; color: #142017; font: inherit; font-weight: 700; cursor: pointer; }
+.account-primary { border: 0; border-radius: .65rem; padding: .75rem 1rem; background: #92b872; color: #142017; font: inherit; font-weight: 700; cursor: pointer; }
 .account-link { background: transparent !important; color: #cbd8c5 !important; font-weight: 400 !important; }
-.account-error { color: #ffb4a8; margin: 0; }
-@media (max-width: 700px) {
-  .auth-shell { grid-template-columns: 1fr; gap: 2rem; margin-top: 3rem; }
-  .account-brand h1 { font-size: 3.5rem; }
-}
-
 /* Keep the table visible from the room through the score sheet. */
 body:has(.game-over) {
   background: linear-gradient(#071e1bc9, #0b221ed9), url('./assets/moss-table.jpg') center / cover fixed;
 }
 #root > .status-bar { background: #112e27f0; border-bottom-left-radius: 16px; color: #e6f0dc; }
-.account-card .account-primary, .game-over .account-primary {
+.game-over .account-primary {
   background: #ffd981;
   color: #163527;
 }
@@ -116,7 +99,7 @@ body:has(.game-over) {
 .game-over .account-link { border: 0; padding: .85rem; font: inherit; cursor: pointer; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .account-home, .game-over, .rules-page, .game-board .hud-scene > :is(.glade,.card-table) {
+  .account-home, .lobby-room, .forest-entry, .game-over, .rules-page, .game-board .hud-scene > :is(.glade,.card-table) {
     animation: enter-table .23s ease-out;
   }
   .session-notice { animation: enter-table .16s ease-out; }

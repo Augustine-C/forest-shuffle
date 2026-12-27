@@ -84,9 +84,9 @@ export default function Scene({ figures, cover = false, suspended = false, child
     return () => window.removeEventListener('keydown',move);
   },[cover]);
 
-  return <div className={cover ? 'glade glade-cover' : 'glade'}>
+  return <div data-scene={status} className={cover ? 'glade glade-cover' : 'glade'}>
     <canvas ref={canvas} aria-label={zh ? '拖动旋转森林' : 'Drag to rotate the forest'} />
-    {status !== 'ready' && <span className="glade-notice">{status === 'loading'
+    {!cover && status !== 'ready' && <span className="glade-notice">{status === 'loading'
       ? zh ? '正在加载森林…' : 'Growing the forest…'
       : zh ? '无法加载 3D 场景' : '3D view unavailable'}</span>}
     {status === 'ready' && <>
