@@ -1,4 +1,4 @@
-import type { EnhancedCard, EnhancedSpecies, PendingFreeCardPlay, Player, SerializedGameState } from '../../../shared/types';
+import type { EnhancedCard, EnhancedSpecies, PendingFreeCardPlay, Player, PublicMove, SerializedGameState } from '../../../shared/types';
 
 export function eligibleSpecies(species: EnhancedSpecies, action: PendingFreeCardPlay) {
   const { eligibleTag, eligibleSpecies: name } = action;
@@ -27,24 +27,8 @@ export function standings(players: Player[], scores: SerializedGameState['finalS
   return rows.map(row => ({ ...row, rank: rows.findIndex(other => other.score === row.score) + 1 }));
 }
 
-// Compare public board changes only. A sapling's face and opponents' hands stay private.
-export function lastMove(before: SerializedGameState, after: SerializedGameState) {
-  const actor = before.players[before.activePlayerIndex];
-  const next = after.players.find(player => player.id === actor?.id);
-  if (!next || before.pendingAction?.kind === 'initialMulligan' || after.turnNumber > before.turnNumber + 1) return;
-  const player = { id: actor.id, name: actor.name };
-  const planted = next.forest.slice(actor.forest.length);
-  if (planted.length) {
-    const first = planted[0];
-    return { player, kind: 'plant' as const, count: planted.length,
-      species: first.isSapling ? undefined : first.tree.species[0].name };
-  }
-  for (const [index, tree] of next.forest.entries()) {
-    for (const side of ['top', 'bottom', 'left', 'right'] as const) {
-      const added = tree[side]?.[actor.forest[index]?.[side]?.length ?? 0];
-      if (added) return { player, kind: 'place' as const, species: added.card.species[added.speciesIndex].name, tree: index + 1 };
-    }
-  }
-  const count = (next.handCount ?? next.hand.length) - (actor.handCount ?? actor.hand.length);
-  if (count > 0) return { player, kind: 'draw' as const, count };
+// Announce one action per update. A winter card takes precedence over its draw.
+export function latestAction(history: PublicMove[] = [], seen: number) {
+  const fresh = history.filter(item => item.seq > seen).reverse();
+  return fresh.find(item => item.kind === 'winter') ?? fresh[0];
 }

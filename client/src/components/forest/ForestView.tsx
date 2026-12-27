@@ -11,6 +11,7 @@ import type { Navigation } from './ForestBoard';
 export interface ForestViewProps {
   forest: PlacedTree[];
   navigation?: Navigation;
+  winter?: number;
   selected?: EnhancedCard;
   placement?: { treeIndex: number; slot: Slot } | null;
   available: (tree: PlacedTree, side: Slot) => boolean;
@@ -23,7 +24,7 @@ export interface ForestViewProps {
   painted?: boolean;
 }
 
-function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free, practice, painted, navigation}: ForestViewProps) {
+function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free, practice, painted, navigation, winter}: ForestViewProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const label = (name: string) => zh ? translateSpeciesName(name) : name;
@@ -121,7 +122,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   },[]);
   const choices = tree && selected?.isSplitCard && slots.filter(s=>available(tree,s));
   const anchors = {left:[-2.1,1.13,1],right:[2.1,1.13,1],top:[0,2.92,1.46],bottom:[0,.42,2.18]} as const;
-  return <Scene camera={navigation?.camera} suspended={map && mapButton} figures={figures} view={{index,painted,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
+  return <Scene camera={navigation?.camera} suspended={map && mapButton} figures={figures} view={{index,painted,winter,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
     <div className="glade-tools" data-scenic={scenic}>
       {mapButton && <button ref={mapTrigger} title={mapTitle} aria-label={mapTitle} onClick={()=>setMap(true)}>
         <svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/></svg>
@@ -180,19 +181,19 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
           onClick={()=>pick(f)}>{label(items[0].card.species[items[0].speciesIndex].name)}{items.length>1 && ' ×'+items.length}</button>;
       })}
     </div>
-    {target && original && species && <aside className="species-info" data-zoom={close}>
+    {target && original && (species || tree?.isSapling) && <aside className="species-info" data-zoom={close}>
       <button className="info-close" aria-label={t('closeDetails')} onClick={()=>inspect()}>×</button>
       {(!tree.isSapling || item) && <div className="original-card" style={getCardArtwork(original)}/>}
-      <strong>{side?label(species.name):title}</strong>
+      <strong>{side && species ? label(species.name) : title}</strong>
       {group && group.length>1 && <div>{group.map((g,i)=><button key={i} aria-pressed={g===item} onClick={()=>inspect(String(g.card.cardId),close)}>{i+1}</button>)}</div>}
-      {(!tree.isSapling || item) && <>
+      {species && (!tree.isSapling || item) && <>
         <small>{t('cost')} {species.speciesData.cost}</small>
         {(['effect','bonus','points'] as const).map(kind=>species.speciesData[kind] && <p key={kind}>
           <b>{t(kind)}</b> · {zh?translateCardText(species.speciesData[kind],kind):species.speciesData[kind]}
         </p>)}
       </>}
       <button onClick={()=>setClose(!close)}>{close?(zh?'返回':'Back'):(zh?'特写':'Close-up')}</button>
-      <a href={'/guide.html#'+target.name} target="_blank" rel="noreferrer">{zh?'图鉴':'Field guide'} ↗</a>
+      {species && (!tree.isSapling || item) && <a href={'/guide.html#'+target.name} target="_blank" rel="noreferrer">{zh?'图鉴':'Field guide'} ↗</a>}
     </aside>}
     {map && mapButton && <ForestMap forest={forest} trees={trees} figures={figures} index={index} label={label}
       travel={travel} trigger={mapTrigger} available={selected?.isSplitCard?available:undefined} zh={zh}/>}

@@ -65,7 +65,7 @@ const leafMargin = (key:string) => `
   }
 `;
 
-export function paintSurface(material:MeshStandardMaterial, key:string) {
+export function paintSurface(material:MeshStandardMaterial, key:string, frost = { value: 0 }) {
   const tree = material.name === 'Leaf';
   const scalloped = tree && 'perch' in (atelier[key as keyof typeof atelier] ?? {});
   const bird = material.name === 'Plumage';
@@ -79,7 +79,8 @@ export function paintSurface(material:MeshStandardMaterial, key:string) {
     if (tree) {
       shader.vertexShader = 'varying vec2 panel;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\npanel = uv;');
-      shader.fragmentShader = 'varying vec2 panel;\n' + shader.fragmentShader;
+      shader.uniforms.frost = frost;
+      shader.fragmentShader = 'varying vec2 panel; uniform float frost;\n' + shader.fragmentShader;
     }
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
@@ -170,17 +171,26 @@ export function paintSurface(material:MeshStandardMaterial, key:string) {
         reflectedLight.indirectDiffuse += leaf*vec3(.001,.006,.004)*(1.-warm);
         reflectedLight.indirectDiffuse *= 1.-foot*(.11+.63*bark);
         reflectedLight.directDiffuse *= 1.-.62*foot*bark;
+        // Chilled upper planes catch the first snow. Keep vertical trunks
+        // and lower leaf faces dark enough to show each silhouette.
+        float incline = dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
+        float ledge = smoothstep(.24,.8,abs(incline)+.33*stroke.r+.16*dry.g);
+        float settle = smoothstep(.51,1.,frost) * ledge * leaf * smoothstep(1.,3.4,pWorld.y);
+        vec3 rime = mix(vec3(.17,.28,.38),vec3(.69,.76,.82),smoothstep(.09,.54,power+daub*.43));
+        reflectedLight.indirectDiffuse += rime*settle*.81;
+        reflectedLight.directDiffuse *= 1.-.61*settle;
       ` : ''}
       reflectedLight.directSpecular *= .06;
     `);
   };
 }
 
-export function paintedGround() {
+export function paintedGround(frost: { value: number }) {
   const material = new MeshLambertMaterial();
   material.onBeforeCompile = shader => {
     pigment(shader);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+    shader.uniforms.frost = frost;
+    shader.fragmentShader = 'uniform float frost;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec2 p = pWorld.xz;
       vec2 slope = vec2(p.x-.51*p.y,p.y-.13*p.x);
@@ -196,6 +206,12 @@ export function paintedGround() {
       vec3 ground = mix(vec3(.028,.062,.036),vec3(.078,.124,.036),smoothstep(.34,.55,shade));
       ground = mix(ground,vec3(.49,.382,.052),sun);
       float stipple = texture2D(brushMap,p*vec2(.47,.22)+.19).g-.5;
+      // Break the hoarfrost into the same brushwork as the turf. Retain the
+      // warmer glints and leave dark gaps below trees for contact shadows.
+      float dew = smoothstep(.43,.62,shade+.12*stipple-.22*dry.r);
+      vec3 ice = mix(vec3(.26,.39,.49),vec3(.83,.85,.82),sun);
+      ground = mix(ground,ice,dew*smoothstep(.48,1.,frost)*.86);
+      ground += frost*vec3(.002,.013,.038);
       diffuseColor.rgb = ground*(.94+.61*brush.r+.24*dry.r+.31*stipple);
     `);
   };

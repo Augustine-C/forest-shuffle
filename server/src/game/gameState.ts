@@ -2,7 +2,7 @@ import { type EnhancedCard, createEnhancedCard, getCardBonus, getCardCost, getCa
 import { createDeck } from './deck';
 import { executeEffect, executeBonus, drawCardsOneByOne, revealCardToClearing } from './effectsEngine';
 import { calculatePlayerScore } from './scoringEngine';
-import type { PendingAction, TriggeredDrawChoice } from '../../../shared/types';
+import type { PendingAction, PublicAction, PublicMove, TriggeredDrawChoice } from '../../../shared/types';
 import type { CardTag } from './cardDefinitions';
 import type { DeckType } from './cardDefinitions';
 
@@ -51,6 +51,8 @@ interface DeferredCardResolutionSnapshot {
 
 export interface GameSnapshotV1 {
     version: 1;
+    revision?: number;
+    history?: PublicMove[];
     players: Omit<Player, 'socketId'>[];
     deck: EnhancedCard[];
     clearing: EnhancedCard[];
@@ -85,7 +87,11 @@ export interface Player {
     cave: EnhancedCard[]; // Cards in cave (score 1 point each)
 }
 
+const publicHistoryLimit = 20;
+
 export class GameState {
+    revision = 0;
+    history: PublicMove[] = [];
     players: Map<string, Player>;
     deck: EnhancedCard[];
     clearing: EnhancedCard[];
@@ -128,6 +134,8 @@ export class GameState {
     toSnapshot(): GameSnapshotV1 {
         const snapshot: GameSnapshotV1 = {
             version: 1,
+            revision: this.revision,
+            history: this.history,
             players: Array.from(this.players.values()).map(({ socketId: _socketId, ...player }) => player),
             deck: this.deck,
             clearing: this.clearing,
@@ -168,6 +176,8 @@ export class GameState {
             ...player,
             socketId: ''
         }]));
+        game.revision = snapshot.revision ?? 0;
+        game.history = snapshot.history ?? [];
         game.deck = snapshot.deck;
         game.clearing = snapshot.clearing;
         game.activePlayerIndex = snapshot.activePlayerIndex;
@@ -277,6 +287,13 @@ export class GameState {
         player.socketId = socketId;
     }
 
+    // Keep the cursor independent of revision. A single request can cause several
+    // public events, and actions like cancelling a draw produce none.
+    recordMove(playerId: string, action: PublicAction) {
+        const seq = (this.history[this.history.length - 1]?.seq ?? 0) + 1;
+        this.history = [...this.history.slice(1 - publicHistoryLimit), { ...action, playerId, seq, turn: this.turnNumber }];
+    }
+
     startGame(startingPlayerId?: string, includedDecks: DeckType[] = ['basic']) {
         if (this.players.size < 2 || this.players.size > 5) {
             throw new Error('Forest Shuffle requires 2-5 players');
@@ -291,6 +308,7 @@ export class GameState {
         )) {
             throw new Error('The base deck is required and every selected deck must be supported');
         }
+        this.history = [];
         this.startingPlayerId = selectedStartingPlayerId;
         this.includedDecks = uniqueDecks;
         this.deck = createDeck(this.players.size, this.includedDecks);
@@ -314,7 +332,7 @@ export class GameState {
             player.forest = [];
             player.cave = [];
             // Draw 6 cards for each player
-            this.drawCards(6, player);
+            drawCardsOneByOne(this, player, 6, false);
         });
         this.prepareInitialMulligans();
     }
@@ -544,9 +562,23 @@ export class GameState {
             player.forest.push(placedTree);
         }
 
+        if (asSapling) {
+            this.recordMove(playerId, { kind: 'plant', tree: player.forest.length, count: 1, paid: 0 });
+        } else if (targetTree) {
+            this.recordMove(playerId, {
+                kind: 'place', tree: player.forest.indexOf(targetTree) + 1, slot: targetSlot!,
+                species: cardToPlay.species[speciesIndex].name, paid: requiredCost
+            });
+        } else {
+            this.recordMove(playerId, {
+                kind: 'plant', tree: player.forest.length, count: 1,
+                species: cardToPlay.species[speciesIndex].name, paid: requiredCost
+            });
+        }
+
         // 4. Execute Effect
         if (isTreeCard(cardToPlay) && !asSapling) {
-            revealCardToClearing(this);
+            revealCardToClearing(this, playerId);
             if (this.gameEnded) {
                 this.clearPendingActions();
                 return;
@@ -691,6 +723,7 @@ export class GameState {
         indexes.sort((a, b) => b - a).forEach(index => this.clearing.splice(index, 1));
         if (action.destination === 'hand') player.hand.push(...selectedCards);
         else player.cave.push(...selectedCards);
+        this.recordMove(playerId, { kind: action.destination === 'hand' ? 'draw' : 'cave', count: selectedCards.length });
 
         this.completePendingAction();
     }
@@ -860,6 +893,7 @@ export class GameState {
         useBonus: boolean
     ) {
         const { player, card, speciesIndex, placedTree, targetSlot } = resolution;
+        if (useEffect) this.recordMove(player.id, { kind: 'effect', species: card.species[speciesIndex].name });
         const effectResult = useEffect ? executeEffect({
             gameState: this,
             player,
@@ -899,6 +933,7 @@ export class GameState {
 
     private applyCardBonus(resolution: DeferredCardResolution, useBonus: boolean) {
         const { player, card, speciesIndex, placedTree, targetSlot } = resolution;
+        if (useBonus) this.recordMove(player.id, { kind: 'bonus', species: card.species[speciesIndex].name });
         const bonusResult = useBonus ? executeBonus({
             gameState: this,
             player,
@@ -951,6 +986,7 @@ export class GameState {
             if (!choiceId) throw new Error('Choose a permanent effect to resolve');
             const triggerIndex = action.triggers.findIndex(trigger => trigger.id === choiceId);
             if (triggerIndex < 0) throw new Error('The selected permanent effect is not available');
+            this.recordMove(action.playerId, { kind: 'effect', species: action.triggers[triggerIndex].sourceName });
             drawCardsOneByOne(this, this.players.get(action.playerId)!, 1);
             if (this.gameEnded) {
                 this.clearPendingActions();
@@ -1059,6 +1095,7 @@ export class GameState {
         const selectedCards = indexes.map(index => player.hand[index]);
         indexes.sort((a, b) => b - a).forEach(index => player.hand.splice(index, 1));
         player.cave.push(...selectedCards);
+        if (selectedCards.length) this.recordMove(playerId, { kind: 'cave', count: selectedCards.length });
         drawCardsOneByOne(this, player, selectedCards.length);
 
         if (this.gameEnded) {
@@ -1086,8 +1123,11 @@ export class GameState {
             treePlayedTurn: this.turnNumber
         })));
 
+        if (selectedCards.length) this.recordMove(playerId, {
+            kind: 'plant', tree: player.forest.length - selectedCards.length + 1, count: selectedCards.length, paid: 0
+        });
         for (let index = 0; index < selectedCards.length && !this.gameEnded; index++) {
-            revealCardToClearing(this);
+            revealCardToClearing(this, playerId);
         }
         if (this.gameEnded) {
             this.clearPendingActions();
@@ -1121,6 +1161,7 @@ export class GameState {
         const matchingIds = new Set(matchingCards.map(card => card.cardId));
         this.clearing = this.clearing.filter(card => !matchingIds.has(card.cardId));
         player.hand.push(...matchingCards);
+        if (matchingCards.length) this.recordMove(playerId, { kind: 'draw', count: matchingCards.length });
         this.completePendingAction();
     }
 
@@ -1306,6 +1347,7 @@ export class GameState {
             if (clearingIndex < 0) throw new Error('The selected card is no longer in the clearing');
             const [card] = this.clearing.splice(clearingIndex, 1);
             player.hand.push(card);
+            this.recordMove(player.id, { kind: 'draw', count: 1 });
         } else {
             throw new Error('Choose either the deck or the clearing');
         }
@@ -1338,7 +1380,7 @@ export class GameState {
         if (!keepHand) {
             this.cardsRemovedFromGame.push(...player.hand);
             player.hand = [];
-            this.drawCards(6, player);
+            drawCardsOneByOne(this, player, 6, false);
         }
 
         this.pendingAction = this.pendingActions.shift();

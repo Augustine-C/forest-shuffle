@@ -592,3 +592,16 @@
 @media(max-height: 510px) {
   .game-board .hud-dock .hud-actions:has(.ability-choice) { max-height: max(75px, 100dvh - 273px); }
 }
+.game-board .hud-top button.journal-button { min-width: 0; gap: 0; padding-inline: 0 6px; }
+.game-board .journal-button .hud-icon { width: 16px; opacity: .85; }
+.game-board .hud-top .hud-turn { max-width: min(24vw, 270px); }
+@media(max-width: 360px) {
+  .game-board .journal-button .hud-icon { display: none; }
+  .game-board .hud-top button.journal-button { padding: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-board .hud-leaf[data-match=true] .card:not(.cost-selected) { animation: offer-bonus .45s ease-out; }
+  @keyframes offer-bonus {
+    from { box-shadow: 0 0 22px 6px #c5ff84b3; }
+  }
+}

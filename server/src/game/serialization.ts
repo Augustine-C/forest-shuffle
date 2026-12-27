@@ -1,5 +1,18 @@
 import { GameState } from './gameState';
 import { calculatePlayerScoreBreakdown } from './scoringEngine';
+import type { EnhancedCard } from './cards';
+
+// The physical identity of a face-down card must not cross the wire. Tree
+// positions are stable and negative IDs cannot collide with physical cards.
+const faceDown = (index: number): EnhancedCard => ({
+    cardId: -(index + 1),
+    cardData: { type: 'Tree', deck: 'basic', species: [] },
+    species: [],
+    deck: 'basic',
+    orientation: 'Tree',
+    isWinterCard: false,
+    isSplitCard: false
+});
 
 export function serializeGameState(game: GameState, viewerId: string) {
     const viewer = game.players.get(viewerId);
@@ -11,13 +24,15 @@ export function serializeGameState(game: GameState, viewerId: string) {
     const myScoreBreakdown = finalBreakdowns?.[viewerId] ?? calculatePlayerScoreBreakdown(viewer, game);
 
     return {
+        revision: game.revision,
+        history: game.history,
         players: Array.from(game.players.values()).map(player => ({
             id: player.id,
             name: player.name,
             isHost: player.isHost,
             hand: player.id === viewerId ? player.hand : [],
             handCount: player.hand.length,
-            forest: player.forest,
+            forest: player.forest.map((tree, index) => tree.isSapling ? { ...tree, tree: faceDown(index) } : tree),
             cave: player.id === viewerId ? player.cave : [],
             caveCount: player.cave.length
         })),

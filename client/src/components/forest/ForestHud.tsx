@@ -1,10 +1,11 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { EnhancedCard } from '../../../../shared/types';
 import { useI18n } from '../../i18n';
 import Card from '../Card';
 import './ForestHud.css';
 
 const icons = {
+  journal: 'M4 3h16v18H4zM8 3v18m3-13h6m-6 4h5',
   overview: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 9h8v6H8Z',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
   back: 'M20 12H4m7-7-7 7 7 7',
@@ -85,6 +86,38 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, canP
   const zh = language === 'zh-CN';
   const count = cards.length;
   const dock = useRef<HTMLElement>(null);
+  const previousPayments = useRef(new Map<string, DOMRect>());
+  useLayoutEffect(() => {
+    const footer = dock.current!;
+    const paid = previousPayments.current;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && paid.size) {
+      // Only animate a payment after it actually appears in the public row.
+      footer.querySelectorAll<HTMLElement>('.hud-clearing [data-card-id]').forEach(card => {
+        const start = paid.get(card.dataset.cardId!);
+        if (!start) return;
+        const end = card.getBoundingClientRect();
+        const dx = start.left - end.left;
+        const dy = start.top - end.top;
+        const ghost = document.createElement('div');
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.style.cssText = card.style.cssText;
+        Object.assign(ghost.style, {
+          position: 'fixed', pointerEvents: 'none', zIndex: '12', borderRadius: '5px',
+          top: end.top + 'px', left: end.left + 'px', width: end.width + 'px', height: end.height + 'px',
+        });
+        footer.appendChild(ghost);
+        const movement = ghost.animate([
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + start.width / end.width + ')' },
+          { transform: 'none', opacity: 0 }
+        ], { duration: 340, easing: 'ease-out' });
+        movement.onfinish = movement.oncancel = () => ghost.remove();
+      });
+    }
+    paid.clear();
+    footer.querySelectorAll<HTMLElement>('.hud-leaf .cost-selected').forEach(card => {
+      paid.set(card.dataset.cardId!, card.getBoundingClientRect());
+    });
+  }, [cards, payments, trays?.clearing]);
   const lastMode = useRef<HandMode>('fan');
   const handVisible = mode !== 'hidden';
   const toggleHand = () => {

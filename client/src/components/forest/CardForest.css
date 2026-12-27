@@ -245,3 +245,10 @@
   .card-table[data-overview=false] .table-overview svg { display: none; }
   .card-table .table-tools button { min-width: 28px; padding-inline: 4px; }
 }
+
+/* The change of season stays behind the cards, keeping their colors legible. */
+.forest-hud .hud-scene:has(.card-table[data-winter="1"])::before { filter:saturate(.82) hue-rotate(7deg); }
+.forest-hud .hud-scene:has(.card-table[data-winter="2"])::before { filter:saturate(.6) hue-rotate(18deg); }
+@media(prefers-reduced-motion:no-preference) {
+  .forest-hud .hud-scene:has(.card-table)::before { transition:filter 1s; }
+}

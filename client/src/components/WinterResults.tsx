@@ -3,9 +3,9 @@ import type { LessonControls } from './ForestLessons';
 import type { Player, ScoreBreakdown, SerializedGameState } from '../../../shared/types';
 import { LanguageSwitcher, useI18n } from '../i18n';
 import { getCardArtwork } from './cardArtwork';
-import CardForest from './forest/CardForest';
+import ForestBoard from './forest/ForestBoard';
+import { Journal } from './TurnFeedback';
 import { HudHeader, HudIcon, ViewSwitch } from './forest/ForestHud';
-import ForestView from './forest/ForestView';
 import { slots } from './forest/composition';
 import { standings } from './turnFlow';
 import './WinterResults.css';
@@ -38,7 +38,6 @@ function ForestReview({ player, painted, onClose }: { player: Player; painted: b
   const { language, t } = useI18n();
   const [flat, setFlat] = useState(false);
   const [failed, setFailed] = useState(false);
-  const Board = flat || failed ? CardForest : ForestView;
   return <main className="forest-play forest-hud winter-review" data-hand="hidden">
     <HudHeader>
       <div className="hud-cluster">
@@ -52,7 +51,7 @@ function ForestReview({ player, painted, onClose }: { player: Player; painted: b
       </div>
     </HudHeader>
     <section className="hud-scene">
-      <Board forest={player.forest} painted={painted} readOnly available={() => false}
+      <ForestBoard winter={2} flat={flat || failed} forest={player.forest} painted={painted} readOnly available={() => false}
         onPlace={() => undefined} onFailed={() => setFailed(true)} />
     </section>
   </main>;
@@ -61,6 +60,7 @@ function ForestReview({ player, painted, onClose }: { player: Player; painted: b
 export default function WinterResults({ lesson, state, viewer, roomCode, connected, animate, painted,
   scoreDetails, onHome, onRules, onRematch }: Props) {
   const { language, t } = useI18n();
+  const [journal, setJournal] = useState(false);
   const zh = language === 'zh-CN';
   const [progress, setProgress] = useState(() =>
     animate && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1);
@@ -109,6 +109,7 @@ export default function WinterResults({ lesson, state, viewer, roomCode, connect
   const tied = winners.length > 1;
   const nameFor = (seat: Player) => lesson ? (zh ? '我的森林' : 'My forest') : seat.name;
   return <main className="winter-results" lang={language} data-counting={counting}>
+    {journal && <Journal state={state} playerId={viewer} close={() => setJournal(false)} />}
     <div className="winter-landscape" aria-hidden="true" />
     <header className="winter-navigation">
       <nav>
@@ -176,6 +177,9 @@ export default function WinterResults({ lesson, state, viewer, roomCode, connect
                 : player.forest.length + (player.forest.length === 1 ? ' tree' : ' trees') + ' · ' + residents + (residents === 1 ? ' resident' : ' residents')}</small>
             </span>
           </button>
+          {!lesson && !!state.history?.length && <button className="winter-log" onClick={() => setJournal(true)}>
+            <HudIcon name="journal" />{zh ? '回合记录' : 'Turn history'}
+          </button>}
           <div key={player.id} className="winter-details">{scoreDetails(details, score)}</div>
         </>}
       </section>

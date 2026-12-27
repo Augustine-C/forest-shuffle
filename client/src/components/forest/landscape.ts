@@ -127,13 +127,15 @@ function meadow(painted = false) {
   return geometry;
 }
 
-export function landscape() {
+export function landscape(frost: { value: number }) {
   const group = new Group();
   const turf = new MeshLambertMaterial({color:'#839844'});
   turf.onBeforeCompile = shader => {
     woodlandLight(shader);
+    shader.uniforms.frost = frost;
     shader.vertexShader = 'varying vec2 land;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position.xy;');
     shader.fragmentShader = `varying vec2 land;
+      uniform float frost;
       float hashLand(vec2 v){return fract(sin(dot(v,vec2(31.1,71.7)))*2481.197);}
       float nLand(vec2 p){
         vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -147,6 +149,8 @@ export function landscape() {
         float litter=texture2D(detailMap,land*.44).g;
         diffuseColor.rgb*=pow(max(.16,light+.22),1.75)*(.46+litter);
         diffuseColor.rgb+=vec3(.094,.066,.037)*smoothstep(.58,.81,litter);
+        float hoar = smoothstep(.48,.73,paths+.25*litter) * smoothstep(.5,1.,frost);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.51,.62,.71)*light,hoar*.84);
       `);
   };
   let field: MeshLambertMaterial | undefined;
@@ -213,7 +217,7 @@ export function landscape() {
     props.set(key,m);
   }
   function layout(figures: Figure[], focus: number, painted = false) {
-    floor.material = painted ? (field ??= paintedGround()) : turf;
+    floor.material = painted ? (field ??= paintedGround(frost)) : turf;
     grass.material = painted ? leaves : blades;
     grass.geometry = painted ? (broad ??= meadow(true)) : (fine ??= meadow());
     const points = figures.filter(f=>f.treeIndex!==undefined && !f.slot).map(f=>f.at);

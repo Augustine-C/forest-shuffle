@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildBook, exampleCards } from '../client/src/components/rulesBook.ts';
 import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
-import { bonusPayments, eligibleSpecies, lastMove, standings, turnHint } from '../client/src/components/turnFlow.ts';
+import { bonusPayments, eligibleSpecies, latestAction, standings, turnHint } from '../client/src/components/turnFlow.ts';
 
 assert.match(turnHint(0, 0, false), /^Draw 2 from the deck$/);
 assert.match(turnHint(6, 2, true), /抽 2 张（牌库或空地）/);
@@ -24,16 +24,17 @@ const player = { id: 'a', name: 'Alice' };
 const others = [{ id: 'b', name: 'Bob' }, { id: 'c', name: 'Carol' }];
 const results = standings([player, ...others], { a: 5, b: 7, c: 7 });
 assert.deepEqual(results.map(row => [row.player.id, row.rank]), [['b', 1], ['c', 1], ['a', 3]]);
-const state = (forest, handCount = 4) => ({
-  players: [{ ...player, forest, hand: [], handCount }], activePlayerIndex: 0, turnNumber: 8
-});
-const tree = { tree: split, isSapling: true };
-assert.deepEqual(lastMove(state([]), state([tree])), { player, kind: 'plant', count: 1, species: undefined });
-assert.deepEqual(lastMove(state([tree]), state([{ ...tree, bottom: [{ card: split, speciesIndex: 1 }] }])),
-  { player, kind: 'place', species: 'Tawny Owl', tree: 1 });
-assert.deepEqual(lastMove(state([]), state([], 5)), { player, kind: 'draw', count: 1 });
-assert.equal(lastMove(state([]), state([])), undefined);
-assert.equal(lastMove(state([]), { ...state([], 6), turnNumber: 11 }), undefined);
+const moves = [
+  { kind: 'plant', seq: 1, tree: 1, paid: 0, count: 1 },
+  { kind: 'winter', seq: 2, count: 1 },
+  { kind: 'winter', seq: 3, count: 2 },
+  { kind: 'draw', seq: 4, count: 1 }
+];
+assert.equal(latestAction(moves, 0), moves[2]);
+assert.equal(latestAction(moves, 3), moves[3]);
+assert.equal(latestAction(moves, 4), undefined);
+assert.equal(latestAction(undefined, 0), undefined);
+assert.equal(moves[0].kind, 'plant');
 console.log('Checked turn hints, payments, public move feedback and tied rankings.');
 
 // Detect translated heading drift and broken deep links to split-card artwork.

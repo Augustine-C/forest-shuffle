@@ -67,6 +67,7 @@ export function executeEffect(context: EffectContext): EffectResult {
     if (effectText.includes('Place all cards from the clearing in your cave')) {
         const clearingCards = [...context.gameState.clearing];
         context.player.cave.push(...clearingCards);
+        if (clearingCards.length) context.gameState.recordMove(context.player.id, { kind: 'cave', count: clearingCards.length });
         context.gameState.clearing = [];
         result.cardsMoved = clearingCards;
         result.message = `Moved ${clearingCards.length} cards from clearing to cave`;
@@ -271,9 +272,17 @@ export function executeBonus(context: EffectContext): EffectResult {
 export function drawCardsOneByOne(
     gameState: GameState,
     player: Player,
-    count: number
+    count: number,
+    publicDraw = true
 ): EnhancedCard[] {
     const drawn: EnhancedCard[] = [];
+    // Group draws from the same effect, without losing the order of winter cards.
+    let reported = 0;
+    const reportDraws = () => {
+        if (!publicDraw || reported === drawn.length) return;
+        gameState.recordMove(player.id, { kind: 'draw', count: drawn.length - reported });
+        reported = drawn.length;
+    };
 
     while (drawn.length < count && !gameState.gameEnded) {
         if (player.hand.length >= 10) {
@@ -293,6 +302,8 @@ export function drawCardsOneByOne(
         // Check for winter card
         if (card.isWinterCard) {
             gameState.winterCardsDrawn++;
+            reportDraws();
+            gameState.recordMove(player.id, { kind: 'winter', count: gameState.winterCardsDrawn });
             console.log(`❄️ Winter card ${gameState.winterCardsDrawn}/3 drawn!`);
 
             if (gameState.winterCardsDrawn >= 3) {
@@ -306,11 +317,12 @@ export function drawCardsOneByOne(
         player.hand.push(card);
     }
 
+    reportDraws();
     return drawn;
 }
 
 /** Reveal one non-winter card into the clearing, replacing winter cards. */
-export function revealCardToClearing(gameState: GameState): EnhancedCard | undefined {
+export function revealCardToClearing(gameState: GameState, playerId: string): EnhancedCard | undefined {
     while (!gameState.gameEnded) {
         const card = gameState.deck.shift();
         if (!card) {
@@ -320,6 +332,7 @@ export function revealCardToClearing(gameState: GameState): EnhancedCard | undef
         }
         if (card.isWinterCard) {
             gameState.winterCardsDrawn++;
+            gameState.recordMove(playerId, { kind: 'winter', count: gameState.winterCardsDrawn });
             if (gameState.winterCardsDrawn >= 3) gameState.gameEnded = true;
             continue;
         }

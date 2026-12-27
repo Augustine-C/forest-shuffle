@@ -10,7 +10,7 @@ import './CardForest.css';
 
 type TableView = 'table' | 'overview' | number;
 
-export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, readOnly, navigation }: ForestViewProps) {
+export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, readOnly, navigation, winter }: ForestViewProps) {
   const { t, language } = useI18n();
   const zh = language === 'zh-CN';
   const local = (name: string) => zh ? translateSpeciesName(name) : name;
@@ -20,6 +20,29 @@ export default function CardForest({ forest, selected, placement, available, onP
   const [size, setSize] = useState({ width: 0, height: 0 });
   const grid = useRef<HTMLDivElement>(null);
   const scroll = useRef(0);
+  const previous = useRef(forest);
+  useLayoutEffect(() => {
+    // Compare committed array lengths, never visible DOM nodes. Scrolling,
+    // filtering, switching views and reopening a saved game are not plays.
+    const before = previous.current;
+    previous.current = forest;
+    if (before === forest || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const arrive = (node?: Element | null) => node?.animate([
+      { opacity: .4, scale: '.88', translate: '0 -10%' },
+      { opacity: 1, scale: '1', translate: '0 0' }
+    ], { duration: 340, easing: 'ease-out' });
+    forest.forEach((tree, i) => {
+      const plot = '[data-tree="' + i + '"]';
+      if (!before[i]) return arrive(grid.current?.querySelector(plot));
+      for (const side of slots) {
+        const start = before[i][side]?.length ?? 0;
+        if ((tree[side]?.length ?? 0) > start) {
+          grid.current?.querySelectorAll(plot + ' .slot.' + side + ' .shared-slot-card')
+            .forEach((node, index) => { if (index >= start) arrive(node); });
+        }
+      }
+    });
+  }, [forest]);
   const [lastSelection, setLastSelection] = useState(selected?.cardId);
   if (lastSelection !== selected?.cardId) {
     setLastSelection(selected?.cardId);
@@ -103,7 +126,7 @@ export default function CardForest({ forest, selected, placement, available, onP
   const all = zh ? '全局概览' : 'Overview';
   const automatic = zh ? '自动缩放' : 'Auto fit';
 
-  return <section className="card-table" data-overview={overview} data-focus={focus !== undefined} aria-label={zh ? '森林牌桌' : 'Forest table'}>
+  return <section className="card-table" data-winter={winter} data-overview={overview} data-focus={focus !== undefined} aria-label={zh ? '森林牌桌' : 'Forest table'}>
     {forest.length > 0 && <div className="table-tools">
       {focus !== undefined ? <>
         <button onClick={() => changeView('table')} aria-label={back}><HudIcon name="back" /></button>

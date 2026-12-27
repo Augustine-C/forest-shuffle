@@ -135,6 +135,7 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
         const prior = { status: record.status, updatedAt: record.updatedAt, completedAt: record.completedAt };
         try {
             mutation();
+            record.game.revision++;
             if (record.game.gameEnded) {
                 record.status = 'ENDED';
                 record.completedAt ||= new Date().toISOString();
@@ -225,12 +226,20 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
             socket.leave(privateRoom(roomCode, account.id));
         });
 
-        const authorizedGame = (value: unknown, requiredStatus: 'LOBBY' | 'PLAYING') => {
+        const authorizedGame = (value: unknown, requiredStatus: 'LOBBY' | 'PLAYING', revision?: number) => {
             const record = getGame(value);
             if (!record) throw new Error('Game session not found');
-            if (record.status !== requiredStatus) throw new Error(requiredStatus === 'LOBBY' ? 'Game already started' : 'Game is not active');
             const playerId = record.memberships.get(account.id);
             if (!playerId) throw new Error('You are not a player in this game');
+            // Older clients omit the revision. Current clients use it to prevent
+            // delayed or duplicate choices from acting on a subsequent step.
+            if (revision !== undefined && record.status !== 'LOBBY' && revision !== record.game.revision) {
+                if (socket.rooms.has(privateRoom(record.roomCode, account.id))) {
+                    socket.emit('game_state_update', serializeGameState(record.game, playerId));
+                }
+                throw new Error('Game state changed. Review your next action.');
+            }
+            if (record.status !== requiredStatus) throw new Error(requiredStatus === 'LOBBY' ? 'Game already started' : 'Game is not active');
             return { record, playerId, player: record.game.players.get(playerId)! };
         };
         const finishMutation = (record: StoredGame) => { emitGameEvent(record, 'game_state_update'); emitListsForGame(record); };
@@ -242,24 +251,24 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
             emitGameEvent(record, 'game_start');
             emitListsForGame(record);
         }));
-        socket.on('draw_card', ({ roomCode, source, cardId }) => handle(() => {
-            const { record, playerId } = authorizedGame(roomCode, 'PLAYING');
+        socket.on('draw_card', ({ roomCode, revision, source, cardId }) => handle(() => {
+            const { record, playerId } = authorizedGame(roomCode, 'PLAYING', revision);
             persistMutation(record, () => record.game.playerDrawsTwo(playerId, source, cardId)); finishMutation(record);
         }));
-        socket.on('resolve_pending_action', ({ roomCode, cardIds = [], decline = false, choiceId, useEffect = false, useBonus = false }) => handle(() => {
-            const { record, playerId } = authorizedGame(roomCode, 'PLAYING');
+        socket.on('resolve_pending_action', ({ roomCode, revision, cardIds = [], decline = false, choiceId, useEffect = false, useBonus = false }) => handle(() => {
+            const { record, playerId } = authorizedGame(roomCode, 'PLAYING', revision);
             persistMutation(record, () => record.game.resolvePendingAction(playerId, cardIds, decline, choiceId, useEffect, useBonus)); finishMutation(record);
         }));
-        socket.on('play_pending_card', ({ roomCode, cardId, speciesIndex, targetTreeIndex, targetSlot }) => handle(() => {
-            const { record, playerId } = authorizedGame(roomCode, 'PLAYING');
+        socket.on('play_pending_card', ({ roomCode, revision, cardId, speciesIndex, targetTreeIndex, targetSlot }) => handle(() => {
+            const { record, playerId } = authorizedGame(roomCode, 'PLAYING', revision);
             persistMutation(record, () => record.game.playPendingFreeCard(playerId, cardId, speciesIndex, targetTreeIndex, targetSlot)); finishMutation(record);
         }));
-        socket.on('play_pending_paid_card', ({ roomCode, cardId, costCardIds, speciesIndex, targetTreeIndex, targetSlot, asSapling = false }) => handle(() => {
-            const { record, playerId } = authorizedGame(roomCode, 'PLAYING');
+        socket.on('play_pending_paid_card', ({ roomCode, revision, cardId, costCardIds, speciesIndex, targetTreeIndex, targetSlot, asSapling = false }) => handle(() => {
+            const { record, playerId } = authorizedGame(roomCode, 'PLAYING', revision);
             persistMutation(record, () => record.game.playPendingPaidCard(playerId, cardId, costCardIds, speciesIndex, targetTreeIndex, targetSlot, asSapling)); finishMutation(record);
         }));
-        socket.on('play_card', ({ roomCode, cardId, costCardIds, speciesIndex, targetTreeIndex, targetSlot, asSapling = false }) => handle(() => {
-            const { record, playerId } = authorizedGame(roomCode, 'PLAYING');
+        socket.on('play_card', ({ roomCode, revision, cardId, costCardIds, speciesIndex, targetTreeIndex, targetSlot, asSapling = false }) => handle(() => {
+            const { record, playerId } = authorizedGame(roomCode, 'PLAYING', revision);
             persistMutation(record, () => record.game.playCard(playerId, cardId, costCardIds, speciesIndex, targetTreeIndex, targetSlot, asSapling)); finishMutation(record);
         }));
     });

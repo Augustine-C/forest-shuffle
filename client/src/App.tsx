@@ -20,6 +20,7 @@ function App() {
   const [opening, setOpening] = useState(false);
   const [notice, setNotice] = useState('');
   const roomErrors: Record<string, string> = {
+    'Game state changed. Review your next action.': '对局已更新，请检查当前操作。',
     'Room not found': '找不到房间，请检查四位房间码。',
     'Room is full': '房间已满，请加入其他房间。',
     'Game already started': '这局已经开始，无法中途加入。',

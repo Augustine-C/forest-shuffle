@@ -45,7 +45,11 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   sun.shadow.normalBias = .006;
   sun.shadow.bias = -.00011;
   let lens: ReturnType<typeof portraitLens> | undefined;
-  const ground = landscape();
+  const frost = { value: 0 };
+  const ground = landscape(frost);
+  const summerSun = sun.color.clone(), winterSun = new Color('#e6f2ff');
+  const summerSky = sky.color.clone(), winterSky = new Color('#b5d2f8');
+  let season = 0;
   const effects = encounters();
   if (!cover) scene.add(effects.group);
   effects.group.visible = motion;
@@ -110,6 +114,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     const moved = next.index!==view.index || next.mode!==view.mode || next.subject!==view.subject;
     const old = view;
     view = next;
+    season = clamp(view.winter ?? 0, 0, 2) * .5;
+    if (!initialized || !motion) frost.value = season;
     const center = figures.find(f=>!f.slot && f.treeIndex===view.index)?.at ?? plot(view.index);
     const ids = new Set(figures.map(f=>f.id));
     for (const [id, actor] of actors) if (!ids.has(id)) {
@@ -121,7 +127,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     for (const figure of figures) {
       const previous = actors.get(figure.id);
       const actor: Actor = previous ?? {figure, root:new Group(),phase:Math.random()*4,alpha:-1};
-      if (initialized && (!previous || previous.figure.ghost) && !figure.ghost) additions.push(actor);
+      if (motion && initialized && (!previous || previous.figure.ghost) && !figure.ghost) additions.push(actor);
       actor.figure = figure;
       if (!previous) {
         scene.add(actor.root);
@@ -131,6 +137,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       const full = !mobile && (figure.treeIndex===view.index || (cover && figure.treeIndex===undefined));
       actor.root.visible = full || near < (figure.slot ? mobile ? 10.8 : 17 : 24);
       if (!actor.root.visible) {
+        actor.start = actor.reaction = undefined;
         // A long tour should not retain an animated skeleton for every card.
         if (actor.visual) release(actor);
         actor.requested = actor.loaded = undefined;
@@ -142,12 +149,12 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       if (actor.loaded===key) continue;
       model(figure.name,!full,figure.painted).then(asset=>{
         if (signal.aborted || actors.get(figure.id)!==actor || actor.requested!==key) return;
-        install(actor,asset);
+        install(actor,asset,frost);
         actor.loaded = key;
         invalidate();
       }).catch(error=>{ if (!signal.aborted) { console.error(error); fail(); } });
     }
-    for (const actor of additions) if (actor.root.visible) actor.start = Infinity;
+    for (const actor of additions) if (actor.root.visible && actor.figure.treeIndex === view.index) actor.start = Infinity;
     const layer = host.querySelector('.markers');
     if (layer) labels.observe(layer);
     ground.layout(figures,view.index,view.painted);
@@ -245,7 +252,17 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       frame = requestAnimationFrame(render);
       return;
     }
+    // The first winter cools the light; the second deposits frost and brings
+    // flurries. Returning to a saved game starts at its settled weather.
+    const gap = season - frost.value;
+    if (gap) {
+      frost.value += motion && Math.abs(gap) > .001 ? gap * (1 - Math.exp(-(time-last) * .0026)) : gap;
+      dirty = true;
+    }
     if (dirty || gliding) {
+      sun.color.copy(summerSun).lerp(winterSun, frost.value);
+      sun.intensity = 4.15 - frost.value * 1.1;
+      sky.color.copy(summerSky).lerp(winterSky, frost.value);
       heading += (yaw-heading)*blend;
       elevation += (pitch-elevation)*blend;
       range += (radius-range)*blend;
@@ -277,7 +294,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       camera.setViewOffset(w,h,dx,dy,w,h);
       camera.updateMatrixWorld();
       fog.near = Math.max(6,range-.72);
-      fog.far = fog.near+(view.painted?25:23);
+      fog.far = fog.near+(view.painted?25:23) - frost.value * 6;
       background.update(range);
       sun.target.position.copy(focus);
       sun.position.copy(sunDirection).add(focus);
@@ -291,6 +308,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     for(const actor of actors.values()) {
       if (!actor.root.visible || !actor.visual) continue;
       const f = actor.figure;
+      if (!motion) actor.start = actor.reaction = undefined;
       if (actor.start===Infinity) {
         actor.start=now;
         for (const other of actors.values()) {
@@ -320,7 +338,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       opacity(actor,f.ghost ? .64 : occluded ? 0 : inside ? .035 : blocking ? .1 : 1);
     }
     if (view.painted) ground.contacts(actors.values());
-    if (motion && !cover) effects.draw(actors,view.index,now);
+    if (motion && !cover) effects.draw(actors,view.index,now,focus, frost.value);
     if (!mobile) {
       lens ??= portraitLens(renderer,camera);
       lens.render(scene,range,view.mode==='close',view.painted);

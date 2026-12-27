@@ -238,7 +238,25 @@ export interface ScoreBreakdown {
     items: ScoreBreakdownItem[];
 }
 
+// Only facts visible at the table. Never put a card object or a private card ID here.
+export type PublicAction =
+    | { kind: 'plant'; tree: number; count: number; species?: string; paid: number }
+    | { kind: 'place'; tree: number; slot: 'top' | 'bottom' | 'left' | 'right'; species: string; paid: number }
+    | { kind: 'draw'; count: number }
+    | { kind: 'cave'; count: number }
+    | { kind: 'effect'; species: string }
+    | { kind: 'bonus'; species: string }
+    | { kind: 'winter'; count: number };
+
+export type PublicMove = PublicAction & {
+    seq: number; // One-based, increasing within a game even as older entries expire.
+    turn: number; // Same zero-based value as turnNumber at the time of the action.
+    playerId: string;
+};
+
 export interface SerializedGameState {
+    revision?: number;
+    history?: PublicMove[];
     players: Player[];
     myScore: number;
     myScoreBreakdown?: ScoreBreakdown;

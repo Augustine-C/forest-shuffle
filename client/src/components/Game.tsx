@@ -21,7 +21,7 @@ import type {
 import { LanguageSwitcher, useI18n } from '../i18n';
 import { translateCardTag, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
 import GameIcon from './GameIcon';
-import TurnFeedback from './TurnFeedback';
+import TurnFeedback, { Journal } from './TurnFeedback';
 import type { TurnEvent, TurnPayload } from '../../../server/src/game/lessons';
 import type { LessonControls } from './ForestLessons';
 import type { RulesContext } from './RulesPage';
@@ -51,6 +51,9 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const [selectedSpeciesIndex, setSelectedSpeciesIndex] = useState<number>(0);
     const [selectedPlacement, setSelectedPlacement] = useState<SelectedPlacement | null>(null);
     const [costCardIds, setCostCardIds] = useState<number[]>([]);
+    const [revision, setRevision] = useState(gameState.revision);
+    const [journal, setJournal] = useState(false);
+    const [syncHint, setSyncHint] = useState('');
     const [request, setRequest] = useState<SerializedGameState>();
     const [sapling, setSapling] = useState(false);
     const locked = request === gameState || !connected;
@@ -76,6 +79,11 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const activePlayer = gameState.players[gameState.activePlayerIndex];
     const isMyTurn = activePlayer?.id === playerId;
 
+    useEffect(() => {
+        if (!syncHint) return;
+        const timeout = window.setTimeout(() => setSyncHint(''), 3600);
+        return () => window.clearTimeout(timeout);
+    }, [syncHint]);
     const selectedCard = myPlayer?.hand.find((c: EnhancedCard) => c.cardId === selectedCardId);
     useEffect(() => {
         if (lesson) return;
@@ -96,7 +104,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         }
         if (!socket.connected) return;
         setRequest(gameState);
-        socket.emit(event, payload);
+        socket.emit(event, { ...payload, revision: gameState.revision });
     };
     const pendingAction = gameState.pendingAction;
     const myPendingAction = pendingAction?.playerId === playerId ? pendingAction : undefined;
@@ -166,8 +174,16 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         setSapling(false);
     };
 
-    // Only clear the draft after the server accepts the action. Rejections unlock the same choices.
-    if ((request && request !== gameState) || (selectedCardId !== null && (!selectedCard || !isMyTurn))) {
+    // An unchanged revision means the server still has the same hand, slots,
+    // pending choices and current player. Reopening the room never replays a send.
+    const hasDraft = !!(selectedCardId !== null || costCardIds.length || clearingCardIds.length);
+    const advanced = !lesson && revision !== gameState.revision;
+    if (advanced) {
+        setRevision(gameState.revision);
+        if (hasDraft && !request) setSyncHint(zh ? '局面已更新，请按当前回合重新选择。'
+            : 'The board changed. Review the current turn before choosing again.');
+    }
+    if (advanced || (request && request !== gameState) || (selectedCardId !== null && (!selectedCard || !isMyTurn))) {
         setRequest(undefined);
         resetCardSelection();
         setClearingCardIds([]);
@@ -431,7 +447,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         if (lesson && lesson.chapter !== 1 && card.cardId !== lesson.goal) return false;
         return !freePlayPendingAction || card.species.some(side => eligibleSpecies(side, freePlayPendingAction));
     };
-    const freeChoice = freePlayPendingAction && myPlayer.hand.some(canPick);
+    const freeCards = freePlayPendingAction && !selectedCard ? myPlayer.hand.filter(canPick).map(card => card.cardId) : undefined;
+    const freeChoice = Boolean(freeCards?.length);
     const idle = isMyTurn && !selectedCard && !pendingAction && isViewingMyForest;
     const showActions = (idle && (detailed || lesson)) || !isViewingMyForest || (isMyTurn && (selectedCard || pendingAction));
     const placementText = selectedPlacement && (zh
@@ -443,6 +460,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             {turnHint(myPlayer.hand.length, gameState.clearing.length, zh)}
         </span>)}
         {!isViewingMyForest && <>
+            {isMyTurn && <strong>{zh ? '轮到你' : 'Your turn'}</strong>}
             <strong>{t('playerForest', { name: viewedForestPlayer?.name ?? '' })}</strong>
             <button className="action-btn primary" onClick={() => setViewedForestPlayerId(playerId)}>{t('myForestTab')}</button>
         </>}
@@ -499,6 +517,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             <div className="pending-action">
                 <strong>{pendingPrompt(freePlayPendingAction)}</strong>
                 <span>{freeChoice ? t('selectEligible') : (zh ? '没有符合条件的手牌' : 'No matching cards in hand')}</span>
+                {freeChoice && freePlayPendingAction.suppressEffectsAndBonus && detailed &&
+                    <span>{zh ? '本次不触发效果或奖励' : 'No effect or bonus on this play'}</span>}
                 {freePlayPendingAction.optional && (
                     <button className={freeChoice ? 'action-btn' : 'action-btn primary'} onClick={() => handlePendingAction(true)}>
                         {!freeChoice || freePlayPendingAction.repeatable ? t('done') : t('decline')}
@@ -657,6 +677,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         </button>
     </>;
 
+    const historyLabel = zh ? '回合记录' : 'Turn history';
     const titles = {
         cave: t('myCave', { count: myPlayer.cave.length }),
         score: t('scoreBreakdown'), players: t('chooseForest'),
@@ -674,15 +695,18 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             {card.species.map(s => speciesName(s.name)).join(' / ')}
         </button>)}
     </div>;
-    const hasDraft = !!(selectedCard || costCardIds.length || clearingCardIds.length);
     return <CardHelp.Provider value={onOpenRules}><main className="game-board forest-play forest-hud" data-hand={visibleMode} data-lesson={lesson?.chapter}>
         <HudHeader>
             <div className="hud-cluster">
                 {lesson ? <button className="learn-index" onClick={lesson.courses}>
                     <HudIcon name="back" />{zh ? '课程' : 'Lessons'} {lesson.chapter}/3
-                </button> : <span role="status" key={activePlayer?.id} className={'hud-turn' + (isMyTurn ? ' active' : '')}>
-                    {isMyTurn ? zh ? '轮到你' : 'Your turn' : t('waitingFor', { name: activePlayer?.name ?? '' })}
-                </span>}
+                </button> : <button className="journal-button" aria-haspopup="dialog"
+                    title={historyLabel} aria-label={historyLabel} onClick={() => setJournal(true)}>
+                    <span role="status" key={activePlayer?.id} className={'hud-turn' + (isMyTurn ? ' active' : '')}>
+                        {isMyTurn ? zh ? '轮到你' : 'Your turn' : t('waitingFor', { name: activePlayer?.name ?? '' })}
+                    </span>
+                    <HudIcon name="journal" />
+                </button>}
                 <button className="live-score" aria-haspopup="dialog" onClick={() => setPanel('score')}
                     aria-label={t('currentScore', { score: gameState.myScore })}>
                     <GameIcon name="points" /><span className="hud-wide">{t('myScore')}</span>
@@ -746,6 +770,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                         setDetailed(value);
                         localStorage.setItem('forest-hints', value ? 'detailed' : 'compact');
                     }}>{value ? zh ? '详细提示' : 'Full hints' : zh ? '精简提示' : 'Brief hints'}</button>)}</div>
+                {!lesson && <button onClick={() => setJournal(true)}>{historyLabel}</button>}
                 <button className="field-primary" onClick={() => { close(); onOpenRules(rulesContext); }}>{t('rules')}</button>
                 <button onClick={() => !lesson && hasDraft ? setPanel('leave') : onBackToGames()}>{lesson?.home ?? t('backHome')}</button>
             </>}
@@ -757,9 +782,11 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             </>}
         </FieldPanel>}
         {reading && <CardDetails card={reading.card} side={reading.side} close={() => setReading(undefined)} />}
-        <TurnFeedback state={gameState} playerId={myPlayer.id} />
+        {journal && <Journal state={gameState} playerId={myPlayer.id} close={() => setJournal(false)} />}
+        {syncHint ? <div className="turn-feedback" role="status">{syncHint}</div>
+            : <TurnFeedback state={gameState} playerId={myPlayer.id} />}
         <section className="hud-scene">
-            <ForestBoard flat={flat || unavailable} painted={painted} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
+            <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} painted={painted} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
                 selected={isViewingMyForest && !sapling ? selectedCard : undefined}
                 placement={isViewingMyForest ? selectedPlacement : undefined}
                 available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side)} onPlace={handleSelectPlacement}
@@ -769,7 +796,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         </section>
         <HandDock cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
             goal={lesson?.goal}
-            matches={bonusPossible && !hasEnoughPayment ? matching : undefined}
+            matches={bonusPossible && !hasEnoughPayment ? matching : freeCards}
             speciesIndex={showPlacement || sapling ? undefined : selectedSpeciesIndex}
             onPick={canClickHand ? handleCardClick : undefined} mode={visibleMode} onMode={setMode}
             actions={actions} controls={controls}

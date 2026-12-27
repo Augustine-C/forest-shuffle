@@ -89,3 +89,15 @@ dialog.field-panel {
 .field-panel .language-switcher button[aria-pressed=true] { background: var(--field-green); }
 /* The fixed card reader handles interaction. Floating hints never cover targets. */
 .details-tooltip.dock-preview, .details-tooltip.dock-preview * { pointer-events: none; }
+.field-history p small { color: #526958; display: block; margin-bottom: 3px; }
+.winter-results button.winter-log {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--gold);
+  min-height: 44px;
+  background: none;
+  border: 0;
+  font-weight: 650;
+  cursor: pointer;
+}
