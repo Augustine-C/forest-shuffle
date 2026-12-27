@@ -34,3 +34,22 @@
   .specimen button { padding: 8px 9px; }
   .specimen .angles { font-size: .84rem; }
 }
+
+.thumb { flex: 0 0 39px; height: 39px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1.5px #f6e0a5a8; }
+.thumb div { min-height: 100%; background-repeat: no-repeat; }
+.thumb.hCard div { width: 216%; height: 336%; transform: translate(-2%,-20%); }
+.thumb.hCard.half-1 div { transform: translate(-52%,-20%); }
+.thumb.vCard div { width: 178%; height: 277%; transform: translate(-22%,0); }
+.thumb.vCard.half-1 div { transform: translate(-22%,-50%); }
+.thumb.Tree div { height: 156%; }
+
+.studio .thumb {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  height: min(65%, 230px);
+  aspect-ratio: 1;
+  box-shadow: 0 0 0 3px #f6e0a5cf, 0 6px 28px #0b2a2577;
+}
+.studio .thumb + p { top: auto; bottom: 8px; }

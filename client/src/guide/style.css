@@ -55,13 +55,6 @@ select { margin-top: 9px; }
 h2, figcaption { color: var(--gold); letter-spacing: .105em; font-size: .85rem; font-weight: 700; text-transform: uppercase; }
 nav a { gap: 12px; padding: 8px 12px; border-radius: 14px; line-height: 1.2; }
 nav a[aria-current] { background: #ffe6b123; color: var(--gold); font-weight: 650; }
-.thumb { flex: 0 0 39px; height: 39px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1.5px #f6e0a5a8; }
-.thumb div { min-height: 100%; background-repeat: no-repeat; }
-.thumb.hCard div { width: 216%; height: 336%; transform: translate(-2%,-20%); }
-.thumb.hCard.half-1 div { transform: translate(-52%,-20%); }
-.thumb.vCard div { width: 178%; height: 277%; transform: translate(-22%,0); }
-.thumb.vCard.half-1 div { transform: translate(-22%,-50%); }
-.thumb.Tree div { height: 156%; }
 .title { margin: 6px 0 20px; gap: 12px; }
 .title h1 { font: 700 clamp(2.5rem,3.4vw,4rem)/1.13 var(--serif); letter-spacing: -.02em; margin-top: 6px; }
 .title h1:lang(zh) { letter-spacing: .085em; }

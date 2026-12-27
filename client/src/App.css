@@ -58,20 +58,35 @@
   width: max-content;
   padding: .55rem .9rem;
   gap: 12px;
-  background: #fff3d6;
-  color: #49301a;
+  background: #102f28f5;
+  color: #fff9e8;
+  border: 1px solid #fff5bf52;
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
   font-size: .92rem;
   font-weight: 650;
   box-shadow: 0 6px 20px #0a231e40;
   border-radius: 16px;
 }
-.session-notice button { border: 0; background: #47321916; color: inherit; border-radius: 50%; width: 34px; height: 34px; font-size: 20px; cursor: pointer; }
+.session-notice button { border: 0; background: #ffffff18; color: #ffedbd; border-radius: 50%; width: 44px; height: 44px; font-size: 20px; cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) {
   .account-home, .lobby-room, .forest-entry, .rules-page, .game-board .hud-scene > :is(.glade,.card-table) {
     animation: enter-table .23s ease-out;
   }
   .session-notice { animation: enter-table .16s ease-out; }
-  .session-notice:not(:has(button)) { animation-delay: .25s; animation-fill-mode: backwards; pointer-events: none; }
+  .session-notice[data-kind=waiting]:not(:has(button)) { animation-delay: .25s; animation-fill-mode: backwards; }
   @keyframes enter-table { from { opacity: 0; } }
 }
 .session-notice .retry-connection { width: auto; min-height: 44px; border-radius: 12px; font: inherit; padding-inline: 12px; white-space: nowrap; }
+
+.session-notice[data-kind=error] { border-color: #f3b17e; background: #452b21f7; }
+.session-notice button:focus-visible, .loading-screen button:focus-visible { outline: 3px solid #ffd981; outline-offset: 3px; }
+.session-notice:not(:has(button)) { pointer-events: none; }
+.session-notice[data-kind=restored] span, .turn-feedback .confirmed-mark { color: #b8e5ad; font-weight: bold; }
+.turn-feedback .confirmed-mark { margin-inline-end: .4em; }
+.loading-screen [role=alert] { max-width: min(90vw, 32rem); text-align: center; }
+@media (max-width: 630px) {
+  .session-notice { padding: .4rem .65rem; font-size: .86rem; gap: 8px; }
+  .session-notice button { flex-shrink: 0; }
+}

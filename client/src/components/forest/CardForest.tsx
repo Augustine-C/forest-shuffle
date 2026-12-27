@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { translateSpeciesName } from '../../data/cardTranslations.zh-CN';
+import { matchesSpecies, speciesLabel } from '../../data/species';
 import { useI18n } from '../../i18n';
 import Card from '../Card';
 import { HudIcon } from './ForestHud';
@@ -13,12 +13,15 @@ type TableView = 'table' | 'overview' | number;
 export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, plantLabel, readOnly, navigation, winter }: ForestViewProps) {
   const { t, language } = useI18n();
   const zh = language === 'zh-CN';
-  const local = (name: string) => zh ? translateSpeciesName(name) : name;
+  const local = (name: string) => speciesLabel(name, zh);
   const [view, setView] = useState<TableView>('table');
   const [manual, setManual] = useState<number>();
   const [query, setQuery] = useState('');
   const [size, setSize] = useState({ width: 0, height: 0 });
   const grid = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
   const scroll = useRef(0);
   const previous = useRef(forest);
   useLayoutEffect(() => {
@@ -62,13 +65,23 @@ export default function CardForest({ forest, selected, placement, available, onP
     return () => observer.disconnect();
   }, []);
 
-  const changeView = (next: TableView) => {
+  const focusSearch = useRef(false);
+  const changeView = (next: TableView, keyboard = false) => {
+    focusSearch.current = keyboard;
     if (view === 'table') scroll.current = grid.current!.scrollTop;
     if (typeof next === 'number') navigation?.visit(next);
     setQuery('');
     setView(next);
   };
+  const previousView = useRef(view);
   useLayoutEffect(() => {
+    const last = previousView.current;
+    previousView.current = view;
+    if (last !== view) {
+      if (view === 'overview' && focusSearch.current) searchBox.current?.focus({ preventScroll: true });
+      else if (view === 'table') toggle.current?.focus({ preventScroll: true });
+      else if (last === 'overview') backButton.current?.focus({ preventScroll: true });
+    }
     grid.current!.scrollTop = view === 'table' ? scroll.current : 0;
   }, [view]);
 
@@ -76,10 +89,18 @@ export default function CardForest({ forest, selected, placement, available, onP
     if (e.defaultPrevented || document.querySelector('.rules-overlay, dialog[open], [role=dialog]')) return;
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     if ((e.target as HTMLElement).closest('input, textarea, select')) {
-      if (e.key !== 'Escape' || query) return;
+      if (e.key !== 'Escape' || e.target !== searchBox.current) return;
+      if (query) {
+        e.preventDefault();
+        setQuery('');
+        return;
+      }
     }
-    if (e.key === 'Escape' && view !== 'table') changeView('table');
-    if (forest.length && e.key.toLowerCase() === 'm' && !e.repeat) changeView(overview ? 'table' : 'overview');
+    if (e.key === 'Escape' && view !== 'table') {
+      e.preventDefault();
+      changeView('table');
+    }
+    if (forest.length && e.key.toLowerCase() === 'm' && !e.repeat) changeView(overview ? 'table' : 'overview', true);
     if (focus !== undefined) {
       if (e.key === 'ArrowLeft' && focus > 0) changeView(focus - 1);
       if (e.key === 'ArrowRight' && focus < forest.length - 1) changeView(focus + 1);
@@ -91,13 +112,11 @@ export default function CardForest({ forest, selected, placement, available, onP
     return () => window.removeEventListener('keydown', keys);
   }, []);
 
-  const search = query.trim().toLowerCase();
   const plots = forest.map((tree, i) => {
-    const name = tree.isSapling ? t('sapling') : tree.tree.species[0].name;
+    const name = tree.isSapling ? 'Sapling' : tree.tree.species[0].name;
     const residents = slots.flatMap(side => (tree[side] ?? []).map(item => item.card.species[item.speciesIndex].name));
-    const title = tree.isSapling ? name : local(name);
-    const matches = !search || [name, title, ...residents, ...residents.map(local)]
-      .some(s => s.toLowerCase().includes(search));
+    const title = local(name);
+    const matches = !query || [name, ...residents].some(item => matchesSpecies(item, query));
     return { tree, i, title, residents, matches };
   });
   const hits = plots.filter(p => p.matches);
@@ -129,7 +148,7 @@ export default function CardForest({ forest, selected, placement, available, onP
   return <section className="card-table" data-winter={winter} data-overview={overview} data-focus={focus !== undefined} aria-label={zh ? '森林牌桌' : 'Forest table'}>
     {forest.length > 0 && <div className="table-tools">
       {focus !== undefined ? <>
-        <button onClick={() => changeView('table')} aria-label={back}><HudIcon name="back" /></button>
+        <button ref={backButton} onClick={() => changeView('table')} aria-label={back}><HudIcon name="back" /></button>
         <button className="tree-step" aria-label={zh ? '上一棵树' : 'Previous tree'} disabled={focus === 0} onClick={() => changeView(focus - 1)}>‹</button>
         {places.length > 0 && next !== focus ? <button className="table-next"
           aria-label={(zh ? '下一棵可放置的树' : 'Next available tree') + ' · ' + places.length}
@@ -147,12 +166,16 @@ export default function CardForest({ forest, selected, placement, available, onP
         </span>}
         {overview ? <label className="table-search">
           <HudIcon name="search" />
-          <input type="search" placeholder={zh ? '树木或物种' : 'Tree or species'} aria-label={zh ? '查找树木或物种' : 'Find tree or species'}
+          <input ref={searchBox} type="search" placeholder={zh ? '树木或物种' : 'Tree or species'} aria-label={zh ? '查找树木或物种' : 'Find tree or species'}
             value={query} onChange={e => setQuery(e.target.value)}
             onKeyDown={e => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && hits.length === 1) changeView(hits[0].i);
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && hits.length === 1) {
+                // The search input is replaced by a focused Back button in this event.
+                e.preventDefault();
+                changeView(hits[0].i);
+              }
             }} />
-          {!!query && <small aria-live="polite">{hits.length}/{forest.length}</small>}
+          <small role="status" aria-atomic="true">{query && hits.length + '/' + forest.length}</small>
         </label> : <div className="table-zoom">
           <button aria-label={zh ? '缩小' : 'Zoom out'} disabled={plot <= 94} onClick={() => setManual(Math.max(94, plot / 1.24))}>−</button>
           <button title={automatic} aria-label={automatic} onClick={() => setManual(undefined)}>
@@ -162,7 +185,7 @@ export default function CardForest({ forest, selected, placement, available, onP
             onClick={() => setManual(Math.min(420, plot * 1.24))}>+</button>
         </div>}
       </>}
-      <button className="table-overview" aria-pressed={overview} onClick={() => changeView(overview ? 'table' : 'overview')}>
+      <button ref={toggle} className="table-overview" aria-pressed={overview} onClick={event => changeView(overview ? 'table' : 'overview', event.detail === 0)}>
         <HudIcon name={overview ? 'back' : 'overview'} />{overview ? back : all}
       </button>
     </div>}

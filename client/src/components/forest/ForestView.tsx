@@ -1,8 +1,9 @@
 import { getCardArtwork } from '../cardArtwork';
 import ForestMap from './ForestMap';
+import { InspectionArt } from '../CardDetails';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
-import { translateCardText, translateSpeciesName } from '../../data/cardTranslations.zh-CN';
+import { translateCardText, speciesLabel } from '../../data/cardTranslations.zh-CN';
 import { useI18n } from '../../i18n';
 import { compose, half, slots, heightOf, offset, plot, type Slot, type Figure, type ViewMode } from './composition';
 import Scene from './Scene';
@@ -27,7 +28,7 @@ export interface ForestViewProps {
 function ForestView({forest, selected, placement, available, onPlace, onPlant, plantLabel, onFailed, readOnly, free, practice, navigation, winter}: ForestViewProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
-  const label = (name: string) => zh ? translateSpeciesName(name) : name;
+  const label = (name: string) => speciesLabel(name, zh);
   const visit = navigation?.visit;
   const mapTrigger = useRef<HTMLButtonElement>(null);
   const [focus, setFocus] = useState(() => {
@@ -185,7 +186,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
     </div>
     {target && original && (species || tree?.isSapling) && <aside className="species-info" data-zoom={close}>
       <button className="info-close" aria-label={t('closeDetails')} onClick={()=>inspect()}>×</button>
-      {(!tree.isSapling || item) && <div className="original-card" style={getCardArtwork(original)}/>}
+      {(!tree.isSapling || item) && <InspectionArt className="original-card" artwork={getCardArtwork(original)} slot={side} />}
       <strong>{side && species ? label(species.name) : title}</strong>
       {group && group.length>1 && <div>{group.map((g,i)=><button key={i} aria-pressed={g===item} onClick={()=>inspect(String(g.card.cardId),close)}>{i+1}</button>)}</div>}
       {species && (!tree.isSapling || item) && <>

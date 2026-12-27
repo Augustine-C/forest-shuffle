@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { PlacedTree } from '../../../../shared/types';
+import { matchesSpecies } from '../../data/species';
 import { slots, type Figure, type Slot } from './composition';
 
 interface MapProps {
@@ -45,8 +46,8 @@ export default function ForestMap({forest,trigger,trees,figures,index,label,trav
       names.set(title,(names.get(title) ?? 0)+1);
     }
     const occupants = [...names].map(([name,n])=>n>1 ? name+' ×'+n : name).join(' · ');
-    const matches = (!filter || !available || host.eligible) && [name,occupants,host.name,host.title,...residents.flatMap(f=>[f.name,f.title])].join(' ')
-      .toLowerCase().includes(query.trim().toLowerCase());
+    const matches = (!filter || !available || host.eligible) && (!query ||
+      [host, ...residents].some(figure => matchesSpecies(figure.name, query)));
     return { host, i, name, occupants, matches };
   });
   const matches = places.filter(p => p.matches);
@@ -91,8 +92,16 @@ export default function ForestMap({forest,trigger,trees,figures,index,label,trav
         <input type="search" aria-label={zh?'查找树木或物种':'Find a tree or species'}
           placeholder={zh?'查找树木或物种':'Find a tree or species'} value={query}
           onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{
-            if (e.key==='Enter' && matches.length===1) travel(matches[0].i);
-            if (e.key==='Escape' && !query) travel(index);
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'Enter' && matches.length === 1) {
+              e.preventDefault();
+              travel(matches[0].i);
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              if (query) setQuery('');
+              else travel(index);
+            }
           }}/>
         <div className="map-results" ref={results}>
           {!matches.length && <p>{zh?'这片森林里没有找到。':'No matches in this forest.'}</p>}
@@ -106,7 +115,9 @@ export default function ForestMap({forest,trigger,trees,figures,index,label,trav
       </div>
     </div>
     <footer>
-      <span>{available ? zh?'金色代表可用位置':'Gold marks available slots' : zh?'点击树木前往 · 实心圆代表已有物种':'Choose a tree to visit · Dots show occupants'}</span>
+      <span role="status" aria-atomic="true">{query || filter
+        ? (zh ? '匹配 ' + matches.length + ' / ' + trees.length + ' 棵树' : 'Matching trees · ' + matches.length + '/' + trees.length)
+        : available ? zh?'金色代表可用位置':'Gold marks available slots' : zh?'点击树木前往 · 实心圆代表已有物种':'Choose a tree to visit · Dots show occupants'}</span>
       <button onClick={()=>scale(.8)} aria-label={zh?'缩小地图':'Zoom map out'}>−</button>
       <button onClick={()=>{setZoom(1);setPan([0,0]);}}>{zh?'全图':'Fit'}</button>
       <button onClick={()=>scale(1.25)} aria-label={zh?'放大地图':'Zoom map in'}>+</button>

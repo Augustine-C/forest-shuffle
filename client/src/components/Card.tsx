@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EnhancedCard, SpeciesData, TreeSymbol } from '../../../shared/types';
+import { half, type Slot } from '../../../shared/slots';
 import { getCardArtwork } from './cardArtwork';
 import { useI18n } from '../i18n';
-import { translateCardTag, translateCardText, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
-import CardDetails from './CardDetails';
+import { translateCardTag, translateCardText, speciesLabel, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
+import CardDetails, { InspectionArt } from './CardDetails';
 import GameIcon from './GameIcon';
 import { iconForTag, iconForTreeSymbol } from './gameIconData';
 
@@ -21,10 +22,11 @@ interface CardProps {
     selectedSpeciesIndex?: number;
     onClick?: () => void;
     preview?: boolean;
-    slot?: 'top' | 'bottom' | 'left' | 'right';
+    slot?: Slot;
 }
 
 interface TooltipProps {
+    slot?: Slot;
     artwork?: ReturnType<typeof getCardArtwork>;
     species: { name: string; speciesData: SpeciesData; treeSymbol?: TreeSymbol };
     cardId: number;
@@ -39,7 +41,7 @@ interface TooltipPosition {
     top: number;
 }
 
-function TooltipPortal({ species, cardId, deck, anchorRect, artwork, onMouseEnter, onMouseLeave }: TooltipProps) {
+function TooltipPortal({ slot, species, cardId, deck, anchorRect, artwork, onMouseEnter, onMouseLeave }: TooltipProps) {
     const { language, t } = useI18n();
     const tooltipRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState<TooltipPosition | null>(null);
@@ -99,10 +101,10 @@ function TooltipPortal({ species, cardId, deck, anchorRect, artwork, onMouseEnte
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
         >
-            {artwork && <div className="preview-art" style={artwork} />}
+            {artwork && <InspectionArt className="preview-art" artwork={artwork} slot={slot} />}
             <div className="tooltip-copy">
                 <div className="tooltip-header">
-                    {language === 'zh-CN' ? translateSpeciesName(species.name) : species.name} <span className="tooltip-id">#{cardId}</span>
+                    {speciesLabel(species.name, language === 'zh-CN')} <span className="tooltip-id">#{cardId}</span>
                 </div>
                 <div className="tooltip-meta">
                     <span className="tooltip-cost">{t('cost')}: {species.speciesData.cost}</span>
@@ -153,7 +155,9 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
     const inspect = (index: number) => {
         hideDescription();
         clearDescriptionTimer();
-        setReading(slot === 'bottom' || slot === 'right' ? 1 : index);
+        // A long press can open the dialog before the browser gives the card focus.
+        cardRef.current?.focus({ preventScroll: true });
+        setReading(slot ? half(slot) : index);
     };
     const press = useRef<{ x: number; y: number } | null>(null);
     const suppressTap = useRef(false);
@@ -231,25 +235,18 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
         slot ? `in-slot slot-${slot}` : ''
     ].join(' ');
 
-    // Determine which species to show if in a slot
-    let visibleSpecies = card.species;
-    let forceSelectedIdx: number | undefined = selectedSpeciesIndex;
-
-    if (slot) {
-        if (slot === 'top' || slot === 'left') {
-            visibleSpecies = [card.species[0]];
-            forceSelectedIdx = 0;
-        } else if (slot === 'bottom' || slot === 'right') {
-            visibleSpecies = [card.species[1]];
-            forceSelectedIdx = 0; // It's a new 1-length array
-        }
-    }
+    const visibleSpecies = slot ? [card.species[half(slot)]] : card.species;
+    const forceSelectedIdx = slot ? 0 : selectedSpeciesIndex;
+    const label = visibleSpecies.map(species => speciesLabel(species.name, language === 'zh-CN')).join(' / ');
+    const inspectHint = language === 'zh-CN' ? '按 I 或长按查看卡牌' : 'Press I or hold to inspect';
 
     return <>
         <div
             className={classNames}
             data-card-id={card.cardId}
             aria-keyshortcuts={preview ? 'i' : undefined}
+            aria-description={preview && onClick ? inspectHint : undefined}
+            aria-haspopup={preview && !onClick ? 'dialog' : undefined}
             onClick={(onClick || preview) ? event => {
                 if (suppressTap.current && event.detail !== 0) return;
                 clearDescriptionTimer();
@@ -281,12 +278,13 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                 }
             } : undefined}
             ref={cardRef}
-            style={artworkStyle}
+            style={slot ? undefined : artworkStyle}
             role={onClick || preview ? 'button' : undefined}
             aria-pressed={onClick && preview && (isSelected !== undefined || isCostSelected !== undefined) ? Boolean(isSelected || isCostSelected) : undefined}
             tabIndex={onClick || preview ? 0 : undefined}
             onKeyDown={onClick || preview ? (event) => {
-                if (preview && event.key.toLowerCase() === 'i' && !event.ctrlKey && !event.metaKey) {
+                if (event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return;
+                if (preview && event.key.toLowerCase() === 'i') {
                     event.preventDefault();
                     inspect(selectedSpeciesIndex ?? 0);
                     return;
@@ -296,8 +294,9 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                     if (!event.repeat) { if (onClick) onClick(); else inspect(0); }
                 }
             } : undefined}
-            aria-label={(preview && !onClick ? (language === 'zh-CN' ? '查看 ' : 'Inspect ') : '') + (card.species.map(species => language === 'zh-CN' ? translateSpeciesName(species.name) : species.name).join(' / ') || `${t('winterCard')} ${card.cardId}`)}
+            aria-label={(preview && !onClick ? (language === 'zh-CN' ? '查看 ' : 'Inspect ') : '') + (label || `${t('winterCard')} ${card.cardId}`)}
         >
+            {slot && artworkStyle && <div className="slot-art" style={artworkStyle} aria-hidden="true" />}
             {!artworkStyle && !slot && <div className="card-id">#{card.cardId}</div>}
             <div className="card-inner">
                 {visibleSpecies.map((s, idx) => (
@@ -321,7 +320,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                         {!artworkStyle && (
                             <div className="protrusion-info">
                                 <div className="card-header">
-                                    <span className="name">{language === 'zh-CN' ? translateSpeciesName(s.name) : s.name}</span>
+                                    <span className="name">{speciesLabel(s.name, language === 'zh-CN')}</span>
                                     <span className="cost">{s.speciesData.cost}</span>
                                 </div>
                                 {s.treeSymbol && (
@@ -335,6 +334,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
 
                         {hoveredIndex === idx && (
                             <TooltipPortal
+                                slot={slot}
                                 species={s}
                                 artwork={preview ? artworkStyle : undefined}
                                 cardId={card.cardId}
@@ -349,7 +349,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
             </div>
         </div>
         {reading !== undefined && createPortal(
-            <CardDetails card={card} side={reading} close={() => setReading(undefined)} />, document.body
+            <CardDetails slot={slot} card={card} side={reading} close={() => setReading(undefined)} />, document.body
         )}
     </>;
 }

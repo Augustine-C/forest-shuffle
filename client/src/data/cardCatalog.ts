@@ -1,24 +1,8 @@
-import cardsDataJson from '../../../server/src/game/data/cardsData.json';
-import speciesDataJson from '../../../server/src/game/data/speciesData.json';
-import type { CardData, EnhancedCard, SpeciesData } from '../../../shared/types';
+import cardsDataJson from '../../../server/src/game/data/cardsData.json' with { type: 'json' };
+import type { CardData, EnhancedCard } from '../../../shared/types';
+import { speciesDataFor } from './species.ts';
 
 const cardsData = cardsDataJson as Record<string, CardData>;
-const speciesData = speciesDataJson as Record<string, SpeciesData>;
-const normalizeSpeciesKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-
-const speciesByNormalizedKey = Object.entries(speciesData).reduce<Record<string, SpeciesData>>(
-  (index, [key, species]) => {
-    index[normalizeSpeciesKey(key)] = species;
-    return index;
-  },
-  {}
-);
-
-const getSpeciesData = (name: string) => {
-  const data = speciesData[name] ?? speciesByNormalizedKey[normalizeSpeciesKey(name)];
-  if (!data) throw new Error(`Missing species data for ${name}`);
-  return data;
-};
 
 export const cardCatalog: EnhancedCard[] = Object.entries(cardsData)
   .map(([cardId, cardData]) => ({
@@ -30,7 +14,7 @@ export const cardCatalog: EnhancedCard[] = Object.entries(cardsData)
       .filter(Boolean)
       .map((name, index) => ({
         name,
-        speciesData: getSpeciesData(name),
+        speciesData: speciesDataFor(name),
         treeSymbol: cardData.tree_symbol?.[index]
       })),
     isWinterCard: cardData.type === 'wCard',

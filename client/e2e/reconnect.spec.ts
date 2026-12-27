@@ -61,6 +61,7 @@ test('a real disconnect restores the second draw and only the changed summary is
     });
     host.conn.close();
     await rejoined;
+    await expect(page.getByText('Reconnected. Game synced.')).toBeVisible();
     await expect(draw).toBeEnabled();
     await expect(page.getByText('Draw 2/2', { exact: true })).toBeVisible();
     expect(server.persistence.loadGame(roomCode)!.game.revision).toBe(1);

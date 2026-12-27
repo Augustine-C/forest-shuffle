@@ -1,5 +1,5 @@
 import type { PendingMoleOrder, PendingPaidCardPlays, Player } from '../../../shared/types';
-import { translateSpeciesName } from '../data/cardTranslations.zh-CN';
+import { speciesLabel } from '../data/cardTranslations.zh-CN';
 import { useI18n } from '../i18n';
 import './MoleActions.css';
 
@@ -15,12 +15,14 @@ export default function MoleActions({ action, player, choose }: MoleActionsProps
   const directions = zh ? { top: '上方', bottom: '下方', left: '左侧', right: '右侧' }
     : { top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right' };
   const label = (name: string, treeIndex: number, slot: keyof typeof directions | undefined, bonus: boolean) =>
-    (zh ? translateSpeciesName(name) : name) + ' · #' + (treeIndex + 1)
+    speciesLabel(name, zh) + ' · #' + (treeIndex + 1)
     + (slot ? ' ' + directions[slot] : '') + (bonus ? ' · ' + t('bonus') : '');
 
   if (action.kind === 'chooseMoleCard') {
     return <section className="mole-actions" aria-label={t('moleOrder')}>
       <strong>{t('moleOrder')}</strong>
+      <span>{zh ? '还剩 ' + action.choices.length + ' 张，最后一张自动进入结算'
+        : action.choices.length + ' left · The last card is selected automatically'}</span>
       <div>
         {action.choices.map(choice => <button key={choice.id} className="action-btn" onClick={() => choose(choice.id)}>
           {label(choice.cardName, choice.treeIndex, choice.slot, choice.bonusActive)}

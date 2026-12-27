@@ -12,8 +12,15 @@ export default function FieldPanel({ title, children, onClose, kind = '' }: {
   const { language } = useI18n();
   useLayoutEffect(() => {
     const dialog = node.current!;
+    const opener = document.activeElement;
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      // Some browsers lose focus when React removes an open dialog.
+      if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
   }, []);
   return <dialog className={'field-panel ' + kind} ref={node} aria-label={title}
     onKeyDown={e => e.stopPropagation()}

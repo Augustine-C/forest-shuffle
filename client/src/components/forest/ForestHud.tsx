@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { EnhancedCard } from '../../../../shared/types';
 import { useI18n } from '../../i18n';
 import Card from '../Card';
@@ -73,6 +73,35 @@ type HandProps = {
   trays?: { clearing: ReactNode; requireHand: boolean };
 };
 
+// Keep keyboard travel in the dock independent of camera and table shortcuts.
+function navigateCards(event: ReactKeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      event.nativeEvent.isComposing || !(event.target instanceof HTMLElement)) return;
+  const card = event.target.closest<HTMLElement>('.card[role=button]');
+  const row = card?.closest<HTMLElement>('.hud-fan, .clearing-list');
+  if (!card || !row) return;
+  const items = Array.from(row.querySelectorAll<HTMLElement>('.card[role=button]'));
+  const current = items.indexOf(card);
+  let next: HTMLElement | undefined;
+  switch (event.key) {
+    case 'ArrowLeft': next = items[current - 1]; break;
+    case 'ArrowRight': next = items[current + 1]; break;
+    case 'Home': next = items[0]; break;
+    case 'End': next = items[items.length - 1]; break;
+    case 'ArrowUp':
+    case 'ArrowDown': {
+      const target = event.key === 'ArrowUp' ? '.clearing-list' : '.hud-fan';
+      if (row.matches(target)) break;
+      const other = event.currentTarget.querySelectorAll<HTMLElement>(target + ' .card[role=button]');
+      next = other[Math.min(current, other.length - 1)];
+      break;
+    }
+    default: return;
+  }
+  event.preventDefault();
+  next?.focus();
+}
+
 export function HandDock({ cards, selected, payments, speciesIndex, onPick, canPick, busy, matches, goal, mode, onMode, controls, actions, trays }: HandProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
@@ -133,7 +162,7 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, canP
     hidden: zh ? '隐藏手牌' : 'Hide hand',
   };
 
-  return <footer className="hud-dock" ref={dock} aria-busy={busy} inert={busy}>
+  return <footer className="hud-dock" ref={dock} onKeyDown={navigateCards} aria-busy={busy} inert={busy}>
     {actions && <div className="hud-actions" aria-live="polite">{actions}</div>}
     {trays?.clearing}
     {handVisible && <section className="my-hand hand-cards hud-fan" aria-label={t('myHand', { count })}
@@ -184,6 +213,6 @@ export function ViewSwitch({ flat, failed, toggle }: { flat: boolean; failed: bo
     : flat ? (zh ? '3D 森林' : '3D forest') : (zh ? '卡牌视图' : 'Card view');
   return <button className="hud-control view-mode" disabled={failed} aria-label={label} title={label} onClick={toggle}>
     <HudIcon name={flat ? 'forest' : 'cards'} />
-    <span className={failed ? '' : 'hud-wide'}>{label}</span>
+    <span className="hud-wide">{label}</span>
   </button>;
 }

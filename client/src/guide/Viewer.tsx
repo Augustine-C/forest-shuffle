@@ -52,6 +52,9 @@ export default function Viewer({ entry, compact = false }: { entry: Entry; compa
   return <section className="specimen" data-compact={compact} aria-label={zh ? '3D 模型' : '3D model'}>
     <div className="studio" data-habitat={entry.appearances[0]?.card.deck ?? 'basic'}>
       <canvas ref={canvas} aria-label={entryName(entry, zh) + (zh ? '的 3D 模型' : ' in 3D')} />
+      {error && <div aria-hidden="true" className={`thumb ${entry.type} half-${entry.side}`}>
+        <div style={entry.art} />
+      </div>}
       {!ready && <p role="status">{error === 'gpu' ? (zh ? '请启用 WebGL 查看模型。' : 'Enable WebGL for 3D.')
         : error ? (zh ? '模型加载失败。' : 'Model unavailable.') : (zh ? '正在加载模型…' : 'Loading model…')}</p>}
       {ready && <div className="motion">

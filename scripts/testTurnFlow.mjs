@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { buildBook, exampleCards } from '../client/src/components/rulesBook.ts';
 import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
 import { inviteCode, myTurn, pastedCode, roomMessage } from '../client/src/components/roomFlow.ts';
-import { bonusHint, bonusPayments, eligibleSpecies, latestAction, paymentHint, standings, toggleClearingCard, turnHint } from '../client/src/components/turnFlow.ts';
+import { bonusHint, bonusPayments, eligibleSpecies, latestAction, matchingPayment, paymentHint, standings, toggleClearingCard, turnHint } from '../client/src/components/turnFlow.ts';
 
 assert.match(turnHint(0, 0, false), /^Draw 2 from the deck$/);
 assert.match(turnHint(6, 2, true), /从牌库或空地抽 2 张/);
@@ -54,6 +54,14 @@ assert.equal(eligibleSpecies(owl, { eligibleTag: 'Bird' }), true);
 assert.equal(eligibleSpecies(fox, { eligibleSpecies: 'red fox' }), true);
 assert.deepEqual(bonusPayments(hand, split, 1), [2, 3]);
 assert.equal(bonusPayments(hand, split, 0), undefined);
+const matches = bonusPayments(hand, split, 1);
+assert.deepEqual(matchingPayment(matches, [], 2), [2, 3]);
+assert.deepEqual(matchingPayment(matches, [3], 2), [3, 2]);
+assert.deepEqual(matchingPayment([2, 3, 5], [5], 2), [5, 2]);
+assert.equal(matchingPayment(matches, [4], 2), undefined, 'preserve mismatched manual picks');
+assert.equal(matchingPayment(matches, [2, 3], 2), undefined);
+assert.equal(matchingPayment(matches, [], 3), undefined);
+assert.equal(matchingPayment(undefined, [], 0), undefined);
 
 const player = { id: 'a', name: 'Alice' };
 const others = [{ id: 'b', name: 'Bob' }, { id: 'c', name: 'Carol' }];

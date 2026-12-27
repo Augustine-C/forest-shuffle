@@ -39,19 +39,19 @@ export default function AuthScreen({ onAuthenticated, onPractice }: Props) {
     if (busy) return;
     const body = Object.fromEntries(new FormData(event.currentTarget));
     if (registering && !/^[a-z0-9_.-]{3,32}$/i.test(String(body.username).trim())) {
-      setError(usernameHint);
+      setError('Invalid username');
       return;
     }
     setBusy(true);
     setError('');
     try {
       const result = await apiRequest<{ account: AccountProfile }>(registering ? '/api/auth/register' : '/api/auth/login', {
-        method: 'POST', body: JSON.stringify(body),
+        method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
       });
       onAuthenticated(result.account);
     } catch (caught) {
       const message = (caught as Error).message;
-      setError(accountMessage(message, zh));
+      setError(message);
       setBusy(false);
     }
   };
@@ -86,7 +86,7 @@ export default function AuthScreen({ onAuthenticated, onPractice }: Props) {
           </svg>
         </button>
       </div>
-      {error && <p className="account-error" role="alert">{error}</p>}
+      {error && <p className="account-error" role="alert">{error === 'Invalid username' ? usernameHint : accountMessage(error, zh)}</p>}
       <button className="account-primary" disabled={busy}>
         {busy ? (zh ? registering ? '正在创建账号…' : '正在登录…' : registering ? 'Creating account…' : 'Signing in…') : registering ? (zh ? '注册并进入' : 'Create account') : (zh ? '登录' : 'Sign in')}
         <HudIcon name="back" />

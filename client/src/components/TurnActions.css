@@ -1,0 +1,31 @@
+.game-board .hud-price .draft-label {
+  display: inline-block;
+  margin-inline-end: .55em;
+  padding: .2em .55em;
+  border-radius: .75em;
+  background: #ffd9811c;
+  font: 650 .76rem/1.35 system-ui;
+  vertical-align: middle;
+}
+
+.game-board .ability-progress,
+.game-board .mole-actions > span {
+  font-size: .84em;
+  color: var(--honey);
+}
+
+.game-board .turn-submitting {
+  position: absolute;
+  bottom: calc(var(--dock-height) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  padding: .5rem 1rem;
+  color: var(--honey);
+  background: var(--panel);
+  border-radius: 1.25rem;
+  pointer-events: none;
+  animation: show-submit 0s .25s backwards;
+}
+
+@keyframes show-submit { from { visibility: hidden; } }

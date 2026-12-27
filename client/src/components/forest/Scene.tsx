@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject, type ReactNode } from 'react';
-import { translateSpeciesName } from '../../data/cardTranslations.zh-CN';
+import { speciesLabel } from '../../data/cardTranslations.zh-CN';
 import { useI18n } from '../../i18n';
 import type { CameraBookmark, Figure, View } from './composition';
 import type { createRenderer } from './renderer';
@@ -30,7 +30,7 @@ export default function Scene({ figures, cover = false, suspended = false, child
     const el = tooltip.current;
     el.hidden = !title;
     if (!title) return;
-    el.textContent = zh ? translateSpeciesName(title) : title;
+    el.textContent = speciesLabel(title, zh);
     el.style.left = Math.max(6,Math.min(x-el.offsetWidth/2,window.innerWidth-el.offsetWidth-6))+'px';
     el.style.top = Math.max(8,y-el.offsetHeight-14)+'px';
   });

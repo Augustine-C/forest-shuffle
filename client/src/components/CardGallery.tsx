@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CardOrientation, DeckType, EnhancedCard } from '../../../shared/types';
 import { cardCatalog } from '../data/cardCatalog';
+import { matchesSpecies } from '../data/species';
 import { getCardArtwork } from './cardArtwork';
 import { useI18n } from '../i18n';
 import { entryFor, entryName, groupLabel, groups } from '../guide/entries';
@@ -111,7 +112,7 @@ export default function CardGallery({ onBack, onOpenRules }: GalleryProps) {
     const side = card.species.findIndex(species => {
       const entry = entryFor(species.name);
       if (!entry || (group !== 'all' && entry.group !== group)) return false;
-      return byNumber || [entry.name, entry.chinese, species.name].some(name => name.toLowerCase().includes(query));
+      return byNumber || matchesSpecies(species.name, query);
     });
     if (side < 0 && !(card.isWinterCard && group === 'all' && (byNumber || 'winter 冬季卡'.includes(query)))) continue;
     const key = artworkKey(card);

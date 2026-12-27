@@ -2,7 +2,7 @@
 
 ## Enter and resume a room
 
-[App.tsx](../../client/src/App.tsx) connects the shared socket after authentication. Creating a room establishes the host. Joining uses the invite code. Opening an existing room restores the player's seat. On reconnect, the app sends `open_game` for the current room. It never replays the previous move.
+[App.tsx](../../client/src/App.tsx) connects the shared socket after authentication. Creating a room establishes the host. Joining uses the invite code. Opening an existing room restores the player's seat. On reconnect, the app sends `open_game` for the current room. It never replays the previous move. `SessionNotice` distinguishes connecting, restoring, failure and success. Announce recovery only after receiving the requested room state, lobby players or account list. Translate server errors at display time so changing language keeps the recovery action available.
 
 `game_joined` sets the room, seat and status. A lobby receives `player_list_update`. For play and results, `game_start` supplies `{ gameState }` and `game_state_update` supplies the next state directly. The [account list](../shared/README.md#account-lists) receives one summary for each changed room. See [room lifecycle](../server/README.md#room-and-action-lifecycle).
 
@@ -18,6 +18,8 @@ Invites preserve the browser origin and port. On loopback, replace the hostname 
 | Play | Preview the tree or select the slot and split half. Choose payment cards and confirm `play_card`. A face-down sapling has no attachment target or payment. |
 | Follow up | Match the pending action to the local seat. Free and paid plays use `play_pending_card` and `play_pending_paid_card`. Other choices use `resolve_pending_action`. |
 | Undo a draft | Back or Escape unwinds the latest unconfirmed step. Cancel clears the preview. Let open dialogs and the map handle Escape first. |
+
+Selecting matching symbols only fills the payment draft. Preserve existing choices, show the count and bonus eligibility, and allow undo before explicit confirmation. After a pointer selects matches, disable the replacement confirmation button for 400 ms to prevent a double tap. Keyboard selection moves focus directly to confirmation. Block repeated activation during submission, including a held Enter key when focus moves to a follow-up choice.
 
 Online sends carry the current revision and lock repeated submissions. A newer revision invalidates stale selections. Show the player what changed before they choose again. Lessons use `lesson.submit` locally. Keep both paths aligned with [engine resolution](../server/game.md).
 

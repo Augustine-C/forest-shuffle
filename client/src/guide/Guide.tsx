@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LanguageSwitcher, useI18n } from '../i18n';
 import { getCardArtwork } from '../components/cardArtwork';
 import { entries, groups, type Entry, groupLabel, entryName } from './entries';
+import { matchesSpecies } from '../data/species';
 import Viewer from './Viewer';
 import CardNotes from './CardNotes';
 import './style.css';
@@ -49,9 +50,10 @@ export default function Guide() {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const browse = useRef<HTMLButtonElement>(null);
   const matching = entries.filter(item => (!filter || item.group === filter)
-    && [item.name, item.chinese, item.key, item.group, groupLabel(item.group, true), item.deck, groupLabel(item.deck, true)]
-      .join(' ').toLowerCase().includes(search.toLowerCase().trim()));
+    && (matchesSpecies(item.key, search) || [item.group, groupLabel(item.group, true), item.deck, groupLabel(item.deck, true)]
+      .some(label => label.toLowerCase().includes(search.toLowerCase().trim()))));
 
   useEffect(() => {
     const update = () => {
@@ -59,7 +61,12 @@ export default function Guide() {
       window.scrollTo(0, 0);
     };
     const dismiss = () => setOpen(false);
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || !compact.matches) return;
+      if (event.target instanceof HTMLInputElement && event.target.value) return;
+      dismiss();
+      browse.current?.focus({ preventScroll: true });
+    };
     const compact = matchMedia('(max-width: 810px)');
     compact.addEventListener('change', dismiss);
     window.addEventListener('hashchange', update);
@@ -84,13 +91,13 @@ export default function Guide() {
     <header>
       <a href="/">← {zh ? '返回游戏' : 'Back to game'}</a>
       <span><img alt="" src="/grove.svg" draggable={false} />Forest Shuffle</span>
-      <button className="browse" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? (zh ? '关闭' : 'Close') : (zh ? '浏览物种' : 'Species')}</button>
+      <button ref={browse} className="browse" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? (zh ? '关闭' : 'Close') : (zh ? '浏览物种' : 'Species')}</button>
       <LanguageSwitcher />
     </header>
     <div className="layout">
       <nav className={open ? 'open' : ''} aria-label={zh ? '物种列表' : 'Species index'}>
         <div className="filters">
-          <h1>{zh ? '物种图鉴' : 'Field guide'} <span>{matching.length}</span></h1>
+          <h1>{zh ? '物种图鉴' : 'Field guide'} <span role="status">{matching.length}</span></h1>
           <input aria-label={zh ? '搜索物种' : 'Search species'} placeholder={zh ? '搜索物种…' : 'Search species…'} type="search" value={search}
             onChange={e => { setSearch(e.target.value); list.current?.scrollTo(0,0); }} />
           <select aria-label={zh ? '筛选类别' : 'Filter by type'} value={filter}

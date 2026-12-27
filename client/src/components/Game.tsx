@@ -1,5 +1,5 @@
 import { canOccupySlot } from '../../../server/src/game/placement';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { socket } from '../services/socket';
 import Card from './Card';
 import FieldPanel from './FieldPanel';
@@ -20,15 +20,16 @@ import type {
     ScoreBreakdownItem
 } from '../../../shared/types';
 import { LanguageSwitcher, useI18n } from '../i18n';
-import { translateCardTag, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
+import { translateCardTag, speciesLabel, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
 import GameIcon from './GameIcon';
 import TurnFeedback, { Journal } from './TurnFeedback';
 import type { TurnEvent, TurnPayload } from '../../../server/src/game/lessons';
 import type { LessonControls } from './ForestLessons';
 import type { RulesContext } from './RulesPage';
 import WinterResults from './WinterResults';
-import { bonusHint, bonusPayments, eligibleSpecies, paymentHint, toggleClearingCard, turnHint } from './turnFlow';
+import { bonusHint, bonusPayments, eligibleSpecies, matchingPayment, paymentHint, toggleClearingCard, turnHint } from './turnFlow';
 import { iconForDeck, iconForTreeSymbol } from './gameIconData';
+import './TurnActions.css';
 
 interface SelectedPlacement {
     treeIndex: number;
@@ -57,7 +58,30 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const [syncHint, setSyncHint] = useState('');
     const [request, setRequest] = useState<SerializedGameState>();
     const [sapling, setSapling] = useState(false);
+    const submitting = !lesson && request === gameState;
     const locked = request === gameState || !connected;
+    const keyboardSubmit = useRef(false);
+    const focusConfirmation = useRef(false);
+    const [matchTap, setMatchTap] = useState<number>();
+    useEffect(() => {
+        if (matchTap === undefined) return;
+        // On narrow screens Confirm can appear under the same finger as Select matches.
+        const timer = window.setTimeout(() => setMatchTap(undefined), 400);
+        return () => window.clearTimeout(timer);
+    }, [matchTap]);
+    const board = useRef<HTMLElement>(null);
+    useEffect(() => {
+        // The busy dock is inert and loses focus during the round trip. On
+        // keyboard submissions, continue at the next actionable choice.
+        if (locked || !keyboardSubmit.current) return;
+        keyboardSubmit.current = false;
+        if (document.activeElement !== document.body) return;
+        const actions = board.current?.querySelector('.hud-actions');
+        const next = actions?.querySelector<HTMLElement>('input:enabled, .primary:enabled')
+            ?? actions?.querySelector<HTMLElement>('button:enabled')
+            ?? board.current?.querySelector<HTMLElement>('.hud-draw:enabled, .my-hand [aria-pressed]');
+        next?.focus();
+    }, [locked]);
     const [clearingCardIds, setClearingCardIds] = useState<number[]>([]);
     const [mode, setMode] = useState<HandMode>('fan');
     const [panel, setPanel] = useState<'players' | 'menu' | 'score' | 'cave' | 'hand' | 'leave'>();
@@ -109,6 +133,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             return;
         }
         if (!socket.connected) return;
+        keyboardSubmit.current = Boolean(document.activeElement?.matches(':focus-visible'));
         setRequest(gameState);
         socket.emit(event, { ...payload, revision: gameState.revision });
     };
@@ -132,7 +157,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const clearing = requireClearing || (clearingOpen ?? gameState.clearing.length > 0);
     const visibleMode = requireHand && mode === 'hidden' ? 'fan' : mode;
     const deckLabel = (deck: string) => deck === 'edge' ? t('edge') : deck === 'alpine' ? t('alpine') : t('baseGame');
-    const speciesName = (name: string | undefined) => language === 'zh-CN' && name ? translateSpeciesName(name) : name ?? '';
+    const speciesName = (name: string | undefined) => name ? speciesLabel(name, zh) : '';
 
     const scoreItemTitle = (item: ScoreBreakdownItem) => {
         if (item.kind === 'butterflySet') return t('butterflySet', { number: item.setNumber });
@@ -151,7 +176,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     };
 
     const freePlayLabel = ({ eligibleSpecies: name, eligibleTag: tag }: PendingFreeCardPlay) => {
-        if (name) return zh ? '免费打出' + speciesName(name) : 'Play ' + name + ' for free';
+        if (name) return zh ? '免费打出' + speciesName(name) : 'Play ' + speciesName(name) + ' for free';
         if (tag) return zh ? '免费打出带「' + translateCardTag(tag) + '」符号的牌' : 'Play a card with the ' + tag + ' symbol for free';
         return zh ? '免费打出 1 张牌' : 'Play a card for free';
     };
@@ -370,6 +395,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const symbol = selectedCard?.species[selectedSpeciesIndex]?.treeSymbol;
     const matching = selectedCard && !showPlacement && !sapling && !freePlayPendingAction && !insufficient
         ? bonusPayments(myPlayer.hand, selectedCard, selectedSpeciesIndex) : undefined;
+    const suggestion = !lesson && matchingPayment(matching, costCardIds, effectiveCost);
     const enoughMatches = !!matching && matching.length >= effectiveCost;
     const allMatch = !!matching && costCardIds.every(id => matching.includes(id));
     const openSlots = showPlacement ? slots.filter(slot => myPlayer.forest.some(tree => canPlaceInSlot(tree, slot))) : [];
@@ -391,7 +417,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         return myPlayer.forest.some(tree => slots.some(slot => canPlaceInSlot(tree, slot, card)));
     };
     const freeCards = freePlayPendingAction && !selectedCard ? myPlayer.hand.filter(canPick).map(card => card.cardId) : undefined;
-    const freeChoice = Boolean(freeCards?.length);
+    const freeChoice = !!freeCards?.length;
     const idle = isMyTurn && !selectedCard && !pendingAction && !clearingPick && isViewingMyForest;
     const drawStep = drawSourceAction && !drawSourceAction.canCancel ? 2 : 1;
     const drawTotal = drawSourceAction ? drawStep - 1 + drawSourceAction.remaining : Math.min(2, 10 - myPlayer.hand.length);
@@ -458,7 +484,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 <span className="step-count">{clearingCardIds.length}/{clearingPendingAction.count}</span>
                 <strong>{clearingCardIds.length === clearingPendingAction.count
                     ? zh ? '再点已选牌可取消' : 'Select again to undo'
-                    : zh ? '从空地选 ' + clearingPendingAction.count + ' 张牌' : 'Choose from the clearing'}</strong>
+                    : zh ? '从空地再选 ' + (clearingPendingAction.count - clearingCardIds.length) + ' 张'
+                    : 'Choose ' + (clearingPendingAction.count - clearingCardIds.length) + ' more from the clearing'}</strong>
                 <button className="action-btn primary" disabled={clearingCardIds.length !== clearingPendingAction.count}
                     onClick={() => handlePendingAction(false)}>
                     {clearingPendingAction.destination === 'cave' ? (zh ? '放入洞穴' : 'Move to cave') : t('takeIntoHand')}
@@ -473,7 +500,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         {isMyTurn && freePlayPendingAction && !selectedCard && (
             <div className="pending-action">
                 <strong>{freePlayLabel(freePlayPendingAction)}</strong>
-                <span>{freeChoice ? t('selectEligible') : (zh ? '没有可以放置的牌' : 'No legal play available')}</span>
+                <span>{freeChoice ? t('selectEligible') + ' · ' + (zh ? freeCards.length + ' 张可选' : freeCards.length + ' available') : (zh ? '没有可以放置的牌' : 'No legal play available')}</span>
                 {freeChoice && freePlayPendingAction.suppressEffectsAndBonus && detailed &&
                     <span>{zh ? '本次不触发效果或奖励' : 'No effect or bonus on this play'}</span>}
                 {freePlayPendingAction.optional && (
@@ -521,7 +548,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         )}
         {isMyTurn && triggeredDrawAction && (
             <div className="pending-action">
-                <strong>{zh ? '选一个效果抽 1 张' : 'Choose an effect to draw 1'}</strong>
+                <span className="step-count">{zh ? '剩余 ' + triggeredDrawAction.triggers.length + ' 次' : triggeredDrawAction.triggers.length + ' left'}</span>
+                <strong>{zh ? '选择效果，每次抽 1 张' : 'Choose an effect to draw 1'}</strong>
                 {triggeredDrawAction.triggers.map(trigger => (
                     <button
                         key={trigger.id}
@@ -540,7 +568,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             action={cardChoiceAction} choose={handleCardChoices} />}
         {isMyTurn && pendingAction && !myPendingAction && <span>{t('waitingPending')}</span>}
         {isMyTurn && selectedCard && isViewingMyForest && (sapling ? <>
-            <strong>{zh ? '背面朝上免费种下，不算树种，也不触发能力' : 'Plant face down for free. No tree species or abilities.'}</strong>
+            <strong>{zh ? '预览 · 树苗免费种下，无树种和能力' : 'Preview · Free sapling. No species or abilities.'}</strong>
             <button className="action-btn primary" onClick={lesson ? resetCardSelection : handlePlayCard}>
                 {lesson ? (zh ? '本课先选白桦' : 'Choose the birch instead')
                     : paidPlayPendingAction ? t('moleSapling') : zh ? '确认种树苗' : 'Plant sapling'}
@@ -548,7 +576,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             <button className="action-btn" onClick={stepBack}>{zh ? '返回选牌' : 'Back to card'}</button>
         </> : <>
             {showPlacement ? <div className="slot-guide">
-                <strong>{openSlots.length ? (zh ? '选高亮位置，打出对应的半张牌' : 'Choose a highlighted spot to play that half')
+                <strong>{openSlots.length ? (zh ? '预览 · 选高亮位置，确定打出哪一侧' : 'Preview · Choose a highlighted spot to pick a side')
                     : lesson ? (zh ? '本课先选高亮的白桦' : 'Select the highlighted birch for this lesson')
                     : freePlayPendingAction ? (zh ? '没有合适的位置，请换一张牌' : 'No matching spot. Choose another card.')
                     : !myPlayer.forest.length ? (zh ? '先种树，或把这张牌种成树苗' : 'Plant a tree first or use this card as a sapling')
@@ -560,7 +588,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             </div>
                 : <>
                     <div className="hud-price">
-                        <strong>{selectedName}{selectedPlacement && ' · #' + (selectedPlacement.treeIndex + 1) + ' ' + direction[selectedPlacement.slot]}</strong>
+                        <strong><span className="draft-label">{zh ? '预览' : 'Preview'}</span>{selectedName}{selectedPlacement && ' · #' + (selectedPlacement.treeIndex + 1) + ' ' + direction[selectedPlacement.slot]}</strong>
                         {(detailed || !hasEnoughPayment) && <span>
                             {freePlayPendingAction?.suppressEffectsAndBonus
                                 ? zh ? '免费打出，不触发这张牌的效果或奖励' : 'Free play. This card’s effect and bonus won’t apply.'
@@ -572,9 +600,24 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                             {bonusHint(zh ? translateTreeSymbol(symbol) : symbol, enoughMatches, allMatch, hasEnoughPayment, zh)}
                         </span>}
                     </div>
-                    {hasEnoughPayment ? <button className="action-btn primary" disabled={!canConfirm} onClick={handlePlayCard}>
+                    {effectiveCost > 0 && <span className="step-count">{t('cost')} {costCardIds.length}/{effectiveCost}</span>}
+                    {suggestion && <button className="action-btn" key="suggest" onClick={event => {
+                        focusConfirmation.current = event.detail === 0;
+                        setMatchTap(event.detail === 0 ? undefined : event.timeStamp);
+                        setCostCardIds(suggestion);
+                    }}>
+                        {zh ? '选齐匹配牌' : 'Select matches'}
+                    </button>}
+                    {hasEnoughPayment && <button className="action-btn primary" key="confirm"
+                        ref={node => {
+                            if (node && focusConfirmation.current) {
+                                focusConfirmation.current = false;
+                                node.focus();
+                            }
+                        }}
+                        disabled={!canConfirm || matchTap !== undefined} onClick={handlePlayCard}>
                         {playLabel}
-                    </button> : <span className="step-count">{t('cost')} {costCardIds.length}/{effectiveCost}</span>}
+                    </button>}
                 </>}
             {!selectedPlacement && !costCardIds.length && <button className="action-btn help-step" aria-label={t('rules')} onClick={() => onOpenRules(rulesContext)}>?</button>}
             {(selectedPlacement || costCardIds.length > 0) && <button className="action-btn" onClick={stepBack}>
@@ -653,7 +696,11 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             {cardNames(card)}
         </button>)}
     </div>;
-    return <CardHelp.Provider value={onOpenRules}><main className="game-board forest-play forest-hud" data-hand={visibleMode} data-lesson={lesson?.chapter}>
+    return <CardHelp.Provider value={onOpenRules}><main ref={board} className="game-board forest-play forest-hud" data-hand={visibleMode} data-lesson={lesson?.chapter}
+        onKeyDownCapture={event => {
+            // A held Enter must not activate the next ability when focus moves.
+            if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault();
+        }}>
         <HudHeader>
             <div className="hud-cluster">
                 {lesson ? <button className="learn-index" onClick={lesson.courses}>
@@ -740,6 +787,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         </FieldPanel>}
         {reading && <CardDetails card={reading.card} side={reading.side} close={() => setReading(undefined)} />}
         {journal && <Journal state={gameState} playerId={myPlayer.id} close={() => setJournal(false)} />}
+        {submitting && <div className="turn-submitting" role="status">{zh ? '正在提交…' : 'Submitting…'}</div>}
         {syncHint ? <div className="turn-feedback" role="status">{syncHint}</div>
             : <TurnFeedback state={gameState} playerId={myPlayer.id} />}
         <section className="hud-scene">

@@ -156,12 +156,16 @@
 .table-plot .slot.left { inset: 25% 75% 25% 0; border-radius: var(--radius) 0 0 var(--radius); }
 .table-plot .slot.right { inset: 25% 0 25% 75%; border-radius: 0 var(--radius) var(--radius) 0; }
 .table-plot .shared-slot-card { position: absolute; inset: 0; }
-.table-plot :is(.top, .bottom) .card { height: 200%; }
-.table-plot :is(.left, .right) .card { width: 200%; }
-.table-plot .bottom .card { top: -100%; }
-.table-plot .right .card { left: -100%; }
+/* Crop the artwork, keeping the hit and focus box on the exposed half. */
+.table-plot .slot-art { position: absolute; inset: 0; pointer-events: none; }
+.table-plot :is(.top, .bottom) .slot-art { height: 200%; }
+.table-plot :is(.left, .right) .slot-art { width: 200%; }
+.table-plot .bottom .slot-art { top: -100%; }
+.table-plot .right .slot-art { left: -100%; }
 .table-plot .orientation-hCard .species-half { flex-basis: 100%; }
 .table-plot .species-half { background: transparent; }
+.table-plot .slot:has(.in-slot:focus-visible) { outline: 3px solid var(--honey); outline-offset: -1px; }
+.table-plot .shared-slot-card:has(.in-slot:focus-visible) { z-index: 1; }
 .table-plot .shared-slot-count {
   position: absolute;
   right: 0;

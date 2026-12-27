@@ -132,7 +132,8 @@
   line-height:1.4;
   z-index:2;
 }
-.species-info .original-card {width:86px;aspect-ratio:.7;border-radius:6px;margin-bottom:12px;}
+.species-info .original-card:is([data-slot=left], [data-slot=right]) {width:43px;}
+.species-info .original-card {width:86px;aspect-ratio:140 / 217;border-radius:6px;margin-bottom:12px;}
 .species-info strong {font:600 20px Georgia,serif;display:block;}
 .species-info small {color:#ffda7d;}
 .species-info p {margin:7px 0;}
@@ -206,6 +207,7 @@
   .species-info {padding:12px;width:46%;font-size:12px;}
   .species-info strong {font-size:16px;}
   .species-info .original-card {width:64px;}
+  .species-info .original-card:is([data-slot=left], [data-slot=right]) {width:32px;}
   .glade .world-tag.target {font-size:13px; padding:6px 8px;}
   .grove-map :is(header,footer){padding:6px;}
   .grove-map footer span{font-size:11px;}

@@ -101,3 +101,26 @@ dialog.field-panel {
   font-weight: 650;
   cursor: pointer;
 }
+
+/* Preserve the physical card aspect ratio, showing only the face in play. */
+.inspection-art {
+  overflow: hidden;
+}
+.inspection-art > div { height: 100%; }
+.inspection-art[data-slot]:is([data-slot=left], [data-slot=right]) {
+  aspect-ratio: 70 / 217;
+  flex-basis: 24%;
+}
+.inspection-art[data-slot]:is([data-slot=left], [data-slot=right]) > div { width: 200%; }
+.inspection-art[data-slot=right] > div { transform: translateX(-50%); }
+.inspection-art[data-slot]:is([data-slot=top], [data-slot=bottom]) {
+  aspect-ratio: 140 / 108.5;
+}
+.inspection-art[data-slot]:is([data-slot=top], [data-slot=bottom]) > div { height: 200%; }
+.inspection-art[data-slot=bottom] > div { transform: translateY(-50%); }
+@media (pointer: coarse) {
+  .forest-hud .card[role=button]:active .species-half:active {
+    box-shadow: inset 0 0 0 3px #ffda79;
+    background: #ffdc7426;
+  }
+}

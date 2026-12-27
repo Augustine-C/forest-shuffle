@@ -24,6 +24,13 @@ export function bonusPayments(hand: EnhancedCard[], selected: EnhancedCard, side
     .map(card => card.cardId);
 }
 
+// A suggestion only fills unused payment slots. Never discard a player's
+// manual selection, even if replacing it could activate a bonus.
+export function matchingPayment(matches: number[] | undefined, selected: number[], cost: number) {
+  if (!matches || selected.length >= cost || matches.length < cost || selected.some(id => !matches.includes(id))) return;
+  return [...selected, ...matches.filter(id => !selected.includes(id))].slice(0, cost);
+}
+
 export function standings(players: Player[], scores: SerializedGameState['finalScores']) {
   const rows = players.map(player => ({ player, score: scores?.[player.id] ?? 0 }))
     .sort((a, b) => b.score - a.score);

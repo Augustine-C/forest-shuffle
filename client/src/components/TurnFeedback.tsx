@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { PublicMove, SerializedGameState } from '../../../shared/types';
-import { translateSpeciesName } from '../data/cardTranslations.zh-CN';
+import { speciesLabel } from '../data/cardTranslations.zh-CN';
 import { useI18n } from '../i18n';
 import { latestAction } from './turnFlow';
 import FieldPanel from './FieldPanel';
@@ -12,7 +12,7 @@ function Entry({ move, state, playerId }: Props & { move: PublicMove }) {
   const zh = language === 'zh-CN';
   const name = move.playerId === playerId ? t('you') : state.players.find(p => p.id === move.playerId)?.name;
   const species = 'species' in move && move.species
-    ? zh ? translateSpeciesName(move.species) : move.species : t('sapling');
+    ? speciesLabel(move.species, zh) : t('sapling');
   const count = 'count' in move ? move.count : 1;
   const cards = zh ? count + ' 张牌' : count + (count === 1 ? ' card' : ' cards');
   const payment = 'paid' in move && move.paid
@@ -66,7 +66,9 @@ export default function TurnFeedback({ state, playerId }: Props) {
     return () => window.clearTimeout(timeout);
   }, [move]);
   if (!move) return null;
+  const confirmed = move.playerId === playerId && move.kind !== 'winter';
   return <div className="turn-feedback" role="status" key={move.seq}>
+    {confirmed && <span className="confirmed-mark" aria-label={zh ? '已确认' : 'Confirmed'} role="img">✓</span>}
     <Entry move={move} state={state} playerId={playerId} />
     {move.kind === 'winter' && <span>{move.count === 2 ? (zh ? ' · 下张冬季牌将结束对局' : ' · Next winter ends the game')
       : zh ? ' · 还剩 ' + (3 - move.count) + ' 张' : ' · ' + (3 - move.count) + ' left'}</span>}

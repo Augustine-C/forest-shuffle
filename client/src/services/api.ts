@@ -34,9 +34,14 @@ const accountMessages: Record<string, string> = {
   'Current password is incorrect': '当前密码有误，请重新输入。',
   'Display name must be 1-32 characters': '显示名需要 1 至 32 个字符，不能全是空格。',
   'Password must be 8-128 characters': '请输入 8 至 128 位密码。',
-  'Failed to fetch': '暂时无法连接服务器，请检查网络后重试。',
+  'Not signed in': '登录已过期，请重新登录。',
+  'Username must be 3-32 letters, numbers, dots, underscores, or hyphens': '用户名可使用 3–32 位英文字母、数字或 . _ -。',
 };
 
 export function accountMessage(message: string, zh: boolean) {
-  return zh ? accountMessages[message] ?? message : message;
+  if (Object.hasOwn(accountMessages, message)) return zh ? accountMessages[message] : message;
+  if (/failed to fetch|load failed|network|timeout|timed out/i.test(message)) {
+    return zh ? '暂时无法连接服务器，请检查网络后重试。' : 'Cannot reach the server. Check your connection and retry.';
+  }
+  return zh ? '请求未完成，请稍后重试。' : 'Request failed. Please try again.';
 }

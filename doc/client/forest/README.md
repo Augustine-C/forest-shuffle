@@ -13,7 +13,7 @@ Apply these guidelines to the game, practice forest and shared rendering code us
 
 In [cardLayout.ts](../../../client/src/components/forest/cardLayout.ts), normal play balances columns by width so a changing payment prompt does not move the selected tree. Auto sizing keeps exposed cards large enough to tap and allows vertical scrolling. Overview tries every column count to fit the complete forest within the available width and height.
 
-For 3D, follow the figures from [composition.ts](../../../client/src/components/forest/composition.ts) into the [renderer](renderer.md). Opening a panel should preserve actor identity and camera position. The standalone guide uses the same models with its own camera and controls.
+For 3D, follow the figures from [composition.ts](../../../client/src/components/forest/composition.ts) into the [renderer](renderer.md). Opening a panel should preserve actor identity and camera position. The standalone guide uses the same models with its own camera and controls. When WebGL or a model fails, the guide and gallery show a portrait from the species artwork alongside the error.
 
 ## Verify changes
 
