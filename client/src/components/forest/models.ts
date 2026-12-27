@@ -51,6 +51,7 @@ export interface Actor {
   phase: number;
   active?: string;
   alpha: number;
+  cutaway: { value: number };
 }
 
 export function release(actor: Actor) {
@@ -73,10 +74,8 @@ export function install(actor: Actor, asset: Awaited<ReturnType<typeof model>>, 
     if (!(part instanceof Mesh)) return;
     const original = part.material;
     part.material = original.clone();
-    part.material.onBeforeCompile = original.onBeforeCompile;
-    part.material.customProgramCacheKey = original.customProgramCacheKey;
-    // Weather belongs to this renderer only, never to the cached guide model.
-    if (!actor.figure.slot) paintSurface(part.material, keyOf(actor.figure.name), frost);
+    // Per-actor uniforms must never leak into the cached guide model.
+    paintSurface(part.material, keyOf(actor.figure.name), frost, actor.cutaway);
   });
   actor.visual = visual;
   actor.root.add(visual);
@@ -92,9 +91,9 @@ export function opacity(actor: Actor, alpha: number) {
   actor.visual?.traverse(obj => {
     if (!(obj instanceof Mesh)) return;
     const material: MeshStandardMaterial = obj.material;
-    material.transparent = alpha < 1;
+    material.transparent = !!actor.figure.ghost;
     material.opacity = alpha;
-    material.depthWrite = alpha >= 1;
+    material.depthWrite = !material.transparent;
     material.emissive.set(actor.figure.ghost ? '#764d0a' : '#000000');
   });
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { cardLayout, plotRatio } from '../client/src/components/forest/cardLayout.ts';
+import { figureVisibility, updateHabitats } from '../client/src/components/forest/visibility.ts';
 import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
 import species from '../server/src/game/data/speciesData.json' with { type: 'json' };
 import atelier from '../client/src/data/atelier.json' with { type: 'json' };
@@ -96,6 +97,41 @@ for (const [key, arrival, ground] of [
 // Test attachment in world space on a rotated tree, including shrubs and saplings.
 const hosts = new Map(trees.map(t => [keyOf(t.tree.species[0].name), t]));
 hosts.set('Sapling', forest[1]);
+
+// In the practice grove the fir crosses the camera before its owl and deer.
+// Asset completion and previous visits can also put residents first in the map.
+{
+  const fir = { ...hosts.get('SilverFir'), top: [inhabitants.get('TawnyOwl').item],
+    right: [inhabitants.get('RoeDeer').item] };
+  const figures = compose([oak, oak, oak, oak, fir], 0, undefined, undefined, undefined, true);
+  const [tree, deer, owl] = figures.filter(f => f.treeIndex === 4);
+  assert.deepEqual([tree.name, deer.name, owl.name], ['SilverFir', 'RoeDeer', 'TawnyOwl']);
+  const actors = figures.map(figure => ({ figure, visual: {}, root: { visible: true } })).reverse();
+  const visibility = new Map();
+  const focus = { x: 0, y: 1.9, z: 0 };
+  const alpha = figure => figureVisibility(figure, visibility);
+  for (const radius of [8.45, 16, 21]) {
+    const values = new Set();
+    for (let degree = 0; degree < 360; degree++) {
+      const yaw = degree * Math.PI / 180;
+      const eye = { x: radius * Math.sin(yaw), y: 2.6, z: radius * Math.cos(yaw) };
+      updateHabitats(visibility, actors, 0, eye, focus);
+      assert.equal(alpha(figures[0]), 1);
+      assert.equal(alpha(owl), alpha(tree));
+      assert.equal(alpha(deer), alpha(tree));
+      values.add(alpha(tree));
+    }
+    assert(values.has(0) && values.has(1) && values.size > 2, 'Expected a gradual foreground fade');
+  }
+  const eye = { x: 4, y: 3, z: 16 };
+  updateHabitats(visibility, actors, 4, eye, focus);
+  assert.equal(alpha(tree), 1, 'Never fade the focused habitat');
+  assert.equal(alpha({ ...tree, ghost: true }), .64);
+  updateHabitats(visibility, actors.filter(a => a.figure !== tree), 4, eye, focus);
+  assert.equal(alpha(owl), 0, 'Wait for the perch to load');
+  assert.equal(alpha({ ...owl, ghost: true }), 0);
+}
+
 for (const [name, tree] of hosts) {
   for (const [resident, peg] of [
     ['Bullfinch', 'perch'], ['Chaffinch', 'perch'], ['RedSquirrel', 'perch'], ['GreatSpottedWoodpecker', 'trunk'],

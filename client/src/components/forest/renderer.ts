@@ -8,6 +8,7 @@ import { portraitLens } from './lens';
 import { landscape } from './landscape';
 import { install, model, opacity, pose, release, type Actor } from './models';
 import { skydome, sunDirection } from './surfaces';
+import { figureVisibility, updateHabitats } from './visibility';
 import { woodland } from './woodland';
 
 const {clamp} = MathUtils;
@@ -60,6 +61,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   }, { signal });
   scene.add(sky, edge, sun, sun.target, ground.group, background.group);
   const actors = new Map<string,Actor>();
+  const visibility = new Map<number, number>();
   let view: View = {index:0,mode:'forest'};
   let suspended = false;
   let initialized = false, frame = 0, last = 0, dirty = true;
@@ -126,7 +128,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     const additions: Actor[] = [];
     for (const figure of figures) {
       const previous = actors.get(figure.id);
-      const actor: Actor = previous ?? {figure, root:new Group(),phase:Math.random()*4,alpha:-1};
+      const actor: Actor = previous ?? {figure, root:new Group(),phase:Math.random()*4,alpha:-1,cutaway:{value:0}};
       if (motion && initialized && (!previous || previous.figure.ghost) && !figure.ghost) additions.push(actor);
       actor.figure = figure;
       if (!previous) {
@@ -288,11 +290,14 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       sun.target.position.copy(focus);
       sun.position.copy(sunDirection).add(focus);
       dome.position.copy(camera.position);
+      if (!cover) updateHabitats(visibility, actors.values(), view.index, camera.position, focus);
       projectLabels();
       dirty = false;
     }
-    const toCamera = camera.position.clone().sub(focus);
-    const offset = new Vector3();
+    // In a portrait, trim only geometry between the lens and the subject.
+    // Keep the supporting branch at the subject's depth from every angle.
+    const subject = view.mode === 'close' && view.subject ? actors.get(view.subject)?.figure : undefined;
+    const cutaway = subject ? Math.max(0, camera.position.distanceTo(focus) - subject.size * .4) : 0;
     const now = time/1000;
     for(const actor of actors.values()) {
       if (!actor.root.visible || !actor.visual) continue;
@@ -308,23 +313,10 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
         }
       }
       pose(actor,now,dt,motion && (cover || f.treeIndex===view.index || (actor.reaction??-10)>now-1.6));
-      offset.set(...f.at).sub(focus);
-      // A high crown can project in front of a low subject even when the
-      // entire trunk is behind it. Keep its roots in ground-level portraits.
-      const behindSubject = view.mode==='close' && !f.slot &&
-        offset.x*toCamera.x + offset.z*toCamera.z < 0;
-      offset.y += heightOf(f)*.46;
-      const along = offset.dot(toCamera)/toCamera.lengthSq();
-      offset.addScaledVector(toCamera,-along);
-      const blocking = !cover && !behindSubject && (f.treeIndex!==view.index || view.mode==='close' && view.subject!==f.id) &&
-        along>0 && along<1.32 && offset.length()<f.size*.59+.4;
-      const inside = !cover && !f.slot && f.treeIndex!==view.index &&
-        Math.hypot(camera.position.x-f.at[0],camera.position.z-f.at[2]) < f.size*.42;
-      // Dense clusters compound transparency. Hide intervening foliage in
-      // the study instead of layering dozens of translucent leaves.
-      const occluded = inside || blocking;
-      actor.visual.visible = !occluded || !!f.ghost;
-      opacity(actor,f.ghost ? .64 : occluded ? 0 : 1);
+      actor.cutaway.value = f.treeIndex === view.index && f !== subject ? cutaway : 0;
+      const alpha = cover ? 1 : figureVisibility(f, visibility);
+      actor.visual.visible = alpha > 0;
+      opacity(actor,alpha);
     }
     ground.contacts(actors.values());
     if (motion && !cover) effects.draw(actors,view.index,now,focus, frost.value);
@@ -351,8 +343,16 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     const box = canvas.getBoundingClientRect();
     ray.setFromCamera(new Vector2(2*(e.clientX-box.left)/box.width-1,1-2*(e.clientY-box.top)/box.height),camera);
     const targets = [...actors.values()].filter(a=>a.root.visible && a.alpha>.2 && !a.figure.ghost);
-    const match = ray.intersectObjects(targets.map(a=>a.root))[0];
-    return targets.find(a=>match && a.root.getObjectById(match.object.id))?.figure;
+    for (const hit of ray.intersectObjects(targets.map(a=>a.root))) {
+      let root = hit.object;
+      while (root.parent && root.parent !== scene) root = root.parent;
+      const actor = targets.find(a => a.root === root);
+      if (!actor) continue;
+      // Raycasting still sees triangles removed by the close-up shader.
+      const depth = actor.cutaway.value;
+      if (depth && -hit.point.applyMatrix4(camera.matrixWorldInverse).z < depth * .92) continue;
+      return actor.figure;
+    }
   }
   let hoverDelay = 0;
   function hideHover() {

@@ -65,7 +65,7 @@ const leafMargin = (key:string) => `
   }
 `;
 
-export function paintSurface(material:MeshStandardMaterial, key:string, frost = { value: 0 }) {
+export function paintSurface(material:MeshStandardMaterial, key:string, frost = { value: 0 }, cutaway = { value: 0 }) {
   const tree = material.name === 'Leaf';
   const scalloped = tree && 'perch' in (atelier[key as keyof typeof atelier] ?? {});
   const bird = material.name === 'Plumage';
@@ -76,6 +76,10 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
   material.customProgramCacheKey = () => 'atelier-' + treatment;
   material.onBeforeCompile = shader => {
     pigment(shader);
+    // One screen-space mask for every layer of bark, leaves and residents.
+    // Ordinary alpha blending would stack hundreds of leaves back to opaque.
+    shader.uniforms.cutaway = cutaway;
+    shader.fragmentShader = 'uniform float cutaway;\n' + shader.fragmentShader;
     if (tree) {
       shader.vertexShader = 'varying vec2 panel;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\npanel = uv;');
@@ -84,6 +88,14 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
     }
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
+      #ifdef OPAQUE
+        float coverage = opacity;
+        if (cutaway > 0.) coverage *= smoothstep(.84 * cutaway, cutaway, vViewPosition.z);
+        if (coverage < 1.) {
+          float noise = fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056,.00583715))));
+          if (coverage <= noise) discard;
+        }
+      #endif
       vec3 p = pRest;
       float leaf = 0.;
       ${tree ? `
