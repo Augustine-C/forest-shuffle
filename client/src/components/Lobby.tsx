@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DeckType, Player } from '../../../shared/types';
 import { useI18n } from '../i18n';
 import { HudIcon } from './forest/ForestHud';
+import './Woodland.css';
 import './Lobby.css';
 
 interface LobbyProps {

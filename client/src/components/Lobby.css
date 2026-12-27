@@ -1,35 +1,3 @@
-/* The glade follows the height of the header, so the animals stay above the table. */
-#root:has(.lobby-room) {
-  --lobby-width: min(1060px, 92vw);
-  --lobby-top: max(22px, env(safe-area-inset-top));
-  padding: 0;
-  max-width: none;
-  background: linear-gradient(#0a281fee, #0b2d25ab), url('../assets/moss-table.jpg') center / cover;
-}
-#root:has(.lobby-room) > .status-bar {
-  position: absolute;
-  top: var(--lobby-top);
-  right: calc((100% - var(--lobby-width)) / 2);
-  padding: 4px 16px 4px 4px;
-  border: 1px solid #fff5bf47;
-  border-radius: 30px;
-  background: #0c2b24e6;
-  font-size: .78rem;
-}
-.lobby-room {
-  --cream: #fff9e8;
-  --gold: #ffd981;
-  --line: 1px solid #eaf2cd30;
-  --muted: #c2d4c6;
-  --serif: Georgia, 'Songti SC', 'Noto Serif CJK SC', SimSun, serif;
-  min-height: 100dvh;
-  padding-bottom: max(32px, env(safe-area-inset-bottom));
-  isolation: isolate;
-  color: var(--cream);
-}
-#root:has(.lobby-room) .language-switcher { border: 0; background: #ffffff12; }
-#root:has(.lobby-room) .language-switcher button { color: #f5f3df; padding: 6px 12px; font-weight: 650; }
-#root:has(.lobby-room) .language-switcher .active { color: #193729; background: #ffedbd; }
 .lobby-room :is(h1,h2,p,ul,fieldset) { margin: 0; padding: 0; }
 .lobby-room :is(button,select,input) { color: inherit; font: inherit; cursor: pointer; }
 .lobby-room button {
@@ -69,16 +37,6 @@
 .lobby-hero nav button { min-height: 38px; padding-inline: 15px; font-size: .9rem; font-weight: 580; }
 .lobby-room button:enabled:hover { background-color: #ffffff1c; }
 .lobby-title { margin-block: auto; padding: 26px 0 45px; text-shadow: 0 3px 18px #0b2922a3; }
-.lobby-brand {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font: 700 .87rem/1.3 var(--serif);
-  text-transform: uppercase;
-  letter-spacing: .17em;
-  color: var(--gold);
-}
-.lobby-brand::after { content: ''; width: 68px; height: 1px; background: linear-gradient(90deg, #ffd981b3, transparent); }
 .lobby-title h1 { font: 700 clamp(3.2rem, 5vw, 4.6rem)/1.12 var(--serif); margin: 12px 0 26px; letter-spacing: -.045em; }
 .lobby-title h1:lang(zh) { letter-spacing: .065em; }
 .room-code-card {
@@ -131,19 +89,6 @@
   border-bottom: var(--line);
 }
 .player-list li:first-child { padding-top: 0; }
-.lobby-avatar {
-  flex: none;
-  display: block;
-  width: 44px;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #375541 url('../assets/lobby-atlas.jpg') 1% 50% / 306%;
-  box-shadow: 0 0 0 1.5px #f6e0a5a8, 0 3px 9px #041f1973;
-}
-.player-list li:nth-child(2) .lobby-avatar { background-position: 50% 50%; }
-.player-list li:nth-child(3) .lobby-avatar { background-position: 99% 50%; }
-.player-list li:nth-child(4) .lobby-avatar { background-position: 1% 99%; }
-.player-list li:nth-child(5) .lobby-avatar { background-position: 50% 99%; }
 .player-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 620; font-size: 1.02rem; }
 .you-badge { border-radius: 7px; background: #d7edcf1c; color: #d7edcf; padding: 2px 7px; font-size: .76rem; }
 .host-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--gold); font-size: .83rem; }
@@ -290,11 +235,6 @@
   .lobby-room .start-game-button { min-height: 46px; }
 }
 @media (max-width: 760px) {
-  #root:has(.lobby-room) { --lobby-top: max(12px, env(safe-area-inset-top)); --lobby-width: min(94vw, 570px); }
-  #root:has(.lobby-room) > .status-bar { padding: 2px; }
-  #root:has(.lobby-room) .status-bar > span { display: none; }
-  #root:has(.lobby-room) .language-switcher button { padding: 8px 11px; min-height: 34px; }
-  .lobby-room { padding-bottom: max(15px, env(safe-area-inset-bottom)); }
   .lobby-hero { min-height: 0; }
   .lobby-hero nav button { padding-inline: 10px; font-size: .82rem; gap: 5px; min-height: 36px; }
   .lobby-hero nav svg { width: 16px; height: 16px; }
@@ -312,7 +252,7 @@
     flex-direction: column;
     width: 100%;
   }
-  .lobby-brand { display: none; }
+  .lobby-room .lobby-brand { display: none; }
   .lobby-title h1 { margin: 0 0 clamp(110px, 31vw, 146px); font-size: 2.1rem; }
   .room-code-card { border-radius: 14px; padding: 3px 3px 3px 15px; background: #0a2b22ed; }
   .room-code-card button { height: 38px; min-height: 38px; width: 42px; }
@@ -403,7 +343,7 @@
     --lobby-width: min(900px, 96vw - env(safe-area-inset-left) - env(safe-area-inset-right));
   }
   #root:has(.lobby-room) > .status-bar { padding: 2px; }
-  #root:has(.lobby-room) .status-bar > span, .lobby-brand, .player-list .invite-hint,
+  #root:has(.lobby-room) .status-bar > span, .lobby-room .lobby-brand, .player-list .invite-hint,
   .start-row > span { display: none; }
   .lobby-room { padding-bottom: max(5px, env(safe-area-inset-bottom)); }
   .lobby-hero { min-height: clamp(94px, 34svh, 160px); }

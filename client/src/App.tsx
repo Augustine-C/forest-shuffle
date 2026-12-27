@@ -7,7 +7,7 @@ import CardGallery from './components/CardGallery';
 import RulesPage from './components/RulesPage';
 import Practice from './components/forest/Practice';
 import AuthScreen from './components/AuthScreen';
-import AccountHome from './components/AccountHome';
+import AccountHome, { type GameFilter } from './components/AccountHome';
 import { LanguageSwitcher, useI18n } from './i18n';
 import type { AccountProfile, GameStatus, GameSummary, Player, SerializedGameState } from '../../shared/types';
 import './App.css';
@@ -29,6 +29,7 @@ function App() {
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [games, setGames] = useState<GameSummary[]>([]);
+  const [gameFilter, setGameFilter] = useState<GameFilter>({ query: '', page: 0 });
   const [gameStarted, setGameStarted] = useState(false);
   const [gameState, setGameState] = useState<SerializedGameState | null>(null);
   const [playerId, setPlayerId] = useState<string>();
@@ -69,6 +70,7 @@ function App() {
     const onGameStateUpdate = (state: SerializedGameState) => { setGameState(state); setGameStarted(true); };
     const onGameJoined = ({ roomCode, currentPlayerId, isHost, status }: { roomCode: string; currentPlayerId: string; isHost?: boolean; status?: GameStatus }) => {
       if (!status || status === 'LOBBY') setOpening(false);
+      if (status === 'LOBBY') setGameFilter({ history: false, query: '', page: 0 });
       setRoomCode(roomCode); setPlayerId(currentPlayerId); setIsHost(Boolean(isHost)); setGameStarted(status !== undefined && status !== 'LOBBY');
     };
     const onGameCreated = ({ roomCode, currentPlayerId }: { roomCode: string; currentPlayerId: string }) => {
@@ -113,7 +115,10 @@ function App() {
   };
   const logout = async () => {
     socket.disconnect(); await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-    backToGames(); setGames([]); setAccount(null);
+    backToGames();
+    setGameFilter({ query: '', page: 0 });
+    setGames([]);
+    setAccount(null);
   };
 
   if (loading) return <main className="loading-screen">Forest Shuffle…</main>;
@@ -138,8 +143,16 @@ function App() {
       : roomCode && gameStarted ? <main className="loading-screen">{zh ? '正在恢复对局…' : 'Restoring game…'}</main>
       : roomCode ? <Lobby ready={isConnected && !opening} onStart={data => requestRoom('start_game', data)} roomCode={roomCode} players={players} isHost={isHost} playerId={playerId} onOpenRules={() => setShowRules(true)} onBackToGames={backToGames} />
       : showGallery ? <CardGallery onBack={() => setShowGallery(false)} />
-      : <AccountHome ready={isConnected && !opening} onPractice={() => setPractice(true)} account={account} games={games} onAccountChange={setAccount} onCreate={() => requestRoom('create_game')} onJoin={code => requestRoom('join_game', { roomCode: code })} onOpen={code => requestRoom('open_game', { roomCode: code })} onLogout={logout} onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setShowRules(true)} />}
-    {showRules && <RulesPage returnLabel={gameStarted ? t('backToGame') : t('backToLobby')} onClose={() => setShowRules(false)} />}
+      : <AccountHome
+          account={account} games={games} ready={isConnected && !opening}
+          filter={gameFilter} onFilter={setGameFilter} onAccountChange={setAccount}
+          onCreate={() => requestRoom('create_game')}
+          onJoin={code => requestRoom('join_game', { roomCode: code })}
+          onOpen={code => requestRoom('open_game', { roomCode: code })}
+          onPractice={() => setPractice(true)} onLogout={logout}
+          onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setShowRules(true)}
+        />}
+    {showRules && <RulesPage returnLabel={gameStarted ? t('backToGame') : roomCode ? t('backToLobby') : t('backHome')} onClose={() => setShowRules(false)} />}
   </>;
 }
 

@@ -56,7 +56,7 @@ export default function CardGallery({ onBack }: CardGalleryProps) {
   return (
     <main className="gallery-page">
       <header className="gallery-header">
-        <button className="gallery-back" onClick={onBack}>← {t('backToLobby')}</button>
+        <button className="gallery-back" onClick={onBack}>← {t('backHome')}</button>
         <div>
           <p className="gallery-kicker">{t('cardReference')}</p>
           <h1>{t('galleryTitle')}</h1>
