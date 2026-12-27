@@ -11,6 +11,16 @@ export default defineConfig({
         app: resolve(import.meta.dirname, 'index.html'),
         guide: resolve(import.meta.dirname, 'guide.html'),
       },
+      output: {
+        // Keep the engine cacheable across changes to the forest and field guide.
+        manualChunks(id) {
+          if (id.endsWith('/three/build/three.core.js')) return 'three-core'
+          if (id.endsWith('/three/build/three.module.js')) return 'three-webgl'
+          if (id.includes('/three/examples/jsm/loaders/') || id.endsWith('/meshopt_decoder.module.js')) {
+            return 'three-loaders'
+          }
+        },
+      },
     },
   },
   server: {

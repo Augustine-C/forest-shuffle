@@ -2,6 +2,7 @@ import express, { type Request, type Response } from 'express';
 import { createServer } from 'http';
 import { Server, type Socket } from 'socket.io';
 import cors from 'cors';
+import compression from 'compression';
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
@@ -276,6 +277,10 @@ export function createForestShuffleServer(databasePath = process.env.FOREST_SHUF
     const clientDist = path.join(applicationRoot, 'client', 'dist');
     const clientIndex = path.join(clientDist, 'index.html');
     if (fs.existsSync(clientIndex)) {
+        // Only Vite's content-hashed assets are safe to cache across deployments.
+        app.use('/assets', compression(), express.static(path.join(clientDist, 'assets'), {
+            immutable: true, maxAge: '1y'
+        }));
         app.use(express.static(clientDist));
         app.use((request, response, next) => {
             if (request.method !== 'GET') return next();
