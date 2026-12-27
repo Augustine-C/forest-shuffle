@@ -79,7 +79,7 @@ export default function ForestMap({forest,trigger,trees,figures,index,label,trav
             return <button key={f.id} data-matches={matches} disabled={filter && !f.eligible} className={'map-tree'+(f.eligible?' eligible':'')} aria-current={index===i}
               style={{left:100*(f.at[0]-left)/width+'%',top:100*(f.at[2]-top)/height+'%',width:Math.min(8/width*100,60)+'%'}}
               onClick={e=>{if(!moved.current || !e.detail) travel(i);}} title={[title,occupants].filter(Boolean).join(' · ')} aria-label={(i+1)+' '+title+' '+occupants}>
-              <img src={'/crowns/'+(f.painted?'atelier/':'')+f.name+'.png'} alt="" draggable={false} style={{transform:'rotate('+f.angle+'rad)'}}/>
+              <img src={'/crowns/atelier/'+f.name+'.png'} alt="" draggable={false} style={{transform:'rotate('+f.angle+'rad)'}}/>
               <b>{i+1}</b><span>{title}</span>
               {slots.map(side=><i key={side} className={side} data-filled={!!tree[side]?.length}
                 data-open={available?.(tree,side)}>{(tree[side]?.length ?? 0)>1?tree[side]?.length:''}</i>)}

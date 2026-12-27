@@ -29,7 +29,11 @@ function App() {
   };
   const [notice, setNotice] = useState('');
   const [learning, setLearning] = useState(false);
-  const [practice, setPractice] = useState(() => new URLSearchParams(location.search).get('style') === 'E');
+  const [practice, setPractice] = useState<'preview' | 'free' | null>(() => {
+    const params = new URLSearchParams(location.search);
+    // Keep existing bookmarks to the painted forest preview working.
+    return params.get('practice') === '1' || params.get('style') === 'E' ? 'preview' : null;
+  });
   const [loading, setLoading] = useState(true);
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -137,16 +141,17 @@ function App() {
   };
 
   if (loading) return <ForestLoading />;
-  if (practice) return <Practice onExit={() => {
+  if (practice) return <Practice preview={practice === 'preview'} onExit={() => {
     const url = new URL(location.href);
+    url.searchParams.delete('practice');
     url.searchParams.delete('style');
     url.searchParams.delete('view');
     history.replaceState(null, '', url);
-    setPractice(false);
+    setPractice(null);
   }} />;
   if (learning && !roomCode) return <Suspense fallback={<ForestLoading />}>
     <ForestLessons key={account?.id} accountId={account?.id} onExit={() => setLearning(false)}
-      onPractice={() => { setLearning(false); setPractice(true); }} />
+      onPractice={() => { setLearning(false); setPractice('free'); }} />
   </Suspense>;
   // Like the field guide, the card catalogue is read-only and can be linked before sign-in.
   if (showGallery && !roomCode) return <>

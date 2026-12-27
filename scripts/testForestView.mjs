@@ -3,7 +3,6 @@ import { cardLayout, plotRatio } from '../client/src/components/forest/cardLayou
 import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
 import species from '../server/src/game/data/speciesData.json' with { type: 'json' };
 import atelier from '../client/src/data/atelier.json' with { type: 'json' };
-import habitats from '../client/src/data/habitats.json' with { type: 'json' };
 import {
   compose, half, heightOf, interacts, keyOf, matchesSide, offset, plot, slots, story
 } from '../client/src/components/forest/composition.ts';
@@ -24,7 +23,7 @@ const catalog = Object.entries(cards).map(([id, entry]) => ({
 }));
 
 function checkFigure(figure) {
-  assert(Object.hasOwn(habitats, figure.name), 'No model for ' + figure.name);
+  assert(Object.hasOwn(atelier, figure.name), 'No model for ' + figure.name);
   assert.equal(figure.at.length, 3);
   assert(figure.at.every(Number.isFinite) && Number.isFinite(figure.angle ?? 0));
   assert(Number.isFinite(figure.size) && figure.size > 0 && heightOf(figure) > 0);
@@ -103,14 +102,10 @@ for (const [name, tree] of hosts) {
     ['HypsugoSavii', 'batL'], ['BrownLongEaredBat', 'batR']
   ]) {
     const { item, slot } = inhabitants.get(resident);
-    for (const [painted, model] of [[false, habitats], [true, atelier]]) {
-      const [, host, animal] = compose([oak, { ...tree, [slot]: [item] }], 1, undefined, undefined, undefined, painted);
-      assert.equal(host.painted, painted);
-      assert.equal(animal.painted, painted);
-      const target = offset(host.at, model[name][peg], host.size, host.angle);
-      const contact = offset(animal.at, model[resident].contact, animal.size, animal.angle);
-      assert(target.every((v, i) => Math.abs(v - contact[i]) < 1e-6), resident + ' detached from ' + name);
-    }
+    const [, host, animal] = compose([oak, { ...tree, [slot]: [item] }], 1);
+    const target = offset(host.at, atelier[name][peg], host.size, host.angle);
+    const contact = offset(animal.at, atelier[resident].contact, animal.size, animal.angle);
+    assert(target.every((v, i) => Math.abs(v - contact[i]) < 1e-6), resident + ' detached from ' + name);
   }
 }
 
@@ -153,18 +148,16 @@ const silverFir = hosts.get('SilverFir');
 const roe = catalog.find(card => card.species[1]?.name === 'Roe Deer');
 const neighbors = [oak, oak, oak, oak];
 const [fir, deer] = compose([...neighbors, { ...silverFir, right: [{ card: roe, speciesIndex: 1 }] }],
-  4, undefined, undefined, undefined, true, true).slice(-2);
+  4, undefined, undefined, undefined, true).slice(-2);
 const branch = offset(fir.at, atelier.SilverFir.perch, fir.size, fir.angle);
 assert(deer.at[0] - branch[0] > 1);
-const previewDeer = compose([...neighbors, silverFir], 4, roe, 'right', undefined, true, true).at(-1);
+const previewDeer = compose([...neighbors, silverFir], 4, roe, 'right', undefined, true).at(-1);
 assert.deepEqual(deer.at, previewDeer.at);
 
-// The demo repositions the two neighboring plots. New trees and toggling
-// materials must leave enough room for their existing crowns and inhabitants.
-const practice = compose(trees, 0, undefined, undefined, undefined, true, true);
-const original = compose(trees, 0, undefined, undefined, undefined, false, true);
+// The demo repositions the two neighboring plots. New trees
+// must leave enough room for their existing crowns and inhabitants.
+const practice = compose(trees, 0, undefined, undefined, undefined, true);
 for (const [i, tree] of practice.entries()) {
-  assert.deepEqual(tree.at, original[i].at);
   assert.deepEqual(tree.at, plot(i, true));
   for (const other of practice.slice(i + 1)) {
     assert(Math.hypot(tree.at[0] - other.at[0], tree.at[2] - other.at[2]) > (tree.size + other.size) / 2);

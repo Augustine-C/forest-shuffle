@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { useForestStyle } from '../components/forest/useForestStyle';
 import { entryName, type Entry } from './entries';
 import { studio, views, type View } from './studio';
 import './Viewer.css';
@@ -13,8 +12,6 @@ export default function Viewer({ entry, compact = false }: { entry: Entry; compa
   const zh = useI18n().language === 'zh-CN';
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<ReturnType<typeof studio> | null>(null);
-  const [painted, choose] = useForestStyle();
-  const modelKey = entry.key + (painted ? '-E' : '');
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [angle, setAngle] = useState<View | null>('Portrait');
   const [previous, setPrevious] = useState(entry.key);
@@ -36,22 +33,22 @@ export default function Viewer({ entry, compact = false }: { entry: Entry; compa
 
   useEffect(() => {
     let active = true;
-    stage.current?.show(entry.key,painted).then(() => {
+    stage.current?.show(entry.key).then(() => {
       if (!active) return;
-      setLoaded(modelKey);
+      setLoaded(entry.key);
       setError(undefined);
     }).catch(() => {
       if (active) setError('model');
     });
     return () => { active = false; };
-  }, [entry,painted,modelKey]);
+  }, [entry.key]);
 
   function toggle() {
     stage.current?.play(paused);
     setPaused(!paused);
   }
 
-  const ready = !error && loaded === modelKey;
+  const ready = !error && loaded === entry.key;
   return <section className="specimen" data-compact={compact} aria-label={zh ? '3D 模型' : '3D model'}>
     <div className="studio" data-habitat={entry.appearances[0]?.card.deck ?? 'basic'}>
       <canvas ref={canvas} aria-label={entryName(entry, zh) + (zh ? '的 3D 模型' : ' in 3D')} />
@@ -68,15 +65,9 @@ export default function Viewer({ entry, compact = false }: { entry: Entry; compa
       </div>}
       {ready && !compact && <small>{zh ? '拖动旋转 · 滚轮或双指缩放' : 'Drag to rotate · Scroll or pinch to zoom'}</small>}
     </div>
-    {!compact && <>
-      <div className="angles" role="group" aria-label={zh ? '视角' : 'Viewing angle'}>
-        {views.map(view => <button key={view} aria-pressed={angle === view} disabled={!ready}
-          onClick={() => { setAngle(view); stage.current?.view(view); }}>{zh ? viewNames[view] : view}</button>)}
-      </div>
-      <div className="styles" role="group" aria-label={zh ? '美术风格' : 'Art style'}>
-        <button aria-pressed={!painted} onClick={() => choose(false)}>{zh ? '原版' : 'Original'}</button>
-        <button aria-pressed={painted} onClick={() => choose(true)}>{zh ? '手绘 E' : 'Painted E'}</button>
-      </div>
-    </>}
+    {!compact && <div className="angles" role="group" aria-label={zh ? '视角' : 'Viewing angle'}>
+      {views.map(view => <button key={view} aria-pressed={angle === view} disabled={!ready}
+        onClick={() => { setAngle(view); stage.current?.view(view); }}>{zh ? viewNames[view] : view}</button>)}
+    </div>}
   </section>;
 }

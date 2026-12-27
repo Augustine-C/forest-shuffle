@@ -28,14 +28,6 @@ export function HudIcon({ name }: { name: keyof typeof icons }) {
     strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={icons[name]} /></svg>;
 }
 
-export function ArtSwitch({ painted, choose }: { painted: boolean; choose: (value: boolean) => void }) {
-  const zh = useI18n().language === 'zh-CN';
-  return <div className="art-toggle" role="group" aria-label={zh ? '美术风格' : 'Art style'}>
-    <button aria-pressed={!painted} onClick={() => choose(false)}>{zh ? '原版' : 'Original'}</button>
-    <button aria-pressed={painted} onClick={() => choose(true)}>{zh ? '手绘 E' : 'Painted E'}</button>
-  </div>;
-}
-
 export function HudHeader({ children }: { children: ReactNode }) {
   const header = useRef<HTMLElement>(null);
   useEffect(() => {

@@ -19,7 +19,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   if (signal.aborted) return;
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) throw new Error('WebGL 2 unavailable');
-  const background = woodland(invalidate, fail);
+  const background = woodland();
   const mobile = matchMedia('(pointer:coarse), (max-width:700px)').matches;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let motion = !reduced.matches;
@@ -109,7 +109,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     invalidate();
   }
 
-  function setFigures(figures: Figure[], next: View = {index:0,mode:'forest',painted:cover}) {
+  function setFigures(figures: Figure[], next: View = {index:0,mode:'forest'}) {
     hideHover();
     const moved = next.index!==view.index || next.mode!==view.mode || next.subject!==view.subject;
     const old = view;
@@ -143,11 +143,11 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
         actor.requested = actor.loaded = undefined;
         continue;
       }
-      const key = (view.painted ? 'atelier/' : '') + figure.name + (full?'':'-lite');
+      const key = figure.name + (full?'':'-lite');
       if (actor.requested === key) continue;
       actor.requested = key;
       if (actor.loaded===key) continue;
-      model(figure.name,!full,figure.painted).then(asset=>{
+      model(figure.name,!full).then(asset=>{
         if (signal.aborted || actors.get(figure.id)!==actor || actor.requested!==key) return;
         install(actor,asset,frost);
         actor.loaded = key;
@@ -157,19 +157,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     for (const actor of additions) if (actor.root.visible && actor.figure.treeIndex === view.index) actor.start = Infinity;
     const layer = host.querySelector('.markers');
     if (layer) labels.observe(layer);
-    ground.layout(figures,view.index,view.painted);
-    background.paint(!!view.painted);
-    dome.material.uniforms.painted.value = Number(!!view.painted);
+    ground.layout(figures,view.index);
     background.layout(figures,view.index);
-    // A different beech can put its branch on the opposite side. Track the
-    // feet of the bird, without changing the player's zoom or orbit.
-    if (view.mode==='close' && view.subject && old.painted!==view.painted) {
-      const subject = actors.get(view.subject)?.figure;
-      if (subject) {
-        aim.set(...subject.at);
-        aim.y += heightOf(subject)*.49;
-      }
-    }
     if (moved || !initialized) {
       if (old.mode!=='close' && view.mode==='close') prior = {yaw,pitch,radius,aim:aim.clone()};
       if (old.mode==='close' && view.mode!=='close' && prior && old.index===view.index) {
@@ -294,7 +283,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       camera.setViewOffset(w,h,dx,dy,w,h);
       camera.updateMatrixWorld();
       fog.near = Math.max(6,range-.72);
-      fog.far = fog.near+(view.painted?25:23) - frost.value * 6;
+      fog.far = fog.near+25 - frost.value * 6;
       background.update(range);
       sun.target.position.copy(focus);
       sun.position.copy(sunDirection).add(focus);
@@ -322,7 +311,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       offset.set(...f.at).sub(focus);
       // A high crown can project in front of a low subject even when the
       // entire trunk is behind it. Keep its roots in ground-level portraits.
-      const behindSubject = view.painted && view.mode==='close' && !f.slot &&
+      const behindSubject = view.mode==='close' && !f.slot &&
         offset.x*toCamera.x + offset.z*toCamera.z < 0;
       offset.y += heightOf(f)*.46;
       const along = offset.dot(toCamera)/toCamera.lengthSq();
@@ -333,15 +322,15 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
         Math.hypot(camera.position.x-f.at[0],camera.position.z-f.at[2]) < f.size*.42;
       // Dense clusters compound transparency. Hide intervening foliage in
       // the study instead of layering dozens of translucent leaves.
-      const occluded = view.painted && (inside || blocking);
+      const occluded = inside || blocking;
       actor.visual.visible = !occluded || !!f.ghost;
-      opacity(actor,f.ghost ? .64 : occluded ? 0 : inside ? .035 : blocking ? .1 : 1);
+      opacity(actor,f.ghost ? .64 : occluded ? 0 : 1);
     }
-    if (view.painted) ground.contacts(actors.values());
+    ground.contacts(actors.values());
     if (motion && !cover) effects.draw(actors,view.index,now,focus, frost.value);
     if (!mobile) {
       lens ??= portraitLens(renderer,camera);
-      lens.render(scene,range,view.mode==='close',view.painted);
+      lens.render(scene,range,view.mode==='close');
     } else renderer.render(scene,camera);
     last = time;
     if (motion || gliding) frame=requestAnimationFrame(render);
@@ -401,7 +390,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   canvas.addEventListener('pointerup',e=>{
     if (cover || !drag) return;
     const f = hit(e);
-    if (f?.painted && motion) {
+    if (f && motion) {
       const actor = actors.get(f.id);
       if (actor) actor.reaction = performance.now()/1000;
     }

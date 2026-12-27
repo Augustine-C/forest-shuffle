@@ -1,14 +1,12 @@
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 
 import atelier from '../../data/atelier.json' with { type: 'json' };
-import anchors from '../../data/habitats.json' with { type: 'json' };
 
 export const slots = ['left', 'right', 'top', 'bottom'] as const;
 export type Slot = typeof slots[number];
 export type Position = [number, number, number];
 
 export interface Figure {
-  painted?: boolean;
   id: string;
   name: string;
   title?: string;
@@ -48,19 +46,15 @@ export interface View {
   index: number;
   mode: ViewMode;
   subject?: string;
-  painted?: boolean;
 }
 
 type Habitat = { height: number; feet?: Position[]; contact?: Position; perch?: Position; trunk?: Position; batL?: Position; batR?: Position };
-const metadata = anchors as unknown as Record<string, Habitat>;
-const paintedMetadata = atelier as unknown as Record<string, Habitat>;
-const habitatFor = (name: string, painted?: boolean) =>
-  (painted && paintedMetadata[name]) || metadata[name];
+const metadata = atelier as unknown as Record<string, Habitat>;
 const normalize = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-const names = new Map(Object.keys(anchors).map(name => [normalize(name),name]));
+const names = new Map(Object.keys(atelier).map(name => [normalize(name),name]));
 export const keyOf = (name: string) => names.get(normalize(name)) ?? name.replace(/[^a-zA-Z0-9]/g, '');
-export const footprints = (f: Figure) => f.painted ? paintedMetadata[f.name]?.feet : undefined;
-export const heightOf = (f: Figure) => (habitatFor(keyOf(f.name), f.painted)?.height ?? .8) * f.size;
+export const footprints = (f: Figure) => metadata[f.name]?.feet;
+export const heightOf = (f: Figure) => (metadata[keyOf(f.name)]?.height ?? .8) * f.size;
 
 // A spiral of axial hex coordinates. Adding a new ring leaves every old tree in place.
 export function plot(index: number, practice = false): Position {
@@ -89,27 +83,27 @@ export function offset(p: Position, local: Position, scale = 1, angle = 0): Posi
 }
 
 // The opening grove uses the same branch and foot anchors as a played tree.
-const perch = offset([0,0,0],paintedMetadata.Beech.perch!,5.75);
+const perch = offset([0,0,0],metadata.Beech.perch!,5.75);
 export const story: Figure[] = [
-  { id: 'beech', name: 'Beech', at: [0,0,0], size: 5.75, treeIndex: 0, painted: true },
-  { id: 'stag', name: 'RedDeer', at: [-2.24,0,.7], size: 2.4, angle: -.4, painted: true },
-  { id: 'fox', name: 'RedFox', at: [2.03,0,.58], size: 1.93, angle: -2.7, painted: true },
-  { id: 'bird', name: 'Bullfinch', at: offset(perch,paintedMetadata.Bullfinch.contact!,-.662,-.4), size: .662, angle: -.4, painted: true },
-  { id: 'agaric', name: 'FlyAgaric', at: [0,0,1.66], size: .82, painted: Object.hasOwn(atelier,'FlyAgaric') },
-  { id: 'birch', name: 'Birch', at: plot(1,true), size: 6.03, angle: .278, treeIndex: 1, painted: true },
-  { id: 'maple', name: 'Sycamore', at: plot(2,true), size: 5.67, angle: -.072, treeIndex: 2, painted: true },
+  { id: 'beech', name: 'Beech', at: [0,0,0], size: 5.75, treeIndex: 0 },
+  { id: 'stag', name: 'RedDeer', at: [-2.24,0,.7], size: 2.4, angle: -.4 },
+  { id: 'fox', name: 'RedFox', at: [2.03,0,.58], size: 1.93, angle: -2.7 },
+  { id: 'bird', name: 'Bullfinch', at: offset(perch,metadata.Bullfinch.contact!,-.662,-.4), size: .662, angle: -.4 },
+  { id: 'agaric', name: 'FlyAgaric', at: [0,0,1.66], size: .82 },
+  { id: 'birch', name: 'Birch', at: plot(1,true), size: 6.03, angle: .278, treeIndex: 1 },
+  { id: 'maple', name: 'Sycamore', at: plot(2,true), size: 5.67, angle: -.072, treeIndex: 2 },
 ];
 
 export const sizes: Record<string,number> = {
   RedDeer:2.4, FallowDeer:2.15, RoeDeer:1.62, BrownBear:2.48, EuropeanBison:2.68,
-  RedFox:1.58, Wolf:1.94, Lynx:1.48, EuropeanHare:.95, LepusTimidus:.95,
+  RedFox:1.93, Bullfinch:.662, Wolf:1.94, Lynx:1.48, EuropeanHare:.95, LepusTimidus:.95,
   Squeaker:.94, SqueakerEdge:.91, WildBoar:1.9, WildBoarFemale:1.73, CapraIbex:1.75,
   RupicapraRupicapra:1.55, EuropeanFatDormouse:.77, RedSquirrel:.79, Hedgehog:.78,
   Beehive:.91, TetraoUrogallus:1.28, AquilaChrysaetos:1.91, GypaetusBarbatus:2.03,
   CorvusCorax:1.45, TreeFerns:1.28, Digitalis:1.29, Urtica:1.09, Blackberries:1.28,
 };
 
-function inhabit(host: Figure, item: {card: EnhancedCard; speciesIndex: number}, side: Slot, n: number, count: number, painted: boolean): Figure {
+function inhabit(host: Figure, item: {card: EnhancedCard; speciesIndex: number}, side: Slot, n: number, count: number): Figure {
   const species = item.card.species[item.speciesIndex];
   const name = keyOf(species.name);
   const tags = species.speciesData.tags;
@@ -122,10 +116,9 @@ function inhabit(host: Figure, item: {card: EnhancedCard; speciesIndex: number},
   const hop = ['EuropeanHare','LepusTimidus','CommonToad','TreeFrog','GreatGreenBushCricket'].includes(name);
   const roost = (bat && name !== 'CommonPipistrelle') || name === 'Beehive' || name === 'EuropeanFatDormouse';
   const sideSign = side === 'right' ? 1 : -1;
-  const support = habitatFor(host.name, painted);
+  const support = metadata[host.name];
   const scale = Math.min(1, Math.sqrt(2/count));
-  const paintedSize = painted && name === 'RedFox' ? 1.93 : painted && name === 'Bullfinch' ? .662 : undefined;
-  const size = (paintedSize ?? sizes[name] ?? (bat ? .89 : flying ? .71 : insect ? .56 : side === 'bottom' ? .82 : side === 'top' ? .87 : 1.37))*scale;
+  const size = (sizes[name] ?? (bat ? .89 : flying ? .71 : insect ? .56 : side === 'bottom' ? .82 : side === 'top' ? .87 : 1.37))*scale;
   let angle = side === 'right' ? -2.7 : -.4;
   let at: Position;
   if (flying) {
@@ -139,9 +132,9 @@ function inhabit(host: Figure, item: {card: EnhancedCard; speciesIndex: number},
     const peg = name === 'GreatSpottedWoodpecker' ? 'trunk' : roost ? sideSign < 0 ? 'batL' : 'batR' : 'perch';
     at = offset(host.at, support?.[peg] ?? [0,.43,.21],host.size,host.angle);
     if (['AquilaChrysaetos','GypaetusBarbatus','CorvusCorax'].includes(name)) angle = -1.18;
-    if (painted && (name === 'TawnyOwl' || name === 'BarnOwl')) angle = -1.27;
+    if (name === 'TawnyOwl' || name === 'BarnOwl') angle = -1.27;
     if (peg === 'trunk') angle = Math.PI/2+(host.angle ?? 0);
-    const contact = habitatFor(name, painted)?.contact;
+    const contact = metadata[name]?.contact;
     if (contact) at = offset(at,contact,-size,angle);
   } else if (side === 'bottom') {
     at = offset(host.at,[(n-(count-1)/2)*.88,0,1.66+n*.11]);
@@ -151,8 +144,8 @@ function inhabit(host: Figure, item: {card: EnhancedCard; speciesIndex: number},
     at = offset(host.at,[sideSign*(2.03+(col-1)*Math.min(.72,count-1)+.17*(row%2)),0,.58+col*.29-row*.94]);
   }
   // Keep small mammals near cover rather than out beyond the next tree.
-  if (painted && name === 'EuropeanHare' && count === 1 && host.name === 'Birch') at[0] -= sideSign * .94;
-  if (painted && name === 'RedDeer') {
+  if (name === 'EuropeanHare' && count === 1 && host.name === 'Birch') at[0] -= sideSign * .94;
+  if (name === 'RedDeer') {
     at[0] += sideSign*.21;
     at[2] += .12;
   }
@@ -160,15 +153,15 @@ function inhabit(host: Figure, item: {card: EnhancedCard; speciesIndex: number},
   if (name === 'Mole') at[1] += .14;
   // Leave room for horns and ears beside the low, forward-reaching bough.
   // Use the rotated branch, so a short shrub and a tall oak need different gaps.
-  if (painted && side === 'right' && !roost && count === 1 && support?.perch) {
+  if (side === 'right' && !roost && count === 1 && support?.perch) {
     const tip = offset(host.at, support.perch, host.size, host.angle);
-    const top = at[1] + size * habitatFor(name, painted).height;
+    const top = at[1] + size * metadata[name].height;
     if (top > tip[1] - .19) {
       at[0] = Math.max(at[0], Math.min(host.at[0] + 2.8, tip[0] + .5 + size * .4));
     }
   }
   return {
-    id:String(item.card.cardId), painted: painted && Object.hasOwn(atelier,name), name, title:species.name, at, size, angle, treeIndex:host.treeIndex, slot:side,
+    id:String(item.card.cardId), name, title:species.name, at, size, angle, treeIndex:host.treeIndex, slot:side,
     floating:flying || name === 'CommonPipistrelle' || name === 'Fireflies' || ['Gnat','Mosquito','VioletCarpenterBee'].includes(name),
     ground:rock ? 'rock' : pond ? 'pond' : name === 'Mole' ? 'mound' : undefined,
     arrival:plant ? 'grow' : hop ? 'hop' : name === 'Mole' ? 'emerge' :
@@ -178,7 +171,7 @@ function inhabit(host: Figure, item: {card: EnhancedCard; speciesIndex: number},
 }
 
 export function compose(forest: PlacedTree[], focus: number, preview?: EnhancedCard, slot?: Slot,
-  available?: (tree: PlacedTree, side: Slot) => boolean, painted = false, practice = false) {
+  available?: (tree: PlacedTree, side: Slot) => boolean, practice = false) {
   const figures: Figure[] = [];
   const planting = preview?.orientation === 'Tree';
   for (let i=0; i<forest.length+Number(planting); i++) {
@@ -187,7 +180,7 @@ export function compose(forest: PlacedTree[], focus: number, preview?: EnhancedC
     const name = tree?.isSapling ? 'Sapling' : keyOf(card.species[0].name);
     const shrub = tree?.isShrub || card.species[0]?.speciesData.tags.includes('Shrub');
     const host: Figure = {
-      id:String(card.cardId), painted: painted && Object.hasOwn(atelier,name), name, title:tree?.isSapling ? name : card.species[0].name, at:plot(i,practice), size:tree?.isSapling ? 2.35 : shrub ? 3.1 : 5.75+Math.sin(i*8)*.28,
+      id:String(card.cardId), name, title:tree?.isSapling ? name : card.species[0].name, at:plot(i,practice), size:tree?.isSapling ? 2.35 : shrub ? 3.1 : 5.75+Math.sin(i*8)*.28,
       angle:Math.sin(i*1.7)*.28, treeIndex:i, ghost:!tree, arrival:'grow',
       eligible:!!(tree && preview?.isSplitCard && available && slots.some(side => available(tree,side))),
     };
@@ -196,7 +189,7 @@ export function compose(forest: PlacedTree[], focus: number, preview?: EnhancedC
       const items = [...(tree?.[side] ?? [])];
       if (i===focus && side===slot && preview?.isSplitCard) items.push({card:preview,speciesIndex:half(side)});
       items.forEach((item,n) => {
-        const f = inhabit(host,item,side,n,items.length,painted);
+        const f = inhabit(host,item,side,n,items.length);
         f.ghost = item.card === preview;
         figures.push(f);
       });

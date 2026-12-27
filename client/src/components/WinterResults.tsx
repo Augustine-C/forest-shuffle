@@ -17,7 +17,6 @@ interface Props {
   roomCode: string;
   connected: boolean;
   animate: boolean;
-  painted: boolean;
   scoreDetails: (breakdown: ScoreBreakdown | undefined, total: number) => ReactNode;
   onHome: () => void;
   onRules: () => void;
@@ -34,7 +33,7 @@ function tally(details: ScoreBreakdown | undefined, score: number, progress: num
     sum + item.points * Math.max(0, Math.min(1, position - index)), 0));
 }
 
-function ForestReview({ player, painted, onClose }: { player: Player; painted: boolean; onClose: () => void }) {
+function ForestReview({ player, onClose }: { player: Player; onClose: () => void }) {
   const { language, t } = useI18n();
   const [flat, setFlat] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -51,13 +50,13 @@ function ForestReview({ player, painted, onClose }: { player: Player; painted: b
       </div>
     </HudHeader>
     <section className="hud-scene">
-      <ForestBoard winter={2} flat={flat || failed} forest={player.forest} painted={painted} readOnly available={() => false}
+      <ForestBoard winter={2} flat={flat || failed} forest={player.forest} readOnly available={() => false}
         onPlace={() => undefined} onFailed={() => setFailed(true)} />
     </section>
   </main>;
 }
 
-export default function WinterResults({ lesson, state, viewer, roomCode, connected, animate, painted,
+export default function WinterResults({ lesson, state, viewer, roomCode, connected, animate,
   scoreDetails, onHome, onRules, onRematch }: Props) {
   const { language, t } = useI18n();
   const [journal, setJournal] = useState(false);
@@ -93,7 +92,7 @@ export default function WinterResults({ lesson, state, viewer, roomCode, connect
     return () => cancelAnimationFrame(handle);
   }, [counting]);
 
-  if (review) return <ForestReview player={player} painted={painted} onClose={() => {
+  if (review) return <ForestReview player={player} onClose={() => {
     setReview(false);
     requestAnimationFrame(() => reviewButton.current?.focus());
   }} />;

@@ -466,16 +466,6 @@
   .forest-hud .hud-leaf, .forest-hud .hud-fan .card { transition: none; }
 }
 
-.forest-hud .hud-top .hud-title:has(.art-toggle) { padding-inline-end: 4px; }
-.forest-hud .art-toggle { display: flex; gap: 2px; border-left: var(--stroke); padding-left: 5px; }
-.forest-hud .hud-top .art-toggle button[aria-pressed=true] { background: var(--honey); color: var(--ink); }
-@media (max-width: 540px) {
-  .forest-hud .hud-title:has(.art-toggle) h1 { display: none; }
-  .forest-hud .art-toggle { padding-left: 0; border: 0; }
-}
-.forest-hud .hud-popover .art-toggle { padding: 0; gap: 4px; border: 0; }
-.forest-hud .hud-top .hud-popover .art-toggle button { flex: 1; justify-content: center; }
-
 /* Feedback never takes input or moves the forest when it appears. */
 .turn-feedback {
   position: absolute;

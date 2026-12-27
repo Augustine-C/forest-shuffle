@@ -1,8 +1,8 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry,
-  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry
+  BufferGeometry, Color, Float32BufferAttribute, Group, IcosahedronGeometry,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry
 } from 'three';
-import { woodlandLight, naturalLight } from './surfaces';
+import { naturalLight } from './surfaces';
 import { paintedGround, paintedGrass } from './paint';
 import type { Actor } from './models';
 import { footprints, plot, type Figure } from './composition';
@@ -15,7 +15,7 @@ export function seed(value: number) {
 }
 
 // Bake one contiguous band of native grasses, wildflowers and fallen leaves per habitat.
-function meadow(painted = false) {
+function meadow() {
   const random = seed(678);
   const positions: number[] = [], colors: number[] = [];
   const color = new Color();
@@ -27,85 +27,36 @@ function meadow(painted = false) {
   // Folded blades and paired leaflets catch light on different planes.
   function leaf(x:number,y:number,z:number,a:number,length:number,width:number,rise:number) {
     const dx = Math.cos(a), dz = Math.sin(a);
-    if (painted) {
-      // A curved blade grows in a shallow arc, then rolls back at the tip.
-      // Paint a single body gradient across it instead of lighting each face.
-      const roll = .37*Math.cos(5*a+x);
-      function bladePoint(u:number,v:number) {
-        const arch = Math.sin(Math.PI*u);
-        const shift = width*(v+roll*arch);
-        point(x+length*dx*u+dz*shift, y+rise*u+width*(.96*arch+roll*v),
-          z+length*dz*u-dx*shift,.20+.86*u+.26*arch+.08*v);
-      }
-      for (let i=0;i<rim.length;i++) {
-        const a = rim[i], b = rim[(i+1)%rim.length];
-        bladePoint(a[0],a[1]); bladePoint(b[0],b[1]); bladePoint(.51,0);
-      }
-      return;
+    // A curved blade grows in a shallow arc, then rolls back at the tip.
+    // Paint a single body gradient across it instead of lighting each face.
+    const roll = .37*Math.cos(5*a+x);
+    function bladePoint(u:number,v:number) {
+      const arch = Math.sin(Math.PI*u);
+      const shift = width*(v+roll*arch);
+      point(x+length*dx*u+dz*shift, y+rise*u+width*(.96*arch+roll*v),
+        z+length*dz*u-dx*shift,.20+.86*u+.26*arch+.08*v);
     }
-    for (const side of [-1,1]) {
-      const midX = x+dx*length*.43+dz*width*side;
-      const midZ = z+dz*length*.43-dx*width*side;
-      point(x,y,z,.42);
-      point(midX,y+rise*.57,midZ,.82);
-      point(x+dx*.51*length,y+rise*.62+width*.38,z+dz*.51*length,1);
-      point(x+dx*.51*length,y+rise*.62+width*.38,z+dz*.51*length,1);
-      point(midX,y+rise*.57,midZ,.82);
-      point(x+dx*length,y+rise,z+dz*length,1.18);
+    for (let i=0;i<rim.length;i++) {
+      const a = rim[i], b = rim[(i+1)%rim.length];
+      bladePoint(a[0],a[1]); bladePoint(b[0],b[1]); bladePoint(.51,0);
     }
   }
-  for (let i=0;i<(painted?135:3650);i++) {
+  for (let i=0;i<135;i++) {
     const a = random()*6.283, r = 4.9*Math.sqrt(random());
     const x = Math.sin(a)*r, z = Math.cos(a)*r;
     const grass = .58+.27*Math.sin(x*2+z)+.18*Math.cos(z*4-x*2);
-    if (painted && r<3.13 && r>.9) continue;
+    if (r<3.13 && r>.9) continue;
     if (r<.43 || (grass<.42 && random()<.77)) continue;
-    if (painted) {
-      const length = .048+random()*.135;
-      for(let k=0;k<7;k++) {
-        color.setHSL(.172+random()*.093,.56,.081+random()*.117);
-        const extent = length*(.5+random()*.7);
-        leaf(x,0,z,a+k*2.4,extent,extent*(.15+.066*Math.sin(a+k)),extent*(.25+random()*.55));
-      }
-      continue;
-    }
-    const height = (.065+random()*.18)*grass*(r<2.65?.53:1.23);
-    color.setHSL(.18+random()*.069,.33+random()*.32,.16+random()*.235);
-    for (let k=0;k<5;k++) {
-      const a = k*2.4+i;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      const w = .002+random()*.006, h=height*(.6+random()*.75);
-      const bend = h*random()*.77;
-      const mx=x+dx*bend*.36, mz=z+dz*bend*.36;
-      point(x-dz*w,0,z+dx*w,.22);
-      point(x+dz*w,0,z-dx*w,.28);
-      point(mx-dz*w*.63,h*.61,mz+dx*w*.63,.86);
-      point(x+dz*w,0,z-dx*w,.28);
-      point(mx+dz*w*.63,h*.61,mz-dx*w*.63,.95);
-      point(mx-dz*w*.63,h*.61,mz+dx*w*.63,.86);
-      point(mx-dz*w*.63,h*.61,mz+dx*w*.63,.86);
-      point(mx+dz*w*.63,h*.61,mz-dx*w*.63,.95);
-      point(x+dx*bend,h,z+dz*bend,1.44);
-    }
-    if (r>2.64 && random()<.045) {
-      for(let k=0;k<6;k++) {
-        color.setHSL(.208+random()*.044,.49,.19+random()*.12);
-        const size=.098+.17*random();
-        leaf(x,0,z,a+k*2.4,size,size*.18,.054+.116*random());
-      }
-    }
-    if (r>2.7 && random()<.021) {
-      color.set(random()>.5?'#e9e0c0':'#e8b540');
-      for(let k=0;k<5;k++) leaf(x,height,z,k*1.256,.028,.009,.011);
-    }
-    if(random()<.116) {
-      color.setHSL(.046+random()*.074,.34+random()*.37,.18+random()*.2);
-      leaf(x,.004,z,random()*6.28,.062+random()*.095,.023,random()*.014);
+    const length = .048+random()*.135;
+    for(let k=0;k<7;k++) {
+      color.setHSL(.172+random()*.093,.56,.081+random()*.117);
+      const extent = length*(.5+random()*.7);
+      leaf(x,0,z,a+k*2.4,extent,extent*(.15+.066*Math.sin(a+k)),extent*(.25+random()*.55));
     }
   }
   // Clusters of broad, overlapping shade leaves around the roots and
   // edges of the glade. Keep the animal positions and perch in clear view.
-  if (painted) for (let i=0;i<18;i++) {
+  for (let i=0;i<18;i++) {
     const a = i*2.4, r = i<6 ? 1.22 : 4.78;
     const x = r*Math.cos(a), z = r*Math.sin(a);
     if (i<6 && z>.2) continue;
@@ -129,42 +80,12 @@ function meadow(painted = false) {
 
 export function landscape(frost: { value: number }) {
   const group = new Group();
-  const turf = new MeshLambertMaterial({color:'#839844'});
-  turf.onBeforeCompile = shader => {
-    woodlandLight(shader);
-    shader.uniforms.frost = frost;
-    shader.vertexShader = 'varying vec2 land;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position.xy;');
-    shader.fragmentShader = `varying vec2 land;
-      uniform float frost;
-      float hashLand(vec2 v){return fract(sin(dot(v,vec2(31.1,71.7)))*2481.197);}
-      float nLand(vec2 p){
-        vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-        return mix(mix(hashLand(i),hashLand(i+vec2(1.,0.)),f.x),mix(hashLand(i+vec2(0.,1.)),hashLand(i+1.),f.x),f.y);
-      }\n`+shader.fragmentShader.replace('#include <color_fragment>',`
-        #include <color_fragment>
-        float moss=nLand(land*1.8)*.4+nLand(land*8.)*.18+nLand(land*39.)*.13;
-        float paths=nLand(land*.29)*.65+nLand(land*.68)*.23+moss*.42;
-        float light=nLand(land*.61)*.76 + moss;
-        diffuseColor.rgb=mix(vec3(.149,.091,.045),vec3(.083,.134,.034),smoothstep(.32,.63,paths));
-        float litter=texture2D(detailMap,land*.44).g;
-        diffuseColor.rgb*=pow(max(.16,light+.22),1.75)*(.46+litter);
-        diffuseColor.rgb+=vec3(.094,.066,.037)*smoothstep(.58,.81,litter);
-        float hoar = smoothstep(.48,.73,paths+.25*litter) * smoothstep(.5,1.,frost);
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.51,.62,.71)*light,hoar*.84);
-      `);
-  };
-  let field: MeshLambertMaterial | undefined;
-  let broad: BufferGeometry | undefined;
-  const floor = new Mesh(new PlaneGeometry(260,260),turf);
+  const floor = new Mesh(new PlaneGeometry(260,260),paintedGround(frost));
   floor.rotation.x = -Math.PI/2;
   floor.position.y = -.004;
   floor.receiveShadow = true;
   group.add(floor);
-  let fine: BufferGeometry | undefined;
-  const grass = new InstancedMesh(new BufferGeometry(),new MeshLambertMaterial({vertexColors:true,side:DoubleSide}),20);
-  const blades = grass.material;
-  const leaves = paintedGrass();
-  naturalLight(blades);
+  const grass = new InstancedMesh(meadow(),paintedGrass(),20);
   grass.receiveShadow = true;
   grass.frustumCulled = false;
   group.add(grass);
@@ -216,10 +137,7 @@ export function landscape(frost: { value: number }) {
     group.add(m);
     props.set(key,m);
   }
-  function layout(figures: Figure[], focus: number, painted = false) {
-    floor.material = painted ? (field ??= paintedGround(frost)) : turf;
-    grass.material = painted ? leaves : blades;
-    grass.geometry = painted ? (broad ??= meadow(true)) : (fine ??= meadow());
+  function layout(figures: Figure[], focus: number) {
     const points = figures.filter(f=>f.treeIndex!==undefined && !f.slot).map(f=>f.at);
     const center = points[focus] ?? plot(focus);
     if (!points.length) points.push(plot(0));
@@ -233,7 +151,7 @@ export function landscape(frost: { value: number }) {
         grass.setMatrixAt(grass.count++,matrix.makeRotationY(i*1.7).setPosition(x,0,z));
       }
       const random = seed(9737+i);
-      for (let j=0;j<(painted?3:8);j++) {
+      for (let j=0;j<3;j++) {
         const a = random()*6.28, radius = .086+random()*.39;
         const stones = props.get('rock')!;
         stones.setMatrixAt(stones.count++,matrix.makeScale(radius,radius*.78,radius*.95)
@@ -257,11 +175,11 @@ export function landscape(frost: { value: number }) {
   }
   return { group, layout, contacts, dispose() {
     shadows.geometry.dispose(); shadows.dispose(); shade.dispose();
-    turf.dispose(); floor.geometry.dispose(); rock.dispose(); fine?.dispose(); broad?.dispose(); field?.dispose();
-    grass.dispose(); blades.dispose(); leaves.dispose();
+    floor.material.dispose(); floor.geometry.dispose(); rock.dispose();
+    grass.dispose(); grass.geometry.dispose(); grass.material.dispose();
     for(const m of props.values()) {
       m.dispose();
-      (m.material as MeshLambertMaterial).dispose();
+      (m.material as MeshStandardMaterial).dispose();
     }
   }};
 }

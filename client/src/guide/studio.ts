@@ -40,7 +40,7 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
   orbit.addEventListener('change', invalidate);
 
   const sun = new DirectionalLight(0xffebc9, 3.24);
-  sun.position.set(3.6, 4, 1.95);
+  sun.position.set(-3.6, 4, 1.95);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -1, right: 1, top: 1, bottom: -1, far: 9 });
@@ -48,7 +48,7 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
   sun.shadow.bias = -.00009;
   sun.shadow.radius = 2.6;
   const rim = new DirectionalLight(0xffe8ba, 2.28);
-  rim.position.set(-2, 2, -3);
+  rim.position.set(2, 2, -3);
   const plane = new Mesh(new PlaneGeometry(5, 5), new ShadowMaterial({ opacity: .25 }));
   plane.rotation.x = -Math.PI / 2;
   plane.position.y = -.009;
@@ -71,7 +71,6 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
   observer.observe(canvas);
   resize();
 
-  let painted = true;
   let current = '';
   let subject: Group | undefined;
   let request = 0;
@@ -95,19 +94,16 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
     mixer = undefined;
   }
 
-  async function show(name: string, usePaint: boolean) {
+  async function show(name: string) {
     const id = ++request;
     const sameSubject = name === current;
-    painted = usePaint;
-    sun.position.set(painted ? -3.6 : 3.6, 4, 1.95);
-    rim.position.set(painted ? 2 : -2, 2, -3);
     current = name;
     clear();
     invalidate();
-    const asset = await model(name, false, usePaint);
+    const asset = await model(name, false);
     if (id !== request) return;
     subject = asset.scene;
-    const y = heightOf({ name, painted, id: name, at: [0,0,0], size: 1 }) / 2;
+    const y = heightOf({ name, id: name, at: [0,0,0], size: 1 }) / 2;
     camera.position.y += y-orbit.target.y;
     orbit.target.set(0, y, 0);
     if (!sameSubject) view('Portrait');
@@ -130,7 +126,7 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
     show, view,
     play(enabled: boolean) { playing = enabled; invalidate(); },
     async preview(name: 'arrive' | 'react') {
-      const asset = await model(current, false, painted);
+      const asset = await model(current, false);
       const clip = asset.animations.find(item => item.name === name);
       if (!clip || !mixer || subject !== asset.scene) return;
       mixer.stopAllAction();

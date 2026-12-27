@@ -2,9 +2,8 @@ import { useState } from 'react';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 import { cardCatalog } from '../../data/cardCatalog';
 import { LanguageSwitcher, useI18n } from '../../i18n';
-import { useForestStyle } from './useForestStyle';
 import ForestBoard from './ForestBoard';
-import { ArtSwitch, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './ForestHud';
+import { HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './ForestHud';
 import { half, matchesSide, slots, type Slot } from './composition';
 
 const card = (id: number) => cardCatalog.find(item => item.cardId === id)!;
@@ -35,19 +34,17 @@ const deck = [
     .sort((a, b) => (a.cardId * 97) % 233 - (b.cardId * 97) % 233),
 ];
 
-export default function Practice({ onExit }: { onExit: () => void }) {
+export default function Practice({ preview, onExit }: { preview: boolean; onExit: () => void }) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
-  const params = new URLSearchParams(location.search);
-  const cardsFirst = params.get('view') === 'cards';
-  const preview = !cardsFirst && params.get('style') === 'E';
-  const [painted, setPainted] = useForestStyle();
+  const cardsFirst = new URLSearchParams(location.search).get('view') === 'cards';
+  const initialHand = preview && !cardsFirst ? 'hidden' : 'fan';
   const [forest, setForest] = useState<PlacedTree[]>(opening);
   const [selected, select] = useState<EnhancedCard>();
   const [cards, setCards] = useState(deck);
   const [failed, setFailed] = useState(false);
   const [flat, setFlat] = useState(cardsFirst);
-  const [mode, setMode] = useState<HandMode>(preview ? 'hidden' : 'fan');
+  const [mode, setMode] = useState<HandMode>(initialHand);
   const finish = () => {
     setCards(cards.filter(item => item !== selected));
     select(undefined);
@@ -67,7 +64,7 @@ export default function Practice({ onExit }: { onExit: () => void }) {
     select(undefined);
     setForest(opening);
     setCards(deck);
-    setMode(preview ? 'hidden' : 'fan');
+    setMode(initialHand);
   };
   const next = () => {
     setCards([...cards.slice(7), ...cards.slice(0, 7)]);
@@ -80,7 +77,6 @@ export default function Practice({ onExit }: { onExit: () => void }) {
       <div className="hud-cluster hud-title">
         <button onClick={onExit} aria-label={zh ? '返回' : 'Back'}><HudIcon name="back" /></button>
         <h1>{zh ? '练习森林' : 'Practice forest'}</h1>
-        {!flat && !failed && <ArtSwitch painted={painted} choose={setPainted} />}
       </div>
       <div className="hud-cluster">
         <ViewSwitch flat={flat} failed={failed} toggle={() => setFlat(!flat)} />
@@ -91,7 +87,7 @@ export default function Practice({ onExit }: { onExit: () => void }) {
           <summary aria-label={zh ? '练习说明' : 'Practice guide'}>?</summary>
           <div className="hud-popover">
             <strong>{zh ? '自由放置' : 'Free play'}</strong>
-            <p>{zh ? '所有物种均可切换手绘和原版。双击模型查看特写，打开地图可按物种找树。按 H 隐藏或显示界面。' : 'Browse the map to locate a resident. Double-click for a close-up. Switch to Original to compare. Press H to hide or show the controls.'}</p>
+            <p>{zh ? '双击模型查看特写，打开地图可按物种找树。按 H 隐藏或显示界面。' : 'Browse the map to locate a resident. Double-click for a close-up. Press H to hide or show the controls.'}</p>
             <p>{zh ? '选择手牌，然后在森林里种树或放置物种。可以替换已有物种。练习不计费用或得分。'
               : 'Pick a card, then plant a tree or place a species in the forest. You can replace a species at any spot. No costs or scoring.'}</p>
             <LanguageSwitcher />
@@ -100,7 +96,7 @@ export default function Practice({ onExit }: { onExit: () => void }) {
       </div>
     </HudHeader>
     <section className="hud-scene">
-      <ForestBoard flat={failed || flat} painted={painted} forest={forest} selected={selected} available={(_, side) => !!selected && matchesSide(selected, side)}
+      <ForestBoard flat={failed || flat} forest={forest} selected={selected} available={(_, side) => !!selected && matchesSide(selected, side)}
         practice free onPlace={add} onPlant={plant} onFailed={() => setFailed(true)} />
     </section>
     <HandDock cards={cards.slice(0, 7)} selected={selected} mode={mode} onMode={setMode}

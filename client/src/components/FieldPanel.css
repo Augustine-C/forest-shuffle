@@ -57,8 +57,8 @@ dialog.field-panel {
 .field-panel button[aria-pressed=true], .field-panel button.field-primary { color: #fff8de; background: var(--field-green); }
 .field-panel.field-players button { text-align: left; }
 .field-panel.field-players small { display: block; margin-top: 3px; font-weight: 500; opacity: .85; }
-.field-panel :is(.field-sides, .language-switcher, .art-toggle) { display: flex; align-items: stretch; gap: 6px; padding: 0; background: none; border: 0; }
-.field-panel :is(.field-sides, .language-switcher, .art-toggle) button { flex: 1; font-size: .88rem; }
+.field-panel :is(.field-sides, .language-switcher) { display: flex; align-items: stretch; gap: 6px; padding: 0; background: none; border: 0; }
+.field-panel :is(.field-sides, .language-switcher) button { flex: 1; font-size: .88rem; }
 .field-panel .score-breakdown-item { background: #2e5a3210; }
 .field-panel .score-breakdown-item b, .field-panel .score-breakdown-total strong { color: #24603c; }
 .field-panel .score-breakdown-item small, .field-panel .score-breakdown-item.zero b { color: #6a6b52; }

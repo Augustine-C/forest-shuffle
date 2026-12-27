@@ -9,7 +9,6 @@ root = Path(__file__).resolve().parents[2]
 species = json.loads((root / 'server/src/game/data/speciesData.json').read_text())
 species['Sapling'] = {'type': 'Tree', 'tags': ['Tree']}
 flora_keys = set(json.loads(Path(__file__).with_name('flora.json').read_text()))
-atelier = os.getenv('FOREST_STYLE') == 'atelier'
 sample_keys = {'Birch', 'Sycamore', 'Beech', 'RedDeer', 'RedFox', 'Bullfinch'}
 anchors = {'batL', 'batR', 'perch', 'trunk', 'contact'}
 
@@ -51,14 +50,14 @@ def save_template(key, info):
                 view.region_3d.view_location = (0, 0, info['height'] / 2)
                 view.region_3d.view_distance = 1.7
                 view.overlay.show_overlays = False
-    dest = root / ('generated/atelier' if atelier else 'generated/templates') / relative_path(key)
+    dest = root / 'generated/atelier' / relative_path(key)
     dest.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(dest), compress=True)
 
 
 def load_model(key):
     """Append only the game mesh, its rig and the attachment markers."""
-    path = root / ('assets/atelier' if atelier else 'assets/blender') / relative_path(key)
+    path = root / 'assets/atelier' / relative_path(key)
     with path.open('rb') as stream:
         if stream.read(42).startswith(b'version https://git-lfs.github.com/spec/'):
             raise ValueError(f'{path} is an LFS pointer. Run git lfs pull first.')
@@ -75,7 +74,7 @@ def load_model(key):
         part.select_set(True)
     bpy.context.view_layer.objects.active = skel
     info = {'height': max(v.co.z for v in obj.data.vertices)}
-    if atelier and obj.active_material.name == 'Coat':
+    if obj.active_material.name == 'Coat':
         # Capture paws and hooves before simplification. A sitting animal
         # can hold its forefeet clear of the ground.
         feet = []

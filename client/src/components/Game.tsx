@@ -6,9 +6,8 @@ import CardDetails from './CardDetails';
 import { CardHelp } from './cardHelp';
 import AbilityChoice from './AbilityChoice';
 import { getCardArtwork } from './cardArtwork';
-import { useForestStyle } from './forest/useForestStyle';
 import ForestBoard from './forest/ForestBoard';
-import { ArtSwitch, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
+import { HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
 import { slots, half, matchesSide, type Slot as ForestSlot } from './forest/composition';
 import type {
     SerializedGameState,
@@ -64,7 +63,6 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const [detailed, setDetailed] = useState(() => localStorage.getItem('forest-hints') !== 'compact');
     const close = () => setPanel(undefined);
     const zh = language === 'zh-CN';
-    const [painted, setPainted] = useForestStyle();
     const [flat, setFlat] = useState(false);
     const [unavailable, setUnavailable] = useState(false);
     const [clearingOpen, setClearingOpen] = useState<boolean>();
@@ -382,7 +380,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
 
     if (gameState.gameEnded) {
         return <WinterResults lesson={lesson} state={gameState} viewer={myPlayer.id} roomCode={roomCode}
-            animate={startedLive} connected={connected} painted={painted}
+            animate={startedLive} connected={connected}
             scoreDetails={scoreDetails} onHome={onBackToGames} onRules={() => onOpenRules('scoring')} onRematch={onRematch} />;
     }
 
@@ -751,7 +749,6 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                     <span key={deck}><GameIcon name={iconForDeck(deck)} /> {deckLabel(deck)}</span>
                 ))}</div>
                 <LanguageSwitcher />
-                {!flat && !unavailable && <ArtSwitch painted={painted} choose={setPainted} />}
                 <div className="field-sides">{[true, false].map(value => <button key={String(value)} aria-pressed={detailed === value}
                     onClick={() => {
                         setDetailed(value);
@@ -773,7 +770,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         {syncHint ? <div className="turn-feedback" role="status">{syncHint}</div>
             : <TurnFeedback state={gameState} playerId={myPlayer.id} />}
         <section className="hud-scene">
-            <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} painted={painted} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
+            <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
                 selected={isViewingMyForest && !sapling ? selectedCard : undefined}
                 placement={isViewingMyForest ? selectedPlacement : undefined}
                 available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side)} onPlace={handleSelectPlacement}

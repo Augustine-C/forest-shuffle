@@ -21,10 +21,9 @@ export interface ForestViewProps {
   readOnly?: boolean;
   free?: boolean;
   practice?: boolean;
-  painted?: boolean;
 }
 
-function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free, practice, painted, navigation, winter}: ForestViewProps) {
+function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free, practice, navigation, winter}: ForestViewProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const label = (name: string) => zh ? translateSpeciesName(name) : name;
@@ -71,7 +70,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   useLayoutEffect(() => visit?.(current), [current, visit]);
   const index = planting ? forest.length : current;
   const tree = forest[index];
-  const figures = compose(forest, index, selected, placement?.treeIndex === index ? placement.slot : undefined,available,painted,practice);
+  const figures = compose(forest, index, selected, placement?.treeIndex === index ? placement.slot : undefined,available,practice);
   const trees = figures.filter(f=>!f.slot);
   const places = trees.flatMap((tree, i) => tree.eligible ? [i] : []);
   const next = places.find(i => i > index) ?? places[0];
@@ -122,7 +121,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   },[]);
   const choices = tree && selected?.isSplitCard && slots.filter(s=>available(tree,s));
   const anchors = {left:[-2.1,1.13,1],right:[2.1,1.13,1],top:[0,2.92,1.46],bottom:[0,.42,2.18]} as const;
-  return <Scene camera={navigation?.camera} suspended={map && mapButton} figures={figures} view={{index,painted,winter,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
+  return <Scene camera={navigation?.camera} suspended={map && mapButton} figures={figures} view={{index,winter,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
     <div className="glade-tools" data-scenic={scenic}>
       {mapButton && <button ref={mapTrigger} title={mapTitle} aria-label={mapTitle} onClick={()=>setMap(true)}>
         <svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/></svg>

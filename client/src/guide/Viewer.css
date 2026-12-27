@@ -27,8 +27,7 @@
 .specimen button:enabled:hover { background: #ffffff24; }
 .specimen button:disabled { opacity: .5; cursor: default; }
 .specimen .motion button { padding: 5px 9px; min-height: 30px; }
-.specimen :is(.angles, .styles) { display: flex; gap: 3px; align-self: center; flex-wrap: wrap; justify-content: center; font-size: .92rem; }
-.specimen .styles { background: #031d1969; padding: 3px; border-radius: 24px; }
+.specimen .angles { display: flex; gap: 3px; align-self: center; flex-wrap: wrap; justify-content: center; font-size: .92rem; }
 .specimen button[aria-pressed=true], .specimen button[aria-pressed=true]:hover { background: #ffde94; color: #193526; font-weight: 650; }
 @media (max-width: 810px) {
   .studio { min-height: clamp(300px, 43svh, 520px); }

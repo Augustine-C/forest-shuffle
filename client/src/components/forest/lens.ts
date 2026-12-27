@@ -13,7 +13,6 @@ export function portraitLens(renderer: WebGLRenderer, camera: PerspectiveCamera)
     distanceToSubject:{value:1},
     aspect:{value:1},
     closeUp:{value:0},
-    painted:{value:false},
   };
   const glass = new ShaderMaterial({
     uniforms,
@@ -30,7 +29,6 @@ export function portraitLens(renderer: WebGLRenderer, camera: PerspectiveCamera)
       uniform sampler2D frame, depthMap;
       uniform float aspect, distanceToSubject, closeUp;
       uniform vec2 planes;
-      uniform bool painted;
       float viewDepth(vec2 p) {
         return -perspectiveDepthToViewZ(texture2D(depthMap,p).r,planes.x,planes.y);
       }
@@ -71,13 +69,8 @@ export function portraitLens(renderer: WebGLRenderer, camera: PerspectiveCamera)
       }
       void main() {
         float z = viewDepth(coord);
-        float radius = mix(.0036*smoothstep(1.38,2.65,z/distanceToSubject),
+        float radius = mix(.0023*smoothstep(1.21,1.72,z/distanceToSubject),
                            .011*smoothstep(1.15,2.55,z/distanceToSubject), closeUp);
-        if (painted && closeUp==0.) {
-          // Merge distant needle-thin twigs into larger strokes, keeping
-          // the main canopy sharp and the backlit treeline in silhouette.
-          radius = .0023*smoothstep(1.21,1.72,z/distanceToSubject);
-        }
         vec4 color = texture2D(frame,coord);
         if(radius > .0002) {
           int count = closeUp>0. ? 22 : 8;
@@ -87,13 +80,13 @@ export function portraitLens(renderer: WebGLRenderer, camera: PerspectiveCamera)
             vec2 delta = vec2(cos(angle)/aspect,sin(angle))*sqrt(float(k)/float(count));
             vec2 q = coord + delta*radius;
             // Keep bright fur and antlers from bleeding into the background.
-            if (painted && viewDepth(q) < min(z*.85,distanceToSubject*1.18)) continue;
+            if (viewDepth(q) < min(z*.85,distanceToSubject*1.18)) continue;
             color += texture2D(frame,q);
             total += 1.;
           }
           color /= total;
         } else {
-          if (painted) color.rgb = soften(color.rgb);
+          color.rgb = soften(color.rgb);
           color.rgb *= contact(z);
         }
         vec2 edge = coord-.5;
@@ -104,8 +97,7 @@ export function portraitLens(renderer: WebGLRenderer, camera: PerspectiveCamera)
   });
   const quad = new FullScreenQuad(glass);
   return {
-    render(scene:Scene, distance:number, close:boolean, painted = false) {
-      uniforms.painted.value = painted;
+    render(scene:Scene, distance:number, close:boolean) {
       uniforms.closeUp.value=close?1:0;
       target.setSize(renderer.domElement.width,renderer.domElement.height);
       uniforms.aspect.value=camera.aspect;

@@ -6,14 +6,13 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { paintSurface } from './paint';
-import { finishSurface } from './surfaces';
 import { keyOf, type Figure } from './composition';
 
-export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<string, Promise<{scene: Group; animations: AnimationClip[]}>>();
-export function model(name: string, lite: boolean, painted = false) {
+export function model(name: string, lite: boolean) {
   const key = keyOf(name);
-  const url = '/models/' + (painted ? 'atelier/' : '') + key + (lite ? '.lite' : '') + '.glb';
+  const url = '/models/atelier/' + key + (lite ? '.lite' : '') + '.glb';
   let result = cache.get(url);
   if (!result) {
     result = loader.loadAsync(url).then(asset => {
@@ -24,8 +23,7 @@ export function model(name: string, lite: boolean, painted = false) {
         mat.shadowSide = mat.name.startsWith('Coat') ? BackSide : DoubleSide;
         part.castShadow = true;
         part.receiveShadow = true;
-        if (painted) paintSurface(mat,key);
-        else finishSurface(mat,key);
+        paintSurface(mat,key);
         if (key==='PurpleEmperor' || key==='VioletCarpenterBee') {
           mat.metalness = .24;
           mat.roughness = .32;
@@ -76,7 +74,7 @@ export function install(actor: Actor, asset: Awaited<ReturnType<typeof model>>, 
     part.material.onBeforeCompile = original.onBeforeCompile;
     part.material.customProgramCacheKey = original.customProgramCacheKey;
     // Weather belongs to this renderer only, never to the cached guide model.
-    if (actor.figure.painted && !actor.figure.slot) paintSurface(part.material, keyOf(actor.figure.name), frost);
+    if (!actor.figure.slot) paintSurface(part.material, keyOf(actor.figure.name), frost);
     part.frustumCulled = false;
   });
   actor.visual = visual;
