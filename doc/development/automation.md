@@ -1,0 +1,21 @@
+# Automated checks
+
+[GitHub Actions](../../.github/workflows/verify.yml) checks pushes and pull requests on Node.js 24 without downloading Blender files. It installs both locked dependency trees, runs the [root checks](operations.md#verification), then tests the compiled applications in Chromium.
+
+## Run browser tests
+
+From the repository root, run `npm run setup` on a fresh checkout. Install the Playwright browser once and again when its version changes. On Linux runners add `--with-deps` to the install command.
+
+```sh
+npm --prefix client exec -- playwright install chromium --only-shell
+npm run build
+npm --prefix client run test:e2e
+```
+
+Rebuild after changing either application. Use `npm --prefix client run test:e2e -- --project=phone` to run the touch viewport alone. Check failure screenshots in `client/node_modules/.tmp/playwright/` before rerunning.
+
+## Coverage and isolation
+
+- [Smoke tests](../../client/e2e/smoke.spec.ts) exercise practice planting through overview search, then two independent accounts creating and joining a room, starting a match and resuming between draws.
+- Chromium runs at 1440 × 900 and emulates a 390 × 844 touch screen. WebGL is disabled to check card fallback. For 3D changes also run the [rendering checks](../client/forest/README.md#verify-changes) in a WebGL browser and distinguish emulation from physical devices.
+- Import `test` and `expect` from [the fixture](../../client/e2e/fixtures.ts). Each test starts its own loopback server on a free port with an in-memory database. Use relative URLs. Seed deterministic situations through the fixture's `server.persistence` before opening a game, keeping setup outside production routes.

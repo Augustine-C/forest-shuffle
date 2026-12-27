@@ -1,0 +1,32 @@
+name: Verify Forest Shuffle
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: false
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+      - run: npm run setup
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - name: Install Chromium and Linux dependencies
+        run: npm --prefix client exec -- playwright install chromium --only-shell --with-deps
+      - run: npm --prefix client run test:e2e

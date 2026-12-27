@@ -18,7 +18,7 @@ npm run build
 npm test
 ```
 
-Lint covers the client. Build checks and compiles both applications. Tests run `npm run test:forest` and the complete server suite. For visible changes, follow the [browser checks](../client/README.md#browser-checks). Distinguish phone emulation from physical-device testing.
+Lint covers the client. Build checks and compiles both applications. Tests run `npm run test:forest` and the complete server suite. For visible changes, follow the [browser checks](../client/README.md#browser-checks). Distinguish phone emulation from physical-device testing. Run the [automated browser tests](automation.md) against the completed build.
 
 ## Delivery
 
