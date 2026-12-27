@@ -9,12 +9,16 @@ const { createEnhancedCard }: typeof import('../../server/src/game/cards') =
   load('../../server/dist/server/src/game/cards.js');
 
 // Other suites deliberately disable WebGL. Exercise the actual scene on GPU-less runners here.
-test.use({ launchOptions: { args: ['--enable-unsafe-swiftshader'] } });
+test.use({
+  launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+  // Keep the CSS viewport and hit targets intact while cutting software raster work in CI.
+  deviceScaleFactor: process.env.CI ? .5 : 1,
+});
+test.describe.configure({ timeout: process.env.CI ? 240_000 : 90_000 });
 
 test('the map and 3D overview navigate the same forest without playing a card', async ({
   page, hasTouch,
 }, testInfo) => {
-  test.setTimeout(90_000);
   const activate = (button: Locator) => hasTouch ? button.tap() : button.click();
   const map = page.getByRole('button', { name: 'Forest map', exact: true });
   const overview = page.getByRole('button', { name: '3D overview', exact: true });
@@ -71,7 +75,6 @@ test('the map and 3D overview navigate the same forest without playing a card', 
 test('long tree names leave the landscape controls usable during a split play', async ({
   page, server, hasTouch,
 }) => {
-  test.setTimeout(90_000);
   const game = new GameState(2);
   const memberships = new Map<string, string>();
   for (const name of ['Hazel', 'Rowan']) {
@@ -101,7 +104,7 @@ test('long tree names leave the landscape controls usable during a split play', 
   await page.evaluate(() => document.fonts.ready);
   const tools = (await page.locator('.glade-tools').boundingBox())!;
   const nav = (await page.locator('.tree-nav').boundingBox())!;
-  expect(tools.x + tools.width).toBeLessThanOrEqual(nav.x);
+  expect(nav.x - tools.x - tools.width).toBeGreaterThanOrEqual(4);
   await page.getByRole('button', { name: '3D overview' }).click();
   await expect(page.locator('.overview-marker:visible')).toHaveCount(19, { timeout: 15_000 });
   await page.locator('.overview-marker').last().click();

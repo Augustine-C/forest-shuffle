@@ -231,15 +231,25 @@
 @media(max-height:510px) {
   .forest-play .camera-tools {flex-direction:row;top:calc(var(--hud-top,60px) + 22px);}
   .forest-play .camera-tools button {width:29px;height:31px;}
-  .tree-nav {left:auto;right:calc(var(--edge) + 162px);transform:none;}
+  /* Reserve both toolbars and let the tree title ellipsize in the remaining space. */
+  .tree-nav {
+    --tools-space:390px;
+    left:auto;
+    right:calc(var(--edge) + 162px);
+    max-width:calc(100% - 2 * var(--edge) - 162px - var(--tools-space));
+    transform:none;
+  }
   .markers {bottom:calc(var(--hud-bottom,140px) + 12px);}
 }
-@media(min-width:568px) and (max-width:650px) and (max-height:510px) {
-  .glade-tools > button svg, .tree-nav small {display:none;}
-  .tree-nav strong {max-width:60px;}
+@media(max-width:850px) and (max-height:510px) {
+  .tree-nav {--tools-space:288px;}
 }
-@media(max-width:650px) and (min-height:511px), (max-width:567px) {
-  .tree-nav {right:var(--edge);}
+@media(min-width:600px) and (max-width:680px) and (max-height:510px) {
+  .tree-nav {--tools-space:244px;}
+  .glade-tools > button svg, .tree-nav small {display:none;}
+}
+@media(max-width:650px) and (min-height:511px), (max-width:599px) {
+  .tree-nav {right:var(--edge);max-width:none;}
   .glade-tools:has(> button) {overflow:visible;}
   .glade-tools:has(> button) .view-angle {
     position:absolute;
@@ -340,11 +350,6 @@ body:has(.grove-map) .details-tooltip { display:none; }
 .grove-map header .map-open[aria-pressed=false] { background:#fff2c31f; color:#ffda7d; }
 .grove-map header .map-open:hover:not(:disabled), .card-table .table-next:hover:not(:disabled) {
   color:#17372d; background:#ffefbf;
-}
-/* Leave room for the labels control and a two-digit placement count
-   while the camera buttons share this row. */
-@media(max-height:510px) and (max-width:920px) {
-  .tree-nav .tree-jump strong {max-width:64px;}
 }
 @media(max-width:720px) {
   .tree-nav .tree-jump span, .card-table .table-next, .grove-map header .map-open {font-size:12px;padding:4px 6px;}
