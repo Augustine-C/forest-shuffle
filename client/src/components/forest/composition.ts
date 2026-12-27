@@ -1,3 +1,5 @@
+import { half } from '../../../../shared/slots.ts';
+export { half, matchesSide } from '../../../../shared/slots.ts';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 
 import atelier from '../../data/atelier.json' with { type: 'json' };
@@ -20,15 +22,6 @@ export interface Figure {
   ground?: 'rock' | 'pond' | 'mound';
   arrival?: 'walk' | 'hop' | 'land' | 'emerge' | 'climb' | 'grow';
   eligible?: boolean;
-}
-
-export function matchesSide(card: EnhancedCard, slot: Slot) {
-  return card.orientation === 'hCard' ? slot === 'left' || slot === 'right'
-    : card.orientation === 'vCard' && (slot === 'top' || slot === 'bottom');
-}
-
-export function half(slot: Slot) {
-  return slot === 'left' || slot === 'top' ? 0 : 1;
 }
 
 export type ViewMode = 'forest' | 'roots' | 'tree' | 'canopy' | 'close';

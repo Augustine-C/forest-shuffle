@@ -1302,19 +1302,20 @@ saplingScoringPlayer.forest = [
         tree: saplingBeech,
         isSapling: true,
         left: [{ card: saplingMarten, speciesIndex: 0 }],
-        right: [{ card: createEnhancedCard(159)!, speciesIndex: 1 }],
-        top: [{ card: createEnhancedCard(139)!, speciesIndex: 1 }],
+        right: [{ card: createEnhancedCard(70)!, speciesIndex: 1 }],
+        top: [{ card: createEnhancedCard(139)!, speciesIndex: 0 }],
         bottom: [{ card: createEnhancedCard(157)!, speciesIndex: 1 }]
     }
 ];
 assert.equal(calculateCardPoints(saplingBeech, saplingScoringPlayer, saplingScoringGame), 0);
-assert.equal(calculateCardPoints(saplingMarten, saplingScoringPlayer, saplingScoringGame), 0);
+assert.equal(calculateCardPoints(saplingMarten, saplingScoringPlayer, saplingScoringGame), 5,
+    'a sapling with all four slots occupied counts as a full tree for Beech Marten');
 
 const saplingRoe = createEnhancedCard(76)!;
 saplingScoringPlayer.forest = [{
     tree: createEnhancedCard(33)!,
     isSapling: true,
-    left: [{ card: saplingRoe, speciesIndex: 1 }]
+    right: [{ card: saplingRoe, speciesIndex: 1 }]
 }];
 assert.equal(
     calculateCardPoints(saplingRoe, saplingScoringPlayer, saplingScoringGame, 1),

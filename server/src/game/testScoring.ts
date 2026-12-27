@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { getEnhancedCards, isShrubCard } from './cards';
+import { createEnhancedCard, getEnhancedCards, isShrubCard } from './cards';
 import { GameState, type PlacedTree } from './gameState';
+import { serializeGameState } from './serialization';
 
 const expectedSingleCardScores: Record<string, number> = {
     'Blackberries': 2,
@@ -119,5 +120,29 @@ Object.entries(expectedSingleCardScores).forEach(([speciesName, expected]) => {
 
     assert.equal(game.calculateScores().get('scorer'), expected, speciesName);
 });
+
+// A face-down card supplies four slots but no tree species (rules.md, Tree saplings).
+for (const [residentId, hostId] of [[134, 10], [116, 33]]) {
+    const game = new GameState(2);
+    game.addPlayer('owner', '', 'Owner', true);
+    game.addPlayer('viewer', '', 'Viewer');
+    const owner = game.players.get('owner')!;
+    const resident = createEnhancedCard(residentId)!;
+    const name = resident.species[0].name;
+    const top = [{ card: resident, speciesIndex: 0 }];
+    owner.forest = [{ tree: createEnhancedCard(hostId)!, top }];
+    assert.equal(game.calculateScores().get('owner'), 5, `${name} on its matching tree`);
+
+    game.gameEnded = true;
+    owner.forest = [{ tree: createEnhancedCard(23)!, isSapling: true, top }];
+    const baseline = serializeGameState(game, 'viewer').finalBreakdowns;
+    assert.equal(baseline?.owner.total, 0);
+    for (const tree of allCards) {
+        if (tree.isWinterCard || tree.cardId === residentId) continue;
+        owner.forest = [{ tree, isSapling: true, top }];
+        assert.deepEqual(serializeGameState(game, 'viewer').finalBreakdowns, baseline,
+            `${name} score must not reveal face-down card ${tree.cardId}`);
+    }
+}
 
 console.log('✅ Deterministic scoring checks passed for every supported species');

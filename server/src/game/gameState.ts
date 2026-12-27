@@ -1,6 +1,8 @@
+import { canOccupySlot } from './placement';
+import { half, matchesSide } from '../../../shared/slots';
 import { type EnhancedCard, createEnhancedCard, getCardBonus, getCardCost, getCardEffect, isShrubCard, isTreeCard } from './cards';
 import { createDeck } from './deck';
-import { executeEffect, executeBonus, drawCardsOneByOne, revealCardToClearing } from './effectsEngine';
+import { executeEffect, executeBonus, isSelectableEffect, drawCardsOneByOne, revealCardToClearing } from './effectsEngine';
 import { calculatePlayerScore } from './scoringEngine';
 import type { PendingAction, PublicAction, PublicMove, TriggeredDrawChoice } from '../../../shared/types';
 import type { CardTag } from './cardDefinitions';
@@ -492,32 +494,16 @@ export class GameState {
             if (targetTreeIndex === undefined || targetSlot === undefined) {
                 throw new Error('Split cards require a target tree and slot');
             }
-            const validSlots = cardToPlay.orientation === 'vCard'
-                ? ['top', 'bottom']
-                : ['left', 'right'];
-            if (!validSlots.includes(targetSlot)) {
+            if (!matchesSide(cardToPlay, targetSlot) || half(targetSlot) !== speciesIndex) {
                 throw new Error('Card orientation is incompatible with target slot');
             }
+            if (!Number.isInteger(targetTreeIndex)) throw new Error('Invalid target tree');
             targetTree = player.forest[targetTreeIndex];
             if (!targetTree) throw new Error('Target tree does not exist');
-            const existingCards = targetTree[targetSlot] ?? [];
-            const playedSpeciesName = cardToPlay.species[speciesIndex].speciesData.name;
-            if (playedSpeciesName === 'Cuckoo' && !this.canShareSlot(
-                targetTree,
-                targetSlot,
-                cardToPlay,
-                speciesIndex,
-                freePlay || pendingPaidPlay
-            )) {
-                throw new Error('Cuckoo must share a top slot with exactly one bird');
-            }
-            if (playedSpeciesName !== 'Cuckoo' && existingCards.length > 0 && !this.canShareSlot(
-                targetTree,
-                targetSlot,
-                cardToPlay,
-                speciesIndex,
-                freePlay || pendingPaidPlay
-            )) {
+            if (!canOccupySlot(targetTree, targetSlot, cardToPlay, this.turnNumber, freePlay || pendingPaidPlay)) {
+                if (cardToPlay.species[speciesIndex].speciesData.name === 'Cuckoo') {
+                    throw new Error('Cuckoo must share a top slot with exactly one bird');
+                }
                 throw new Error('The selected card cannot share this occupied slot');
             }
         }
@@ -782,48 +768,6 @@ export class GameState {
         if (this.pendingAction) throw new Error('Resolve the pending action first');
     }
 
-    private canShareSlot(
-        tree: PlacedTree,
-        slot: 'top' | 'bottom' | 'left' | 'right',
-        card: EnhancedCard,
-        speciesIndex: number,
-        playedViaEffect: boolean
-    ): boolean {
-        const existingCards = tree[slot] ?? [];
-        const species = card.species[speciesIndex];
-        const existingSpecies = existingCards.map(placedCard =>
-            placedCard.card.species[placedCard.speciesIndex]
-        );
-
-        if (species.speciesData.name === 'European Hare') {
-            return existingSpecies.every(existing => existing?.speciesData.name === 'European Hare') &&
-                (playedViaEffect || existingCards.some(existing =>
-                    existing.playedTurn === undefined || existing.playedTurn < this.turnNumber
-                ));
-        }
-        if (species.speciesData.name === 'Common Toad') {
-            return existingCards.length === 1 &&
-                existingSpecies[0]?.speciesData.name === 'Common Toad' &&
-                (existingCards[0].playedTurn === undefined || existingCards[0].playedTurn < this.turnNumber);
-        }
-        if (species.speciesData.name === 'Cuckoo') {
-            return slot === 'top' && existingCards.length === 1 &&
-                existingSpecies[0]?.speciesData.tags.includes('Bird') === true;
-        }
-        if (species.speciesData.tags.includes('Butterfly') && this.treeHasStingingNettle(tree)) {
-            return existingSpecies.every(existing => existing?.speciesData.tags.includes('Butterfly'));
-        }
-        return false;
-    }
-
-    private treeHasStingingNettle(tree: PlacedTree): boolean {
-        return (['top', 'bottom', 'left', 'right'] as const).some(slot =>
-            (tree[slot] ?? []).some(placedCard =>
-                placedCard.card.species[placedCard.speciesIndex]?.speciesData.name === 'Stinging Nettle'
-            )
-        );
-    }
-
     private resolveCardEffects(resolution: DeferredCardResolution) {
         if (resolution.suppressEffectsAndBonus) {
             if (resolution.freePlay && resolution.resolvingPendingAction?.kind === 'playFreeCard') {
@@ -842,7 +786,7 @@ export class GameState {
         const bonusText = resolution.bonusActive
             ? getCardBonus(resolution.card, resolution.speciesIndex)
             : '';
-        const selectableEffectText = this.isSelectableEffect(effectText) ? effectText : undefined;
+        const selectableEffectText = isSelectableEffect(resolution.card, resolution.speciesIndex, resolution.player) ? effectText : undefined;
         const selectableBonusText = bonusText || undefined;
         if (!selectableEffectText && !selectableBonusText) {
             this.applyCardChoices(resolution, false, false);
@@ -861,16 +805,6 @@ export class GameState {
             optional: false,
             prompt: 'Choose which card abilities to use'
         };
-    }
-
-    private isSelectableEffect(effectText: string): boolean {
-        if (!effectText) return false;
-        return ![
-            'Whenever you play',
-            'may share this spot',
-            'Counts as',
-            'counts as one additional tree'
-        ].some(passiveText => effectText.includes(passiveText));
     }
 
     private resolveCardChoices(
@@ -909,7 +843,7 @@ export class GameState {
         }
 
         this.extraTurnsPending += Number(effectResult.extraTurn);
-        const effectActions = this.createPendingActions(player, effectResult.bonusActions);
+        const effectActions = effectResult.bonusActions;
         if (effectActions.length > 0) {
             const resolutionId = `bonus-${++this.resolutionSequence}`;
             this.deferredBonusResolutions.set(resolutionId, { resolution, useBonus });
@@ -948,7 +882,7 @@ export class GameState {
             return;
         }
 
-        const bonusActions = this.createPendingActions(player, bonusResult?.bonusActions ?? []);
+        const bonusActions = bonusResult?.bonusActions ?? [];
         this.extraTurnsPending += Number(Boolean(bonusResult?.extraTurn));
         if (bonusActions.length > 0) {
             const resumeActions = resolution.resolvingPendingAction
@@ -1201,119 +1135,6 @@ export class GameState {
         if (action.playerId !== playerId) throw new Error('This pending action belongs to another player');
         const activePlayerId = Array.from(this.players.keys())[this.activePlayerIndex];
         if (activePlayerId !== playerId) throw new Error('Not your turn');
-    }
-
-    private createPendingActions(player: Player, actionCodes: string[]): PendingAction[] {
-        return actionCodes.flatMap<PendingAction>(actionCode => {
-            const match = actionCode.match(/^SELECT_(\d+)_FROM_CLEARING_TO_(HAND|CAVE)$/);
-            if (match) {
-                const destination = match[2] === 'HAND' ? 'hand' : 'cave';
-                const capacity = destination === 'hand' ? Math.max(0, 10 - player.hand.length) : this.clearing.length;
-                const count = Math.min(Number(match[1]), this.clearing.length, capacity);
-                if (count === 0) return [];
-                return [{
-                    kind: 'selectClearingCards' as const,
-                    playerId: player.id,
-                    destination,
-                    count,
-                    optional: true,
-                    prompt: `${destination === 'hand' ? 'Take' : 'Place'} ${count} clearing card(s) ${destination === 'hand' ? 'into your hand' : 'in your cave'}`
-                }];
-            }
-
-            if (actionCode === 'PLAY_FREE_SQUEAKER') {
-                return [{
-                    kind: 'playFreeCard' as const,
-                    playerId: player.id,
-                    eligibleSpecies: 'Squeaker',
-                    suppressEffectsAndBonus: true,
-                    optional: true,
-                    prompt: 'Play a Squeaker for free'
-                }];
-            }
-
-            if (actionCode === 'PLAY_MULTIPLE_WITH_COST') {
-                return [{
-                    kind: 'playPaidCards' as const,
-                    playerId: player.id,
-                    optional: true,
-                    prompt: 'Play any number of cards by paying their combined costs'
-                }];
-            }
-
-            if (actionCode === 'EXCHANGE_HAND_FOR_DECK') {
-                return [{
-                    kind: 'exchangeHandForDeck' as const,
-                    playerId: player.id,
-                    optional: true,
-                    prompt: 'Place any number of hand cards in your cave, then draw the same number'
-                }];
-            }
-
-            if (actionCode === 'PLAY_AS_SAPLINGS') {
-                return [{
-                    kind: 'playSaplings' as const,
-                    playerId: player.id,
-                    optional: true,
-                    prompt: 'Play any number of cards from your hand as tree saplings'
-                }];
-            }
-
-            const takeAllMatch = actionCode.match(/^TAKE_ALL_(.+)_FROM_CLEARING$/);
-            if (takeAllMatch) {
-                const tag = this.normalizeCardTag(takeAllMatch[1]);
-                if (!tag) return [];
-                const count = this.clearing.filter(card => card.species.some(species =>
-                    species.speciesData.tags.some(cardTag => cardTag.toLowerCase() === tag.toLowerCase())
-                )).length;
-                if (count === 0) return [];
-                return [{
-                    kind: 'takeAllMatching' as const,
-                    playerId: player.id,
-                    eligibleTag: tag,
-                    count,
-                    optional: true,
-                    prompt: `Take all ${count} clearing card(s) with a ${tag} symbol`
-                }];
-            }
-
-            const freeAnyMatch = actionCode.match(/^PLAY_FREE_ANY_(.+?)(?: CARDS?)?$/);
-            if (freeAnyMatch) {
-                const tag = this.normalizeCardTag(freeAnyMatch[1]);
-                if (!tag) return [];
-                return [{
-                    kind: 'playFreeCard' as const,
-                    playerId: player.id,
-                    eligibleTag: tag,
-                    repeatable: true,
-                    suppressEffectsAndBonus: false,
-                    optional: true,
-                    prompt: `Play any number of cards with a ${tag} symbol for free`
-                }];
-            }
-
-            const freePlayMatch = actionCode.match(/^PLAY_FREE_ONE_(.+)$/);
-            if (!freePlayMatch) return [];
-            const tag = this.normalizeCardTag(freePlayMatch[1]);
-            if (!tag) return [];
-            return [{
-                kind: 'playFreeCard' as const,
-                playerId: player.id,
-                eligibleTag: tag,
-                suppressEffectsAndBonus: true,
-                optional: true,
-                prompt: `Play a card with a ${tag} symbol for free`
-            }];
-        });
-    }
-
-    private normalizeCardTag(value: string): CardTag | undefined {
-        const tags: CardTag[] = [
-            'Tree', 'Bird', 'Plant', 'Butterfly', 'Mammal', 'Amphibian', 'Insect',
-            'Arachnid', 'Mushroom', 'Alpine', 'Bat', 'Deer', 'Beetle', 'Paw', 'Wing',
-            'Cloven-hoofed animal', 'Mountain', 'Woodland Edge', 'Shrub'
-        ];
-        return tags.find(tag => tag.toLowerCase() === value.trim().toLowerCase());
     }
 
     private prepareInitialMulligans() {

@@ -4,7 +4,7 @@ import type { EnhancedCard } from './cards';
 import type { PlacedCard, PlacedTree } from './gameState';
 import type { TreeSymbol } from './cardDefinitions';
 
-export type ForestSlot = 'top' | 'bottom' | 'left' | 'right';
+export type ForestSlot = import('../../../shared/slots').Slot;
 export const forestSlots: ForestSlot[] = ['top', 'bottom', 'left', 'right'];
 
 export function getSlotCards(tree: PlacedTree, slot: ForestSlot): PlacedCard[] {
@@ -88,7 +88,8 @@ export function countTrees(forest: PlacedTree[]): number {
 }
 
 export function countFullyOccupiedTrees(forest: PlacedTree[]): number {
-    return forest.filter(tree => !tree.isSapling && !tree.isShrub &&
+    // A sapling is a tree for occupancy, but has no species or printed symbol.
+    return forest.filter(tree => !tree.isShrub &&
         forestSlots.every(slot => getSlotCards(tree, slot).length > 0)
     ).length;
 }
@@ -98,10 +99,11 @@ export function isCardOnTreeType(
     cardId: number,
     treeSpeciesName: string
 ): boolean {
-    return forest.some(tree =>
+    return forest.some(tree => !tree.isSapling && !tree.isShrub &&
+        tree.tree.species.some(species => species.name === treeSpeciesName) &&
         forestSlots.some(slot => getSlotCards(tree, slot).some(placedCard =>
             placedCard.card.cardId === cardId
-        )) && tree.tree.species.some(species => species.name === treeSpeciesName)
+        ))
     );
 }
 

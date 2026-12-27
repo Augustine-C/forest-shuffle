@@ -1,15 +1,8 @@
-/**
- * Effects Engine - Execute card effects and bonuses
- * Handles parsing and execution of card effect strings
- */
-
-import { type EnhancedCard, getCardEffect, getCardBonus } from './cards';
+import type { CardTag, PendingAction } from '../../../shared/types';
+import type { EnhancedCard } from './cards';
 import type { GameState, Player, PlacedTree } from './gameState';
 import { countCardsWithTag, countHares } from './cardMatching';
 
-/**
- * Context for executing effects
- */
 export interface EffectContext {
     gameState: GameState;
     player: Player;
@@ -19,249 +12,214 @@ export interface EffectContext {
     targetSlot?: 'top' | 'bottom' | 'left' | 'right';
 }
 
-/**
- * Result of effect execution
- */
 export interface EffectResult {
     cardsDrawn: number;
     cardsMoved: EnhancedCard[];
     extraTurn: boolean;
-    bonusActions: string[];
-    message?: string;
+    bonusActions: PendingAction[];
 }
 
-/**
- * Execute a card's effect
- */
+type Ability =
+    | 'drawOne' | 'drawTwo' | 'extraTurn' | 'drawAndTurn' | 'extraTurnWithBat'
+    | 'drawPerDeer' | 'drawPerHare' | 'caveAll' | 'caveVegetation' | 'removeClearing'
+    | 'takeOne' | 'caveTwo' | 'freeBats' | 'takeBats' | 'freeSqueaker'
+    | 'exchangeHand' | 'playSaplings' | 'playPaidCards'
+    | { free: CardTag[] };
+
+interface Abilities {
+    effect?: Ability | 'passive';
+    bonus?: Ability;
+}
+
+// Keys come from the data files. Display names and translated rules can change
+// independently. Passive abilities are handled by placement, triggers or scoring.
+type SpeciesKey = keyof typeof import('./data/speciesData.json');
+const rules = {
+    Chanterelle: { effect: 'passive' },
+    CommonToad: { effect: 'passive' },
+    EurasianJay: { effect: 'extraTurn' },
+    FireSalamander: { bonus: { free: ['Paw'] } },
+    FlyAgaric: { effect: 'passive' },
+    GreatSpottedWoodpecker: { effect: 'drawOne' },
+    Hedgehog: { bonus: 'drawOne' },
+    Mole: { effect: 'playPaidCards' },
+    ParasolMushroom: { effect: 'passive' },
+    PennyBun: { effect: 'passive' },
+    PondTurtle: { effect: 'drawOne' },
+    StagBeetle: { bonus: { free: ['Bird'] } },
+    TawnyOwl: { effect: 'drawOne', bonus: 'drawTwo' },
+    TreeFerns: { effect: 'drawOne' },
+    BeechMarten: { effect: 'drawOne' },
+    BrownBear: { effect: 'caveAll', bonus: 'drawAndTurn' },
+    EuropeanBadger: { bonus: { free: ['Paw'] } },
+    EuropeanHare: { effect: 'passive' },
+    FallowDeer: { bonus: 'drawTwo' },
+    Gnat: { effect: 'freeBats' },
+    Raccoon: { effect: 'exchangeHand' },
+    RedDeer: { bonus: { free: ['Deer'] } },
+    RedFox: { effect: 'drawPerHare' },
+    RoeDeer: { bonus: 'drawOne' },
+    VioletCarpenterBee: { effect: 'passive' },
+    Wolf: { effect: 'drawPerDeer', bonus: 'extraTurn' },
+    Oak: { bonus: 'extraTurn' },
+    SilverFir: { bonus: { free: ['Paw'] } },
+    Birch: { effect: 'drawOne' },
+    Beech: { effect: 'drawOne' },
+    DouglasFir: { bonus: 'extraTurn' },
+    LarixDecidua: { bonus: { free: ['Mountain'] } },
+    PinusCembra: { effect: 'drawOne', bonus: 'drawOne' },
+    CraterellusCornucopiodes: { effect: 'passive' },
+    Gentiana: { effect: { free: ['Butterfly'] } },
+    VacciniumMyrtillus: { effect: { free: ['Amphibian'] } },
+    IchthyosauraAlpestris: { bonus: { free: ['Mountain', 'Insect'] } },
+    CorvusCorax: { effect: 'drawOne' },
+    LeontopodiumNivale: { effect: 'drawOne', bonus: 'drawOne' },
+    GypaetusBarbatus: { effect: 'caveTwo' },
+    CapraIbex: { effect: 'extraTurn' },
+    LepusTimidus: { effect: 'passive' },
+    TetraoUrogallus: { effect: { free: ['Plant'] } },
+    Sambucus: { effect: 'passive', bonus: { free: ['Plant'] } },
+    CommonHazel: { effect: 'passive', bonus: { free: ['Bat'] } },
+    Blackthorn: { effect: 'passive', bonus: { free: ['Butterfly'] } },
+    WildBoarFemale: { effect: 'removeClearing', bonus: 'freeSqueaker' },
+    Beehive: { effect: 'caveVegetation' },
+    EuropeanBison: { effect: 'extraTurn' },
+    EuropeanWildcat: { effect: 'takeOne' },
+    Mosquito: { effect: 'freeBats', bonus: 'takeBats' },
+    EuropeanPolecat: { bonus: 'extraTurn' },
+    Urtica: { effect: 'passive' },
+    GreatGreenBushCricket: { effect: { free: ['Bird'] } },
+    EuropeanWaterVole: { effect: 'playSaplings', bonus: 'extraTurn' },
+    EurasianMagpie: { effect: 'takeOne', bonus: 'caveTwo' },
+    CommonNightingale: { bonus: 'extraTurn' },
+    BarnOwl: { effect: 'extraTurnWithBat' }
+} satisfies Partial<Record<SpeciesKey, Abilities>>;
+
+const abilitiesByKey = new Map<string, Abilities>(
+    Object.entries(rules).map(([key, abilities]) => [key.toLowerCase(), abilities])
+);
+
+export function abilitiesFor(name: string): Abilities {
+    return abilitiesByKey.get(name.toLowerCase().replace(/[^a-z0-9]/g, '')) ?? {};
+}
+
+export function isSelectableEffect(card: EnhancedCard, speciesIndex: number, player: Player): boolean {
+    const { effect } = abilitiesFor(card.species[speciesIndex].name);
+    return effect !== undefined && effect !== 'passive' &&
+        (effect !== 'extraTurnWithBat' || countCardsWithTag(player.forest, 'Bat') > 0);
+}
+
 export function executeEffect(context: EffectContext): EffectResult {
-    const effectText = getCardEffect(context.card, context.speciesIndex);
-
-    const result: EffectResult = {
-        cardsDrawn: 0,
-        cardsMoved: [],
-        extraTurn: false,
-        bonusActions: [],
-    };
-
-    if (!effectText) return result;
-
-    // Parse and execute effect based on text pattern
-
-    // Pattern: "Receive N card(s)"
-    const drawMatch = effectText.match(/^Receive (\d+) cards?$/i);
-    if (drawMatch) {
-        const count = parseInt(drawMatch[1]);
-        result.cardsDrawn = count;
-        result.message = `Drew ${count} card(s)`;
-        return result;
-    }
-
-    // Pattern: "Take another turn after this one"
-    if (effectText.includes('Take another turn')) {
-        result.extraTurn = true;
-        result.message = 'Extra turn granted!';
-        return result;
-    }
-
-    // Pattern: "Place all cards from the clearing in your cave"
-    if (effectText.includes('Place all cards from the clearing in your cave')) {
-        const clearingCards = [...context.gameState.clearing];
-        context.player.cave.push(...clearingCards);
-        if (clearingCards.length) context.gameState.recordMove(context.player.id, { kind: 'cave', count: clearingCards.length });
-        context.gameState.clearing = [];
-        result.cardsMoved = clearingCards;
-        result.message = `Moved ${clearingCards.length} cards from clearing to cave`;
-        return result;
-    }
-
-    // Pattern: "Place N cards from the clearing in your cave"
-    const caveMatch = effectText.match(/Place (\d+) cards? from the clearing in your cave/i);
-    if (caveMatch) {
-        const count = parseInt(caveMatch[1]);
-        result.bonusActions.push(`SELECT_${count}_FROM_CLEARING_TO_CAVE`);
-        result.message = `Select ${count} card(s) from clearing to move to cave`;
-        return result;
-    }
-
-    // Pattern: "Take N card(s) from the clearing"
-    const takeMatch = effectText.match(/Take (\d+) cards? from the clearing/i);
-    if (takeMatch) {
-        const count = parseInt(takeMatch[1]);
-        result.bonusActions.push(`SELECT_${count}_FROM_CLEARING_TO_HAND`);
-        result.message = `Select ${count} card(s) from clearing`;
-        return result;
-    }
-
-    // Pattern: "Any number of [species] may share this spot"
-    if (effectText.includes('may share this spot')) {
-        result.message = 'Special slot sharing enabled';
-        // This is a passive effect - needs special handling in game state
-        return result;
-    }
-
-    // Pattern: "Up to N [species] may share this spot"
-    const shareMatch = effectText.match(/Up to (\d+) .+ may share this spot/i);
-    if (shareMatch) {
-        result.message = `Up to ${shareMatch[1]} cards can share this slot`;
-        // Passive effect
-        return result;
-    }
-
-    // Pattern: "Counts as a [species]"
-    if (effectText.includes('Counts as')) {
-        result.message = 'Card counts as another species';
-        // Passive effect for scoring
-        return result;
-    }
-
-    // Pattern: "Play any number of [tag] cards for free"
-    const playFreeAnyMatch = effectText.match(/Play any number of (.+) cards for free/i);
-    if (playFreeAnyMatch) {
-        result.bonusActions.push(`PLAY_FREE_ANY_${playFreeAnyMatch[1].toUpperCase()}`);
-        result.message = `Can play any number of ${playFreeAnyMatch[1]} cards for free`;
-        return result;
-    }
-
-    // Pattern: "immediately play any number of cards by paying their cost"
-    if (effectText.includes('immediately play any number of cards')) {
-        result.bonusActions.push('PLAY_MULTIPLE_WITH_COST');
-        result.message = 'Can play multiple cards immediately';
-        return result;
-    }
-
-    // Pattern: "Place any number of cards from hand in your cave; draw an equal number"
-    if (effectText.includes('Place any number of cards from hand in your cave')) {
-        result.bonusActions.push('EXCHANGE_HAND_FOR_DECK');
-        result.message = 'Exchange cards from hand to cave and draw equal amount';
-        return result;
-    }
-
-    // Pattern: "Receive 1 card for each [species/tag]"
-    const drawPerMatch = effectText.match(/Receive (\d+) cards? for each (.+)/i);
-    if (drawPerMatch) {
-        const perCard = parseInt(drawPerMatch[1]);
-        const target = drawPerMatch[2];
-
-        const count = target === 'Deer' ? countCardsWithTag(context.player.forest, 'Deer')
-            : target === 'European Hare' ? countHares(context.player.forest) : 0;
-        result.cardsDrawn = count * perCard;
-        result.message = `Drew ${result.cardsDrawn} cards (${count} × ${perCard})`;
-        return result;
-    }
-
-    // Pattern: "Whenever you play a card with [tag] receive 1 card"
-    if (effectText.includes('Whenever you play a card with')) {
-        // Permanent triggers are derived from cards in the forest by GameState.
-        result.message = 'Permanent effect active';
-        return result;
-    }
-
-    // Pattern: "The tree this [card] occupies counts as one additional tree"
-    if (effectText.includes('counts as one additional tree')) {
-        result.message = 'Tree counts double for scoring';
-        // Passive scoring effect
-        return result;
-    }
-
-    // Pattern: "Remove all cards in the clearing from the game"
-    if (effectText.includes('Remove all cards in the clearing from the game')) {
-        result.cardsMoved = [...context.gameState.clearing];
-        context.gameState.cardsRemovedFromGame.push(...result.cardsMoved);
-        context.gameState.clearing = [];
-        result.message = `Removed ${result.cardsMoved.length} cards from game`;
-        return result;
-    }
-
-    // Pattern: "Immediately play any number of cards as tree saplings"
-    if (effectText.includes('play any number of cards from hand as tree saplings')) {
-        result.bonusActions.push('PLAY_AS_SAPLINGS');
-        result.message = 'Can play cards as tree saplings';
-        return result;
-    }
-
-    // Default: Unknown effect
-    result.message = `Effect not yet implemented: "${effectText}"`;
-    return result;
+    return execute(context, abilitiesFor(context.card.species[context.speciesIndex].name).effect);
 }
 
-/**
- * Execute a card's bonus (triggered when completing trees)
- */
 export function executeBonus(context: EffectContext): EffectResult {
-    const bonusText = getCardBonus(context.card, context.speciesIndex);
+    return execute(context, abilitiesFor(context.card.species[context.speciesIndex].name).bonus);
+}
 
-    const result: EffectResult = {
-        cardsDrawn: 0,
-        cardsMoved: [],
-        extraTurn: false,
-        bonusActions: [],
-    };
-
-    if (!bonusText) return result;
-
-    // Most bonus patterns are similar to effects
-
-    // Pattern: "Receive N cards and take another turn"
-    const drawAndTurnMatch = bonusText.match(/Receive (\d+) cards? and take another turn/i);
-    if (drawAndTurnMatch) {
-        result.cardsDrawn = parseInt(drawAndTurnMatch[1]);
-        result.extraTurn = true;
-        result.message = `Bonus: Drew ${result.cardsDrawn} card(s) and get extra turn!`;
+function execute({ gameState, player }: EffectContext, ability: Abilities['effect']): EffectResult {
+    const result: EffectResult = { cardsDrawn: 0, cardsMoved: [], extraTurn: false, bonusActions: [] };
+    const choice = { playerId: player.id, optional: true };
+    const actions = result.bonusActions;
+    if (typeof ability === 'object') {
+        for (const tag of ability.free) {
+            actions.push({
+                ...choice, kind: 'playFreeCard', eligibleTag: tag, suppressEffectsAndBonus: true,
+                prompt: `Play a card with a ${tag} symbol for free`
+            });
+        }
         return result;
     }
 
-    // Pattern: "Receive N card(s)"
-    const drawMatch = bonusText.match(/Receive (\d+) cards?/i);
-    if (drawMatch) {
-        const count = parseInt(drawMatch[1]);
-        result.cardsDrawn = count;
-        result.message = `Bonus: Drew ${count} card(s)`;
-        return result;
+    switch (ability) {
+        case undefined:
+        case 'passive':
+            break;
+        case 'drawOne':
+        case 'drawTwo':
+        case 'drawAndTurn':
+            result.cardsDrawn = ability === 'drawTwo' ? 2 : 1;
+            result.extraTurn = ability === 'drawAndTurn';
+            break;
+        case 'extraTurn':
+        case 'extraTurnWithBat':
+            result.extraTurn = ability === 'extraTurn' || countCardsWithTag(player.forest, 'Bat') > 0;
+            break;
+        case 'drawPerDeer':
+            result.cardsDrawn = countCardsWithTag(player.forest, 'Deer');
+            break;
+        case 'drawPerHare':
+            result.cardsDrawn = countHares(player.forest);
+            break;
+        case 'caveAll':
+        case 'caveVegetation': {
+            // Both halves of a card in the clearing are visible. A card
+            // matching more than one symbol still enters the cave only once.
+            const remaining: EnhancedCard[] = [];
+            for (const card of gameState.clearing) {
+                const matches = ability === 'caveAll' || card.species.some(species =>
+                    species.speciesData.tags.some(tag => tag === 'Plant' || tag === 'Shrub' || tag === 'Tree')
+                );
+                (matches ? result.cardsMoved : remaining).push(card);
+            }
+            gameState.clearing = remaining;
+            player.cave.push(...result.cardsMoved);
+            if (result.cardsMoved.length) {
+                gameState.recordMove(player.id, { kind: 'cave', count: result.cardsMoved.length });
+            }
+            break;
+        }
+        case 'removeClearing':
+            result.cardsMoved = gameState.clearing;
+            gameState.cardsRemovedFromGame.push(...result.cardsMoved);
+            gameState.clearing = [];
+            break;
+        case 'takeOne':
+        case 'caveTwo': {
+            const destination = ability === 'takeOne' ? 'hand' : 'cave';
+            const capacity = destination === 'hand' ? Math.min(1, 10 - player.hand.length) : 2;
+            const count = Math.min(capacity, gameState.clearing.length);
+            if (count > 0) actions.push({
+                ...choice, kind: 'selectClearingCards', destination, count,
+                prompt: destination === 'hand' ? 'Take 1 clearing card into your hand'
+                    : `Place ${count} clearing card(s) in your cave`
+            });
+            break;
+        }
+        case 'freeBats':
+            actions.push({
+                ...choice, kind: 'playFreeCard', eligibleTag: 'Bat', repeatable: true,
+                suppressEffectsAndBonus: false, prompt: 'Play any number of cards with a Bat symbol for free'
+            });
+            break;
+        case 'takeBats': {
+            const count = gameState.clearing.filter(card =>
+                card.species.some(species => species.speciesData.tags.includes('Bat'))
+            ).length;
+            if (count) actions.push({
+                ...choice, kind: 'takeAllMatching', eligibleTag: 'Bat', count,
+                prompt: `Take all ${count} clearing card(s) with a Bat symbol`
+            });
+            break;
+        }
+        case 'freeSqueaker':
+            actions.push({
+                ...choice, kind: 'playFreeCard', eligibleSpecies: 'Squeaker',
+                suppressEffectsAndBonus: true, prompt: 'Play a Squeaker for free'
+            });
+            break;
+        case 'playPaidCards':
+            actions.push({ ...choice, kind: ability, prompt: 'Play any number of cards by paying their combined costs' });
+            break;
+        case 'exchangeHand':
+            actions.push({ ...choice, kind: 'exchangeHandForDeck', prompt: 'Place any number of hand cards in your cave, then draw the same number' });
+            break;
+        case 'playSaplings':
+            actions.push({ ...choice, kind: ability, prompt: 'Play any number of cards from your hand as tree saplings' });
+            break;
+        default:
+            ability satisfies never;
     }
-
-    // Pattern: "Take another turn after this one"
-    if (bonusText.includes('Take another turn')) {
-        result.extraTurn = true;
-        result.message = 'Bonus: Extra turn!';
-        return result;
-    }
-
-    // Pattern: "Play a card with [tag] for free"
-    const playFreeMatches = [...bonusText.matchAll(/a card with an? (.+?) symbol/gi)];
-    if (playFreeMatches.length > 0 && bonusText.toLowerCase().includes('for free')) {
-        playFreeMatches.forEach(match => {
-            result.bonusActions.push(`PLAY_FREE_ONE_${match[1].toUpperCase()}`);
-        });
-        result.message = `Bonus: Can play ${playFreeMatches.length} matching card(s) for free`;
-        return result;
-    }
-
-    // Pattern: "Play [specific cards] for free"
-    if (bonusText.toLowerCase().includes('play a squeaker for free')) {
-        result.bonusActions.push('PLAY_FREE_SQUEAKER');
-        result.message = 'Bonus: Can play a squeaker for free';
-        return result;
-    }
-
-    // Pattern: "Put N cards from the clearing into your cave"
-    const caveBonusMatch = bonusText.match(/Put (\d+) cards? from the clearing into your cave/i);
-    if (caveBonusMatch) {
-        const count = parseInt(caveBonusMatch[1]);
-        result.bonusActions.push(`SELECT_${count}_FROM_CLEARING_TO_CAVE`);
-        result.message = `Bonus: Select ${count} card(s) from clearing for cave`;
-        return result;
-    }
-
-    // Pattern: "Take all cards with [tag] from the clearing into your hand"
-    const takeAllMatch = bonusText.match(/Take all cards with a (.+) symbol from the clearing/i);
-    if (takeAllMatch) {
-        result.bonusActions.push(`TAKE_ALL_${takeAllMatch[1].toUpperCase()}_FROM_CLEARING`);
-        result.message = `Bonus: Take all ${takeAllMatch[1]} cards from clearing`;
-        return result;
-    }
-
-    // Default
-    result.message = `Bonus not yet implemented: "${bonusText}"`;
     return result;
 }
 

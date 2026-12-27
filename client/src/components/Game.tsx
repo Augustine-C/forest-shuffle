@@ -1,3 +1,4 @@
+import { canOccupySlot } from '../../../server/src/game/placement';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { socket } from '../services/socket';
 import Card from './Card';
@@ -308,38 +309,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         const speciesIndex = half(slot);
         const species = card.species[speciesIndex];
         if (freePlayPendingAction && !eligibleSpecies(species, freePlayPendingAction)) return false;
-        const existingCards = tree[slot] ?? [];
-        if (species.speciesData.name === 'Cuckoo') {
-            const existingSpecies = existingCards.map(placedCard =>
-                placedCard.card.species[placedCard.speciesIndex]
-            );
-            return slot === 'top' && existingCards.length === 1 &&
-                existingSpecies[0]?.speciesData.tags.includes('Bird') === true;
-        }
-        if (existingCards.length === 0) return true;
-        const existingSpecies = existingCards.map(placedCard =>
-            placedCard.card.species[placedCard.speciesIndex]
-        );
-        const playedViaEffect = Boolean(freePlayPendingAction || paidPlayPendingAction);
-
-        if (species.speciesData.name === 'European Hare') {
-            return existingSpecies.every(existing => existing?.speciesData.name === 'European Hare') &&
-                (playedViaEffect || existingCards.some(existing =>
-                    existing.playedTurn === undefined || existing.playedTurn < gameState.turnNumber
-                ));
-        }
-        if (species.speciesData.name === 'Common Toad') {
-            return existingCards.length === 1 &&
-                existingSpecies[0]?.speciesData.name === 'Common Toad' &&
-                (existingCards[0].playedTurn === undefined || existingCards[0].playedTurn < gameState.turnNumber);
-        }
-        const hasStingingNettle = (['top', 'bottom', 'left', 'right'] as ForestSlot[]).some(treeSlot =>
-            (tree[treeSlot] ?? []).some(placedCard =>
-                placedCard.card.species[placedCard.speciesIndex]?.speciesData.name === 'Stinging Nettle'
-            )
-        );
-        return species.speciesData.tags.includes('Butterfly') && hasStingingNettle &&
-            existingSpecies.every(existing => existing?.speciesData.tags.includes('Butterfly'));
+        return canOccupySlot(tree, slot, card, gameState.turnNumber,
+            Boolean(freePlayPendingAction || paidPlayPendingAction));
     };
 
     const selectedCost = selectedCard

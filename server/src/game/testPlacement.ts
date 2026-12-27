@@ -86,4 +86,18 @@ assert.throws(
 );
 assert.deepEqual(fullPlayer.hand.map(card => card.cardId), [126, 40], 'full-tree rejection must be atomic');
 
+for (const [id, side, slot] of [
+    [70, 0, 'right'], [70, 1, 'left'], [128, 1, 'top'], [128, 0, 'bottom']
+] as const) {
+    const game = createPlacementGame();
+    const player = game.players.get('placer')!;
+    player.forest = [{ tree: createEnhancedCard(23)! }];
+    const card = createEnhancedCard(id)!;
+    const payment = [30, 31, 32].slice(0, card.species[side].speciesData.cost);
+    player.hand = [card, ...payment.map(n => createEnhancedCard(n)!)];
+    const before = game.toSnapshot();
+    assert.throws(() => game.playCard('placer', id, payment, side, 0, slot), /orientation is incompatible/);
+    assert.deepEqual(game.toSnapshot(), before, 'a wrong half must not consume cards or mutate the turn');
+}
+
 console.log('✅ Placement checks passed');

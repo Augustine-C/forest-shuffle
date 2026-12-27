@@ -15,7 +15,7 @@ Paths below are relative to [the server](../../server/).
 ### Choose one normal action
 
 - **Draw.** `playerDrawsTwo` caps a normal draw at the smaller of two and the remaining space in a ten-card hand. `resolveDrawSource` handles one card per choice. A deck draw takes no clearing IDs. A clearing draw removes exactly one available card. Once the first draw succeeds, a remaining choice cannot cancel that draw.
-- **Play.** `playCardInternal` handles the selected card, half, payment and placement. Check `canShareSlot` before changing slot occupancy. Preserve the distinction between planting a sapling and attaching a species.
+- **Play.** `playCardInternal` handles the selected card, half, payment and placement. Use `placement.ts` for shared preview and placement rules. Verify both orientation and exposed half before payment. Preserve the distinction between planting a sapling and attaching a species.
 
 ### Resolve pending choices and advance
 
@@ -23,6 +23,12 @@ Paths below are relative to [the server](../../server/).
 - **Advance.** Once the action finishes, `finishTurn` clears a clearing of ten or more cards and increments the turn number. A pending extra turn keeps the same seat. Otherwise play advances to the next seat.
 
 [effectsEngine.ts](../../server/src/game/effectsEngine.ts) handles winter cards during deck draws and reveals into the clearing. The first two winters are recorded and replaced. The third ends play immediately. Check that no follow-up choice continues after termination. [scoringEngine.ts](../../server/src/game/scoringEngine.ts) supplies the score breakdowns used in [viewer state](../shared/README.md).
+
+## Printed abilities and scoring
+
+- [effectsEngine.ts](../../server/src/game/effectsEngine.ts) maps normalized card keys to typed effects and bonuses. Keep printed descriptions for display. Register passive abilities explicitly and resolve them through placement, triggers or scoring. Run `npm --prefix server run test:abilities` when updating cards.
+- Count a filled sapling for Beech Marten, but never use its hidden species for Red Squirrel or Chaffinch. Shrubs do not count as full trees. See the [appendix](../../help/game-rules/appendix.md) and [tree rules](../../help/game-rules/rules.md).
+- For Chamois, use the symbol on each actual card. In contrast to the appendix's species list, [the Alpine sheet](../../help/assets/mountain.jpg) shows Douglas Fir on A20 (card 181), consistent with the runtime data.
 
 ## Regression cases
 
