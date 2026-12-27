@@ -5,12 +5,12 @@
 
 // Re-export all types and data from cardDefinitions
 export {
-    CardOrientation,
-    CardTag,
-    DeckType,
-    TreeSymbol,
-    SpeciesData,
-    CardData,
+    type CardOrientation,
+    type CardTag,
+    type DeckType,
+    type TreeSymbol,
+    type SpeciesData,
+    type CardData,
     CARDS_DATA,
     SPECIES_DATA,
     getCardById,
@@ -42,7 +42,7 @@ export {
 } from './cardDefinitions';
 
 import type { CardData, SpeciesData, DeckType, CardOrientation } from './cardDefinitions';
-import { CARDS_DATA, SPECIES_DATA, getSpeciesData } from './cardDefinitions';
+import { CARDS_DATA, getSpeciesData } from './cardDefinitions';
 
 // ===== Legacy Types (for backward compatibility) =====
 

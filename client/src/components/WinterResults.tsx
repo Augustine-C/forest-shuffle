@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { LessonControls } from './ForestLessons';
 import type { Player, ScoreBreakdown, SerializedGameState } from '../../../shared/types';
 import { LanguageSwitcher, useI18n } from '../i18n';
 import { getCardArtwork } from './cardArtwork';
@@ -10,6 +11,7 @@ import { standings } from './turnFlow';
 import './WinterResults.css';
 
 interface Props {
+  lesson?: LessonControls;
   state: SerializedGameState;
   viewer: string;
   roomCode: string;
@@ -56,7 +58,7 @@ function ForestReview({ player, painted, onClose }: { player: Player; painted: b
   </main>;
 }
 
-export default function WinterResults({ state, viewer, roomCode, connected, animate, painted,
+export default function WinterResults({ lesson, state, viewer, roomCode, connected, animate, painted,
   scoreDetails, onHome, onRules, onRematch }: Props) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
@@ -103,8 +105,9 @@ export default function WinterResults({ state, viewer, roomCode, connected, anim
       requestAnimationFrame(() => sheet.current?.scrollIntoView({ block: 'nearest' }));
     }
   };
-  const back = zh ? '返回首页' : 'Home';
+  const back = lesson?.home ?? (zh ? '返回首页' : 'Home');
   const tied = winners.length > 1;
+  const nameFor = (seat: Player) => lesson ? (zh ? '我的森林' : 'My forest') : seat.name;
   return <main className="winter-results" lang={language} data-counting={counting}>
     <div className="winter-landscape" aria-hidden="true" />
     <header className="winter-navigation">
@@ -119,6 +122,7 @@ export default function WinterResults({ state, viewer, roomCode, connected, anim
       <h1>{zh ? '冬日终章' : 'Winter falls'}</h1>
       <p role="status">
         {counting ? (zh ? '正在结算森林得分…' : 'Counting forest scores…') :
+          lesson ? (zh ? '第三张冬季牌出现，对局立即结束。' : 'The third winter card ends the game immediately.') :
           <><span>{tied ? (zh ? '并列第一' : 'Joint winners') : (zh ? '本局冠军' : 'Winner')}</span>
             <strong title={winnerNames}>{winnerNames}</strong></>}
       </p>
@@ -137,8 +141,8 @@ export default function WinterResults({ state, viewer, roomCode, connected, anim
                 onClick={() => selectPlayer(seat.id)}>
                 <b>{counting ? '·' : '#' + rank}</b>
                 <span className="lobby-avatar" data-seat={state.players.indexOf(seat)} />
-                <strong title={seat.name}>{seat.name}</strong>
-                {seat.id === viewer && <small>{zh ? '你' : 'You'}</small>}
+                <strong title={nameFor(seat)}>{nameFor(seat)}</strong>
+                {!lesson && seat.id === viewer && <small>{zh ? '你' : 'You'}</small>}
                 <em>{tally(breakdown(seat.id), points, progress)} <small>{zh ? '分' : 'pts'}</small></em>
                 <HudIcon name="hide" />
               </button>
@@ -146,8 +150,13 @@ export default function WinterResults({ state, viewer, roomCode, connected, anim
           ))}
         </ol>
         <div className="winter-rematch">
+          {lesson ? <>
+            <button onClick={lesson.courses}>{zh ? '课程目录' : 'Lessons'}</button>
+            <button onClick={lesson.freePlay}>{zh ? '自由摆放' : 'Free play'}</button>
+          </> : <>
           <button disabled={!connected || counting} onClick={onRematch}><HudIcon name="reset" />{zh ? '再来一局' : 'Play again'}</button>
           <small>{zh ? '创建新房间，用新房间码邀请好友' : 'Invite friends with a new room code'}</small>
+          </>}
         </div>
       </section>
       <section id="winter-sheet" ref={sheet} className="winter-sheet">
@@ -155,7 +164,7 @@ export default function WinterResults({ state, viewer, roomCode, connected, anim
           {zh ? '冬雪落下，森林进入休眠。' : 'The forest settles into winter.'}</div> : <>
           <div className="winter-head">
             <h2>{t('scoreBreakdown')}</h2>
-            <strong>{player.name}</strong>
+            <strong>{nameFor(player)}</strong>
           </div>
           <button className="winter-visit" ref={reviewButton} onClick={() => setReview(true)}>
             <span className="winter-cards" aria-hidden="true">

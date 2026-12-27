@@ -72,6 +72,7 @@ type HandProps = {
   canPick?: (card: EnhancedCard) => boolean;
   busy?: boolean;
   matches?: number[];
+  goal?: number;
   mode: HandMode;
   onMode: (mode: HandMode) => void;
   controls?: ReactNode;
@@ -79,7 +80,7 @@ type HandProps = {
   trays?: { clearing: ReactNode; requireHand: boolean };
 };
 
-export function HandDock({ cards, selected, payments, speciesIndex, onPick, canPick, busy, matches, mode, onMode, controls, actions, trays }: HandProps) {
+export function HandDock({ cards, selected, payments, speciesIndex, onPick, canPick, busy, matches, goal, mode, onMode, controls, actions, trays }: HandProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const count = cards.length;
@@ -124,6 +125,7 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, canP
           <Card card={item} preview isSelected={chosen} isCostSelected={paid}
             selectedSpeciesIndex={chosen ? speciesIndex : undefined}
             onClick={onPick && !blocked ? () => onPick(item) : undefined} />
+          {goal === item.cardId && !selected && <span className="lesson-goal">{zh ? '选我' : 'Pick'}</span>}
           {paid && <span className="hud-paid" aria-hidden="true">✓ {(payments?.indexOf(item.cardId) ?? 0) + 1}</span>}
         </div>;
       })}

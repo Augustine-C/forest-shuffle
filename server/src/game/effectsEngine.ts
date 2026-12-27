@@ -3,9 +3,9 @@
  * Handles parsing and execution of card effect strings
  */
 
-import { EnhancedCard, getCardEffect, getCardBonus } from './cards';
-import { GameState, Player, PlacedTree } from './gameState';
-import { countCardsWithTag, hasAnyCardWithTag } from './cardMatching';
+import { type EnhancedCard, getCardEffect, getCardBonus } from './cards';
+import type { GameState, Player, PlacedTree } from './gameState';
+import { countCardsWithTag, countHares } from './cardMatching';
 
 /**
  * Context for executing effects
@@ -48,7 +48,7 @@ export function executeEffect(context: EffectContext): EffectResult {
     // Parse and execute effect based on text pattern
 
     // Pattern: "Receive N card(s)"
-    const drawMatch = effectText.match(/Receive (\d+) cards?/i);
+    const drawMatch = effectText.match(/^Receive (\d+) cards?$/i);
     if (drawMatch) {
         const count = parseInt(drawMatch[1]);
         result.cardsDrawn = count;
@@ -141,15 +141,8 @@ export function executeEffect(context: EffectContext): EffectResult {
         const perCard = parseInt(drawPerMatch[1]);
         const target = drawPerMatch[2];
 
-        // Count the cards
-        let count = 0;
-        if (target.includes('Deer')) {
-            count = countCardsWithTag(context.player.forest, 'Deer');
-        } else if (target.includes('European Hare')) {
-            // Count specific species
-            // count = countSpeciesByName(context.player.forest, 'European Hare');
-        }
-
+        const count = target === 'Deer' ? countCardsWithTag(context.player.forest, 'Deer')
+            : target === 'European Hare' ? countHares(context.player.forest) : 0;
         result.cardsDrawn = count * perCard;
         result.message = `Drew ${result.cardsDrawn} cards (${count} × ${perCard})`;
         return result;

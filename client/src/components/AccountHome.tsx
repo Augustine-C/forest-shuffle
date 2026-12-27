@@ -200,7 +200,7 @@ export default function AccountHome(props: Props) {
     </header>
     <SavedGames games={props.games} ready={props.ready} onOpen={props.onOpen} filter={props.filter} onFilter={props.onFilter} />
     <nav className="account-resources" aria-label={zh ? '探索森林' : 'Explore'}>
-      <button onClick={props.onPractice}><HudIcon name="forest" />{zh ? '体验 3D 森林' : '3D forest'}</button>
+      <button onClick={props.onPractice}><HudIcon name="forest" />{zh ? '教学与自由练习' : 'Lessons & free play'}</button>
       <a href="/guide.html">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18C1 6 12 6 21 3c0 9-1 19-14 16M3 22 15 10" /></svg>
         {zh ? '物种图鉴' : 'Field guide'}

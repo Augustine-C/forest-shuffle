@@ -3,8 +3,8 @@
  * Updated to work with EnhancedCard system
  */
 
-import { EnhancedCard, getEnhancedCards } from './cards';
-import { BASIC_DECK, ALPINE_DECK, EDGE_DECK, type DeckType } from './cardDefinitions';
+import { type EnhancedCard, getEnhancedCards } from './cards';
+import { BASIC_DECK, type DeckType } from './cardDefinitions';
 
 /**
  * Create a shuffled deck for specified number of players

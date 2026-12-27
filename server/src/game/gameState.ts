@@ -1,4 +1,4 @@
-import { EnhancedCard, createEnhancedCard, getCardBonus, getCardCost, getCardEffect, isShrubCard, isTreeCard } from './cards';
+import { type EnhancedCard, createEnhancedCard, getCardBonus, getCardCost, getCardEffect, isShrubCard, isTreeCard } from './cards';
 import { createDeck } from './deck';
 import { executeEffect, executeBonus, drawCardsOneByOne, revealCardToClearing } from './effectsEngine';
 import { calculatePlayerScore } from './scoringEngine';

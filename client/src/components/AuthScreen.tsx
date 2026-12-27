@@ -104,7 +104,7 @@ export default function AuthScreen({ onAuthenticated, onPractice }: Props) {
     <nav className="entry-links">
       <button className="try-forest" onClick={onPractice} disabled={busy}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8Z" /></svg>
-        {zh ? '体验 3D 森林' : 'Try the 3D forest'}
+        {zh ? '教学与自由练习' : 'Lessons & free play'}
       </button>
       <a href="/guide.html"><HudIcon name="fan" />{zh ? '物种图鉴' : 'Field guide'}</a>
     </nav>

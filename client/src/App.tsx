@@ -11,6 +11,7 @@ import { LanguageSwitcher, useI18n } from './i18n';
 import type { AccountProfile, GameStatus, GameSummary, Player, SerializedGameState } from '../../shared/types';
 import './App.css';
 
+const ForestLessons = lazy(() => import('./components/ForestLessons'));
 const CardGallery = lazy(() => import('./components/CardGallery'));
 
 function App() {
@@ -25,6 +26,7 @@ function App() {
     'Game session not found': '找不到这局游戏，请返回首页。',
     'The selected card is no longer in the clearing': '这张牌已离开林间空地，请重新选择。',
   };
+  const [learning, setLearning] = useState(false);
   const [practice, setPractice] = useState(() => new URLSearchParams(location.search).get('style') === 'E');
   const [loading, setLoading] = useState(true);
   const [account, setAccount] = useState<AccountProfile | null>(null);
@@ -135,6 +137,10 @@ function App() {
     history.replaceState(null, '', url);
     setPractice(false);
   }} />;
+  if (learning && !roomCode) return <Suspense fallback={<ForestLoading />}>
+    <ForestLessons key={account?.id} accountId={account?.id} onExit={() => setLearning(false)}
+      onPractice={() => { setLearning(false); setPractice(true); }} />
+  </Suspense>;
   // Like the field guide, the card catalogue is read-only and can be linked before sign-in.
   if (showGallery && !roomCode) return <>
     <div className="status-bar"><LanguageSwitcher /></div>
@@ -149,7 +155,7 @@ function App() {
     </Suspense>
     {rules && <RulesPage context={rules} returnLabel={zh ? '返回卡牌图鉴' : 'Back to cards'} onClose={() => setRules(undefined)} />}
   </>;
-  if (!account) return <><div className="status-bar"><LanguageSwitcher /></div><AuthScreen onPractice={() => setPractice(true)} onAuthenticated={setAccount} /></>;
+  if (!account) return <><div className="status-bar"><LanguageSwitcher /></div><AuthScreen onPractice={() => setLearning(true)} onAuthenticated={setAccount} /></>;
 
   return <>
     <div className="status-bar"><LanguageSwitcher /><span>{t('status')}: {isConnected ? t('connected') : t('disconnected')}</span></div>
@@ -168,7 +174,7 @@ function App() {
           onCreate={() => requestRoom('create_game')}
           onJoin={code => requestRoom('join_game', { roomCode: code })}
           onOpen={code => requestRoom('open_game', { roomCode: code })}
-          onPractice={() => setPractice(true)} onLogout={logout}
+          onPractice={() => setLearning(true)} onLogout={logout}
           onOpenGallery={() => setShowGallery(true)} onOpenRules={() => setRules('overview')}
         />}
     {rules && <RulesPage context={rules} returnLabel={gameState?.gameEnded ? (zh ? '返回结算' : 'Back to results') : gameStarted ? t('backToGame') : roomCode ? t('backToLobby') : t('backHome')} onClose={() => setRules(undefined)} />}

@@ -1,10 +1,11 @@
 /** Explicit scoring rules for every species represented by the card data. */
 
-import { EnhancedCard } from './cards';
+import type { EnhancedCard } from './cards';
 import type { CardTag } from './cardDefinitions';
-import { GameState, PlacedTree, Player } from './gameState';
+import type { GameState, PlacedTree, Player } from './gameState';
 import type { ScoreBreakdown, ScoreBreakdownItem } from '../../../shared/types';
 import {
+    countHares,
     countCardsBelowTrees,
     countCardsWithTag,
     countDifferentBirds,
@@ -222,12 +223,12 @@ export function calculateCardPoints(
         case 'Wood Ant': return countCardsBelowTrees(player.forest) * 2;
         case 'Beech Marten': return countFullyOccupiedTrees(player.forest) * 5;
         case 'European Fat Dormouse': return hasBatOpposite(player.forest, card.cardId) ? 15 : 0;
-        case 'European Hare': return countHares(player);
+        case 'European Hare': return countHares(player.forest);
         case 'Fallow Deer': return countCardsWithTag(player.forest, 'Cloven-hoofed animal') * 3;
         case 'Gnat': return countCardsWithTag(player.forest, 'Bat');
         case 'Lynx': return countSpeciesByName(player.forest, 'Roe Deer') > 0 ? 10 : 0;
         case 'Red Deer': return countTrees(player.forest) + countCardsWithTag(player.forest, 'Plant');
-        case 'Red Fox': return countHares(player) * 2;
+        case 'Red Fox': return countHares(player.forest) * 2;
         case 'Roe Deer': return countMatchingTreeSymbols(player, species.treeSymbol) * 3;
         case 'Wild Boar': return countSpeciesByName(player.forest, 'Squeaker') > 0 ? 10 : 0;
         case 'Wolf': return countCardsWithTag(player.forest, 'Deer') * 5;
@@ -243,7 +244,7 @@ export function calculateCardPoints(
         case 'Ichthyosaura Alpestris': return countCardsWithTag(player.forest, 'Insect') * 2;
         case 'Aquila chrysaetos': return countCardsWithAnyTag(player, ['Paw', 'Amphibian']);
         case 'Gypaetus barbatus': return player.cave.length;
-        case 'Lepus timidus': return countHares(player);
+        case 'Lepus timidus': return countHares(player.forest);
         case 'Marmota marmota': return countDifferentPlants(player.forest) * 3;
         case 'Rupicapra rupicapra': return countMatchingTreeSymbols(player, species.treeSymbol) * 3;
         case 'Tetrao urogallus': return countCardsWithTag(player.forest, 'Plant');
@@ -297,11 +298,6 @@ function countDifferentSpeciesWithTag(player: Player, tag: CardTag): number {
 
 function countCardsWithAnyTag(player: Player, tags: CardTag[]): number {
     return tags.reduce((total, tag) => total + countCardsWithTag(player.forest, tag), 0);
-}
-
-function countHares(player: Player): number {
-    return countSpeciesByName(player.forest, 'European Hare') +
-        countSpeciesByName(player.forest, 'Lepus timidus');
 }
 
 function hasMostTrees(player: Player, gameState: GameState): boolean {

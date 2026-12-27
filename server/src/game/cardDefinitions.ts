@@ -6,7 +6,7 @@
 import cardsDataJson from './data/cardsData.json';
 import speciesDataJson from './data/speciesData.json';
 
-import {
+import type {
     CardOrientation,
     CardTag,
     DeckType,
@@ -15,7 +15,7 @@ import {
     CardData
 } from '../../../shared/types';
 
-export {
+export type {
     CardOrientation,
     CardTag,
     DeckType,

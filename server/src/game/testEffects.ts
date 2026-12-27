@@ -39,3 +39,24 @@ abilityChoiceCases.forEach(({ name, useEffect, useBonus, expectedDraws }) => {
 });
 
 console.log('✅ Effect and bonus use/decline checks passed');
+
+// help/game-rules/appendix.md — Red Fox (including Mountain Hares) and Wolf.
+for (const { id, residents, payment } of [
+    { id: 72, residents: [70, 71, 178], payment: [33, 34] },
+    { id: 94, residents: [90, 89, 99], payment: [33, 34, 35] }
+]) {
+    for (const count of [0, 1, 2, 3]) {
+        const game = new GameState();
+        game.addPlayer('a', '', 'A');
+        const player = game.players.get('a')!;
+        player.forest = [{ tree: createEnhancedCard(24)! }, ...residents.slice(0, count).map((resident, i) => ({
+            tree: createEnhancedCard(i + 1)!,
+            left: [{ card: createEnhancedCard(resident)!, speciesIndex: 0 }]
+        }))];
+        player.hand = [id, ...payment].map(cardId => createEnhancedCard(cardId)!);
+        game.deck = [11, 12, 13].map(cardId => createEnhancedCard(cardId)!);
+        game.playCard('a', id, payment, 1, 0, 'right');
+        game.resolvePendingAction('a', [], false, undefined, true, false);
+        assert.equal(player.hand.length, count, `Card ${id} should draw once per match`);
+    }
+}

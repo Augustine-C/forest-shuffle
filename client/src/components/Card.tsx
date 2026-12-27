@@ -298,7 +298,9 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                         key={idx}
                         className={`species-half ${forceSelectedIdx === idx ? 'species-selected' : ''}`}
                         onPointerEnter={event => {
-                            if (event.pointerType === 'mouse') describe(idx, event.currentTarget);
+                            if (event.pointerType === 'mouse' && matchMedia('(any-hover: hover)').matches) {
+                                describe(idx, event.currentTarget);
+                            }
                         }}
                         onPointerLeave={event => {
                             if (event.pointerType === 'mouse') handleMouseLeave();

@@ -1,8 +1,8 @@
 /** Card matching and counting utilities for placed forest cards. */
 
-import { EnhancedCard } from './cards';
-import { PlacedCard, PlacedTree } from './gameState';
-import { TreeSymbol } from './cardDefinitions';
+import type { EnhancedCard } from './cards';
+import type { PlacedCard, PlacedTree } from './gameState';
+import type { TreeSymbol } from './cardDefinitions';
 
 export type ForestSlot = 'top' | 'bottom' | 'left' | 'right';
 export const forestSlots: ForestSlot[] = ['top', 'bottom', 'left', 'right'];
@@ -44,6 +44,11 @@ export function countSpeciesByName(forest: PlacedTree[], speciesName: string): n
         return species?.name === speciesName || species?.speciesData.name === speciesName;
     }).length;
     return treeCount + attachedCount;
+}
+
+// The Red Fox appendix includes Mountain Hares for both the draw effect and scoring.
+export function countHares(forest: PlacedTree[]): number {
+    return countSpeciesByName(forest, 'European Hare') + countSpeciesByName(forest, 'Lepus timidus');
 }
 
 export function getButterfliesInForest(forest: PlacedTree[]): string[] {
