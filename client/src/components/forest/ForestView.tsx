@@ -1,6 +1,6 @@
 import { getCardArtwork } from '../cardArtwork';
 import ForestMap from './ForestMap';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 import { translateCardText, translateSpeciesName } from '../../data/cardTranslations.zh-CN';
 import { useI18n } from '../../i18n';
@@ -70,7 +70,9 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   useLayoutEffect(() => visit?.(current), [current, visit]);
   const index = planting ? forest.length : current;
   const tree = forest[index];
-  const figures = compose(forest, index, selected, placement?.treeIndex === index ? placement.slot : undefined,available,practice);
+  const previewSlot = placement?.treeIndex === index ? placement.slot : undefined;
+  const figures = useMemo(() => compose(forest, index, selected, previewSlot, available, practice),
+    [forest, index, selected, previewSlot, available, practice]);
   const trees = figures.filter(f=>!f.slot);
   const places = trees.flatMap((tree, i) => tree.eligible ? [i] : []);
   const next = places.find(i => i > index) ?? places[0];

@@ -62,6 +62,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   scene.add(sky, edge, sun, sun.target, ground.group, background.group);
   const actors = new Map<string,Actor>();
   const visibility = new Map<number, number>();
+  let layoutFigures: Figure[] | undefined;
   let view: View = {index:0,mode:'forest'};
   let suspended = false;
   let initialized = false, frame = 0, last = 0, dirty = true;
@@ -151,7 +152,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       if (actor.loaded===key) continue;
       model(figure.name,!full).then(asset=>{
         if (signal.aborted || actors.get(figure.id)!==actor || actor.requested!==key) return;
-        install(actor,asset,frost);
+        install(actor,asset,frost,!cover);
         actor.loaded = key;
         invalidate();
       }).catch(error=>{ if (!signal.aborted) { console.error(error); fail(); } });
@@ -159,8 +160,12 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     for (const actor of additions) if (actor.root.visible && actor.figure.treeIndex === view.index) actor.start = Infinity;
     const layer = host.querySelector('.markers');
     if (layer) labels.observe(layer);
-    ground.layout(figures,view.index);
-    background.layout(figures,view.index);
+    // Opening a description changes the UI, not the terrain or vegetation.
+    if (figures !== layoutFigures || old.index !== view.index) {
+      ground.layout(figures,view.index);
+      background.layout(figures,view.index);
+      layoutFigures = figures;
+    }
     if (moved || !initialized) {
       if (old.mode!=='close' && view.mode==='close') prior = {yaw,pitch,radius,aim:aim.clone()};
       if (old.mode==='close' && view.mode!=='close' && prior && old.index===view.index) {
@@ -342,17 +347,19 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   function hit(e:PointerEvent) {
     const box = canvas.getBoundingClientRect();
     ray.setFromCamera(new Vector2(2*(e.clientX-box.left)/box.width-1,1-2*(e.clientY-box.top)/box.height),camera);
-    const targets = [...actors.values()].filter(a=>a.root.visible && a.alpha>.2 && !a.figure.ghost);
-    for (const hit of ray.intersectObjects(targets.map(a=>a.root))) {
-      let root = hit.object;
-      while (root.parent && root.parent !== scene) root = root.parent;
-      const actor = targets.find(a => a.root === root);
-      if (!actor) continue;
-      // Raycasting still sees triangles removed by the close-up shader.
-      const depth = actor.cutaway.value;
-      if (depth && -hit.point.applyMatrix4(camera.matrixWorldInverse).z < depth * .92) continue;
-      return actor.figure;
+    // Convert the portrait cutaway from camera depth to distance along this ray.
+    const cosine = ray.ray.direction.dot(camera.getWorldDirection(new Vector3()));
+    let nearest = Infinity;
+    let result: Figure | undefined;
+    for (const actor of actors.values()) {
+      if (!actor.root.visible || !actor.pick || actor.alpha <= .2 || actor.figure.ghost) continue;
+      const distance = actor.pick(ray.ray, actor.cutaway.value * .92 / cosine);
+      if (distance < nearest) {
+        nearest = distance;
+        result = actor.figure;
+      }
     }
+    return result;
   }
   let hoverDelay = 0;
   function hideHover() {

@@ -5,6 +5,7 @@ import {
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { createPicker } from './picking';
 import { setMotionBounds } from './motionBounds';
 import { paintSurface } from './paint';
 import { keyOf, type Figure } from './composition';
@@ -42,6 +43,7 @@ export interface Actor {
   root: Group;
   figure: Figure;
   visual?: Object3D;
+  pick?: ReturnType<typeof createPicker>;
   mixer?: AnimationMixer;
   actions?: Record<string,AnimationAction>;
   start?: number;
@@ -62,16 +64,18 @@ export function release(actor: Actor) {
   });
   actor.visual?.removeFromParent();
   actor.visual = undefined;
+  actor.pick = undefined;
   actor.mixer = undefined;
   actor.actions = undefined;
   actor.active = undefined;
 }
 
-export function install(actor: Actor, asset: Awaited<ReturnType<typeof model>>, frost: { value: number }) {
+export function install(actor: Actor, asset: Awaited<ReturnType<typeof model>>, frost: { value: number }, interactive: boolean) {
   release(actor);
   const visual = clone(asset.scene);
   visual.traverse(part => {
     if (!(part instanceof Mesh)) return;
+    if (interactive && part instanceof SkinnedMesh) actor.pick = createPicker(part);
     const original = part.material;
     part.material = original.clone();
     // Per-actor uniforms must never leak into the cached guide model.

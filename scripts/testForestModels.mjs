@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { checkLandscape, checkMotionBounds } from '../client/test/forestGeometry.mjs';
+import { checkLandscape, checkMotionBounds, checkPicking } from '../client/test/forestGeometry.mjs';
 import species from '../server/src/game/data/speciesData.json' with { type: 'json' };
 import atelier from '../client/src/data/atelier.json' with { type: 'json' };
 import flora from './forest/flora.json' with { type: 'json' };
@@ -169,6 +169,7 @@ async function checkModel(key, variant) {
     assert(Math.abs(bounds.min.y) < tolerance, 'Base is off the ground');
     assert(Math.abs(bounds.max.y - atelier[key].height) < tolerance, 'Height differs from habitat metadata');
     checkMotionBounds(asset, mesh);
+    checkPicking(asset, mesh);
     return index.count / 3;
   } catch (error) {
     throw new Error(file + ' failed validation', { cause: error });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { AnimationMixer, Vector3 } from 'three';
+import { AnimationMixer, DoubleSide, Raycaster, Vector3 } from 'three';
 import { setMotionBounds } from '../src/components/forest/motionBounds.ts';
+import { createPicker } from '../src/components/forest/picking.ts';
 import { relief, landform } from '../src/components/forest/terrain.ts';
 import { patch } from '../src/components/forest/undergrowth.ts';
 import { outcrop } from '../src/components/forest/outcrop.ts';
@@ -25,6 +26,41 @@ export function checkMotionBounds(asset, mesh) {
     }
     mixer.stopAllAction();
   }
+}
+
+// Compare against the full animated mesh, including hits behind the portrait
+// cutaway and triangles connecting different bones. Run on both model tiers.
+export function checkPicking(asset, mesh) {
+  const pick = createPicker(mesh);
+  const mixer = new AnimationMixer(asset.scene);
+  const clip = asset.animations.find(c => c.name === 'react');
+  mixer.clipAction(clip).play();
+  mixer.setTime(clip.duration * .37);
+  asset.scene.position.set(2, .3, -4);
+  asset.scene.rotation.y = .72;
+  asset.scene.scale.setScalar(2.4);
+  asset.scene.updateMatrixWorld(true);
+  mesh.material.side = DoubleSide;
+  mesh.boundingBox = null; // The rest-pose box isn't valid after animating.
+  const { index, attributes: { skinIndex } } = mesh.geometry;
+  const bone = i => skinIndex.getX(index.getX(i));
+  let face = 0;
+  while (face < index.count && bone(face) === bone(face + 1) && bone(face) === bone(face + 2)) face += 3;
+  if (face === index.count) face = Math.floor(index.count / 6) * 3;
+  const center = new Vector3(), vertex = new Vector3();
+  for (let j = 0; j < 3; j++) center.add(mesh.getVertexPosition(index.getX(face + j), vertex));
+  center.divideScalar(3).applyMatrix4(mesh.matrixWorld);
+  const direction = new Vector3(.29, -.17, -1).normalize();
+  const raycaster = new Raycaster(center.clone().addScaledVector(direction, -6), direction);
+  const hits = raycaster.intersectObject(mesh, false);
+  assert(hits.length, 'Expected to hit the animated mesh');
+  for (const near of [0, hits[0].distance + .0001]) {
+    const expected = hits.find(hit => hit.distance >= near)?.distance ?? Infinity;
+    const actual = pick(raycaster.ray, near);
+    assert(actual === expected || Math.abs(actual - expected) < 1e-6, 'Picking disagrees with the animated mesh');
+  }
+  raycaster.ray.direction.negate();
+  assert.equal(pick(raycaster.ray, 0), Infinity);
 }
 
 export function checkLandscape() {
