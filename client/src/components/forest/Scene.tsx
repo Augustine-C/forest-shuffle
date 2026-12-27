@@ -85,7 +85,7 @@ export default function Scene({ figures, cover = false, suspended = false, child
     return () => window.removeEventListener('keydown',move);
   },[cover]);
 
-  return <div data-scene={status} className={cover ? 'glade glade-cover' : 'glade'}>
+  return <div data-scene={status} data-overview={view?.overview} className={cover ? 'glade glade-cover' : 'glade'}>
     <canvas ref={canvas} aria-label={zh ? '拖动旋转森林' : 'Drag to rotate the forest'} />
     {!cover && status !== 'ready' && <span className="glade-notice">{status === 'loading'
       ? zh ? '正在加载森林…' : 'Growing the forest…'
@@ -94,7 +94,7 @@ export default function Scene({ figures, cover = false, suspended = false, child
       {children}
       {!cover && <span className="hover-name" ref={tooltip} hidden />}
       <div className="camera-tools">
-        {!cover && <>
+        {!cover && !view?.overview && <>
           <button title={zh ? '升高' : 'Raise camera'} onClick={() => renderer.current?.orbit(0,.16)}>↑</button>
           <button title={zh ? '降低' : 'Lower camera'} onClick={() => renderer.current?.orbit(0,-.16)}>↓</button>
         </>}

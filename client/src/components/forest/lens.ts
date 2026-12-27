@@ -101,6 +101,7 @@ export function portraitLens(renderer: WebGLRenderer, camera: PerspectiveCamera)
       uniforms.closeUp.value=close?1:0;
       target.setSize(renderer.domElement.width,renderer.domElement.height);
       uniforms.aspect.value=camera.aspect;
+      uniforms.planes.value.set(camera.near,camera.far);
       uniforms.distanceToSubject.value=distance;
       renderer.setRenderTarget(target);
       renderer.render(scene,camera);

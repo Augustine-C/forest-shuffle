@@ -16,7 +16,8 @@ interface Tree {
 // into its instance buffer, using the complete canopy and understory bounds.
 export function woodland(height: Elevation) {
   const group = new Group();
-  const ink = paintedGrove();
+  const aerial = { value: 0 };
+  const ink = paintedGrove(aerial);
   const batches = Array.from({length:4},(_,i) => {
     const geometry = treeline(i);
     geometry.computeBoundingBox();
@@ -27,8 +28,11 @@ export function woodland(height: Elevation) {
   });
   const frustum = new Frustum(), projection = new Matrix4();
   let placement = '';
-  function update(radius:number, camera: Camera) {
-    const gap = Math.max(10.7, Math.ceil(radius)+1.7);
+  function update(radius:number, camera: Camera, elevation: number) {
+    aerial.value = elevation;
+    // At altitude the approach to the lens is clear. Keep the outer woodland
+    // framing the playable glade even when the eye is far above the ground.
+    const gap = Math.max(10.7, Math.ceil(radius*(1-elevation)+11*elevation)+1.7);
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for (const {mesh,trees,visible} of batches) {
       let changed = false, n = 0;

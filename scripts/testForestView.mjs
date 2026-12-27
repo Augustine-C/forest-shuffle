@@ -127,6 +127,15 @@ hosts.set('Sapling', forest[1]);
   updateHabitats(visibility, actors, 4, eye, focus);
   assert.equal(alpha(tree), 1, 'Never fade the focused habitat');
   assert.equal(alpha({ ...tree, ghost: true }), .64);
+  // Looking down from the air must not fade a tree at the camera target,
+  // even when the active tree is elsewhere.
+  const above = { x: tree.at[0], y: 90, z: tree.at[2] };
+  const center = { ...above, y: 0 };
+  updateHabitats(visibility, actors, 0, above, center, true);
+  assert.equal(alpha(tree), 1);
+  assert.equal(alpha(owl), 1);
+  updateHabitats(visibility, actors.filter(a => a.figure !== tree), 0, above, center, true);
+  assert.equal(alpha(owl), 0);
   updateHabitats(visibility, actors.filter(a => a.figure !== tree), 4, eye, focus);
   assert.equal(alpha(owl), 0, 'Wait for the perch to load');
   assert.equal(alpha({ ...owl, ghost: true }), 0);

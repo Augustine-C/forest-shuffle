@@ -8,6 +8,12 @@
 - Keep picking consistent with visibility, preview status and close-up cutaway depth. `picking.ts` caches geometry bounds, transforms rays for rigid bone batches and handles blended joints separately. Preserve the nearest visible hit and the animated culling bounds in `motionBounds.ts`.
 - Avoid rebuilding the scene, reskinning every triangle or reloading models when opening a description. Measure repeated clicks and hover on a populated forest if this path changes. Keep drag, pinch, click and double-tap distinct.
 
+## 3D overview
+
+- `View.overview` is temporary and keeps the ground camera bookmark. [The framing helper](../../../client/src/components/forest/overview.ts) fits cylinders around the plots to the perspective frustum. Use the measured marker rectangle for the safe area. Refit after rotation and resize, and keep manual zoom relative to the fit.
+- Load distant plots at the lite tier and bypass foreground fading while high up. Keep unloaded hosts and their residents hidden together. Extend the floor, depth range and shadow coverage with the camera, keeping the lens depth uniforms in sync. Release distant actors after descending.
+- A stationary overview stops requesting frames. Wake it on new input, model completion and layout changes. Check [projection tests](../../../scripts/testOverview.mjs) and [browser navigation](../../../client/e2e/overview.spec.ts) when changing this path.
+
 ## Rendering cost and lifecycle
 
 - `Scene.tsx` loads `renderer.ts` lazily. Reuse actors across updates, ignore stale asynchronous loads and invalidate frames on visible changes. Respect suspension and reduced motion. On abort, cancel frames, detach listeners and observers, and release per-view GPU resources.

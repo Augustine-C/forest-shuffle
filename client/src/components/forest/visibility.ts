@@ -20,12 +20,12 @@ function coverage(tree: Figure, eye: Point, focus: Point) {
 export function updateHabitats(
   visibility: Map<number, number>,
   actors: Iterable<Actor>,
-  index: number, eye: Point, focus: Point,
+  index: number, eye: Point, focus: Point, overview = false,
 ) {
   visibility.clear();
   for (const { figure, visual, root } of actors) {
     if (figure.slot || figure.treeIndex === undefined || !root.visible || !visual) continue;
-    visibility.set(figure.treeIndex, figure.treeIndex === index ? 1 : coverage(figure, eye, focus));
+    visibility.set(figure.treeIndex, overview || figure.treeIndex === index ? 1 : coverage(figure, eye, focus));
   }
 }
 

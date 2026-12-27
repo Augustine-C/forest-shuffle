@@ -10,7 +10,7 @@
     "build": "npm --prefix client run build && npm --prefix server run build",
     "start": "npm --prefix server start",
     "lint": "npm --prefix client run lint",
-    "test:forest": "node scripts/testForestModels.mjs && node scripts/testForestView.mjs && node scripts/testTurnFlow.mjs && node scripts/testSpecies.mjs",
+    "test:forest": "node scripts/testForestModels.mjs && node scripts/testForestView.mjs && node scripts/testOverview.mjs && node scripts/testTurnFlow.mjs && node scripts/testSpecies.mjs",
     "test": "npm run test:forest && npm --prefix server test"
   }
 }

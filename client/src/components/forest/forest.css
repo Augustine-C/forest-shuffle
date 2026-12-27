@@ -49,7 +49,7 @@
   pointer-events:none;
   background:linear-gradient(#23382c47,transparent 21%,transparent 65%,#17271977);
 }
-.glade-tools,.tree-nav,.forest-play .glade-notice,.glade .world-tag,.species-info {
+.glade-tools,.tree-nav,.forest-play .glade-notice,.glade .world-tag,.species-info,.overview-summary {
   position:absolute;
   background:var(--pine);
   color:var(--cream);
@@ -70,6 +70,15 @@
   overflow:hidden;
 }
 .glade-tools { left:var(--edge); }
+.glade-tools > button + button {position:relative;}
+.glade-tools > button + button[aria-pressed=false]::before {
+  content:'';
+  position:absolute;
+  left:0;
+  height:1.15em;
+  border-left:var(--mist);
+}
+.view-angle {display:flex;align-items:center;}
 .glade-tools button,.glade-tools select,.tree-nav button,.species-info button,.grove-map :is(header,footer) button {
   display:flex;
   align-items:center;
@@ -93,7 +102,8 @@
 .tree-nav button {font-size:24px; padding:0 9px;}
 .tree-nav strong {font:600 17px/1 Georgia,serif;max-width:21vw;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;}
 .tree-nav small {font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums;color:#ffda7d;}
-.glade-tools :is(button,select):hover,.tree-nav button:hover:not(:disabled),.grove-map :is(header,footer) button:hover {background:#ffffff24;}
+.glade-tools :is(button,select):hover:not([aria-pressed=true]),.tree-nav button:hover:not(:disabled),.grove-map :is(header,footer) button:hover {background:#ffffff24;}
+.glade-tools :is(button,select):focus-visible,.tree-nav button:focus-visible {outline:2px solid var(--honey);outline-offset:-3px;}
 .forest-play .camera-tools {right:var(--edge);top:calc((100% + var(--hud-top,76px) - var(--hud-bottom,200px))/2);transform:translateY(-50%);}
 .forest-play .camera-tools button {font-size:20px;}
 .forest-play .camera-tools button:nth-child(even) {border-bottom:1px solid #fffa; border-radius:0;}
@@ -197,9 +207,11 @@
 .map-tree[aria-current=true]::after {content:'';position:absolute;inset:14%;border-radius:50%;border:2px solid #fffce2;}
 .glade:has(.grove-map) :is(.camera-tools,.glade-tools,.tree-nav,.markers,.species-info,.hover-name),
 .forest-hud:has(.grove-map) .hud-dock :is(.hud-actions,.hud-drawer,.hud-clearing) {display:none;}
-@media(max-width:850px) {
-  .glade-tools button span {display:none;}
+@media(max-width:1100px) {
   .tree-nav {left:auto;right:var(--edge);transform:none;}
+}
+@media(max-width:850px) {
+  .glade-tools > button {font-size:13px;gap:4px;}
   .tree-nav strong {font-size:14px;max-width:16vw;}
   .tree-nav button,.glade-tools button,.glade-tools select {padding:0 5px;min-width:32px;min-height:36px;}
   .glade-tools select {font-size:12px;width:75px;}
@@ -219,18 +231,40 @@
 @media(max-height:510px) {
   .forest-play .camera-tools {flex-direction:row;top:calc(var(--hud-top,60px) + 22px);}
   .forest-play .camera-tools button {width:29px;height:31px;}
-  .tree-nav {left:50%;right:auto;transform:translateX(-50%);}
+  .tree-nav {left:auto;right:calc(var(--edge) + 162px);transform:none;}
   .markers {bottom:calc(var(--hud-bottom,140px) + 12px);}
 }
-@media(max-width:650px) and (min-height:511px) {
+@media(min-width:568px) and (max-width:650px) and (max-height:510px) {
+  .glade-tools > button svg, .tree-nav small {display:none;}
+  .tree-nav strong {max-width:60px;}
+}
+@media(max-width:650px) and (min-height:511px), (max-width:567px) {
+  .tree-nav {right:var(--edge);}
+  .glade-tools:has(> button) {overflow:visible;}
+  .glade-tools:has(> button) .view-angle {
+    position:absolute;
+    left:-1px;
+    top:49px;
+    background:var(--pine);
+    border:var(--mist);
+    border-radius:26px;
+    box-shadow:var(--lift);
+  }
   .forest-play .camera-tools {
     top:calc(var(--hud-top) + 51px);
     transform:none;
     flex-direction:row;
   }
   .forest-play .camera-tools button:nth-child(even) {border:0;border-right:1px solid #fff5;}
-  .forest-play .markers {top:calc(var(--hud-top) + 98px);bottom:calc(var(--hud-bottom) + 100px);}
+  .forest-play .markers {top:calc(var(--hud-top) + 98px);}
   .species-info {top:calc(var(--hud-top) + 98px); max-height:calc(100% - var(--hud-bottom) - var(--hud-top) - 110px);}
+}
+@media(max-width:375px) {
+  .glade-tools > button svg {display:none;}
+  .glade-tools > button {padding-inline:9px;}
+}
+@media(max-width:360px) {
+  .glade-tools > button {padding-inline:7px;}
 }
 body:has(.grove-map) .details-tooltip { display:none; }
 .map-tree i:empty {width:10%;}
@@ -307,6 +341,11 @@ body:has(.grove-map) .details-tooltip { display:none; }
 .grove-map header .map-open:hover:not(:disabled), .card-table .table-next:hover:not(:disabled) {
   color:#17372d; background:#ffefbf;
 }
+/* Leave room for the labels control and a two-digit placement count
+   while the camera buttons share this row. */
+@media(max-height:510px) and (max-width:920px) {
+  .tree-nav .tree-jump strong {max-width:64px;}
+}
 @media(max-width:720px) {
   .tree-nav .tree-jump span, .card-table .table-next, .grove-map header .map-open {font-size:12px;padding:4px 6px;}
   .tree-nav .tree-jump { gap:3px; }
@@ -314,17 +353,86 @@ body:has(.grove-map) .details-tooltip { display:none; }
   .grove-map header:has(.map-open) :is(button,strong) {font-size:13px;padding-inline:5px;}
 }
 @media(max-width:375px) {
-  .glade:has(.tree-jump) .glade-tools select {width:57px;}
-  .glade:has(.tree-jump) .glade-tools button {padding:0 3px;}
   .grove-map header:has(.map-open) strong {font-size:12px;}
 }
 
 @media(max-width:650px) and (max-height:690px) and (min-height:511px) {
-  .game-board .glade:has(.world-tag.target) .camera-tools { display:none; }
+  .game-board .glade:has(.world-tag.target) :is(.camera-tools, .glade-tools:has(> button) .view-angle) { display:none; }
   .game-board .glade:has(.world-tag.target) .markers { top:calc(var(--hud-top) + 42px); }
   .forest-hud:has(.grove-map) .hud-dock { visibility:hidden; }
   .grove-map { bottom:max(8px,env(safe-area-inset-bottom)); }
 }
 @media(max-width:360px) {
   .tree-nav .tree-jump small {display:inline;}
+}
+
+/* Keep the existing draft in place while the whole canvas frames the forest. */
+.forest-hud:has(.glade[data-overview=true]) .hud-dock {visibility:hidden;}
+.forest-hud .glade[data-overview=true] .markers {
+  inset:calc(var(--hud-top) + 54px) 0 calc(58px + env(safe-area-inset-bottom));
+}
+.glade[data-overview=true] .camera-tools {
+  top:var(--hud-top);
+  flex-direction:row;
+  transform:none;
+}
+.forest-play .glade[data-overview=true] .camera-tools button {
+  width:clamp(36px,9vw,40px);
+  height:clamp(36px,9vw,40px);
+  border:none;
+  border-radius:50%;
+}
+.overview-summary {
+  left:50%;
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:94%;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:9px 16px;
+  font:500 13px/1.35 system-ui,sans-serif;
+  pointer-events:none;
+}
+.overview-summary strong {color:var(--honey);font-weight:650;}
+.overview-summary span {border-left:var(--mist);padding-left:10px;}
+/* Keep crowns legible without shrinking the touch target to the badge. */
+.glade .overview-marker:not([style]) {visibility:hidden;}
+.glade .overview-marker {
+  --badge:clamp(24px,3.4vmin,30px);
+  position:absolute;
+  inset:0 auto auto 0;
+  display:grid;
+  place-items:end center;
+  width:clamp(32px,4.5vmin,40px);
+  aspect-ratio:1;
+  padding:0;
+  background:none;
+  border:none;
+  pointer-events:auto;
+  border-radius:50%;
+}
+.markers[data-dense=true] .overview-marker {
+  --badge:clamp(20px,2.8vmin,26px);
+  width:clamp(28px,4vmin,36px);
+}
+.overview-marker span {
+  display:grid;
+  place-items:center;
+  width:var(--badge);
+  aspect-ratio:1;
+  border-radius:50%;
+  border:1px solid #fff4d6c4;
+  color:var(--cream);
+  background:var(--pine);
+  font:700 calc(var(--badge) * .46 + 1px)/1 system-ui,sans-serif;
+  box-shadow:0 2px 6px #14231066;
+}
+.overview-marker[aria-current=true] span {outline:2px solid var(--cream);outline-offset:2px;}
+.overview-marker[data-eligible=true] span {background:var(--honey);color:var(--ink);}
+.overview-marker:is(:hover,:focus-visible) span {background:var(--cream);color:var(--ink);}
+.overview-marker:focus-visible {outline:3px solid var(--honey);outline-offset:2px;}
+@media(max-width:420px) {
+  .overview-summary {font-size:12px;padding:8px 12px;}
 }

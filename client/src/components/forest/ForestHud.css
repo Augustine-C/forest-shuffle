@@ -485,7 +485,7 @@
   pointer-events: none;
 }
 .turn-feedback b { color: var(--honey); }
-.forest-hud:has(.grove-map, .card-table[data-overview=true], .species-info) .turn-feedback { display: none; }
+.forest-hud:has(.grove-map, .glade[data-overview=true], .card-table[data-overview=true], .species-info) .turn-feedback { display: none; }
 .game-board .hud-dock .hud-actions:has(.turn-hint) { padding: .32rem .8rem; }
 .turn-hint { display: inline-flex; align-items: center; gap: 7px; line-height: 1.5; font-weight: 550; }
 .turn-hint svg { color: var(--honey); }

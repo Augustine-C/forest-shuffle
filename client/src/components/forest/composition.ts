@@ -35,6 +35,7 @@ export interface CameraBookmark {
 }
 
 export interface View {
+  overview?: boolean;
   winter?: number;
   index: number;
   mode: ViewMode;

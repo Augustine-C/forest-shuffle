@@ -22,7 +22,8 @@ At game end, expand your score breakdown to review points. Open **Results** from
 | Change viewpoint | Choose **Ground**, **Forest floor**, **Whole tree** or **Canopy** |
 | Zoom | Pinch, scroll, or press + or − |
 | Reset the camera | Use the circular arrow |
-| Visit another tree | Use ←/→ or open the map with M and search by tree or resident |
+| See the whole forest in 3D | Select **Overview**. Rotate or zoom, reset to fit, then tap a tree, its number or a resident to visit that plot. Select **Overview** again or press Esc to return |
+| Find a tree or resident | Select **Map** or press M to open the searchable forest map. Use ←/→ to visit adjacent trees at ground level |
 | Show species names | Toggle the tag icon next to the viewpoint selector |
 | Inspect a species | Click or tap a model for its details. Double-click or double-tap for a close-up |
 | Return from a close-up or map | Press Esc |

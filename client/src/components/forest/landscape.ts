@@ -17,7 +17,8 @@ export function seed(value: number) {
 
 export function landscape(frost: { value: number }, mobile: boolean) {
   const group = new Group();
-  const floor = new Mesh(new PlaneGeometry(),paintedGround(frost));
+  const aerial = { value: 0 };
+  const floor = new Mesh(new PlaneGeometry(),paintedGround(frost,aerial));
   floor.receiveShadow = true;
   group.add(floor);
   const plants = paintedGrass(frost);
@@ -96,7 +97,7 @@ export function landscape(frost: { value: number }, mobile: boolean) {
       const tuft = dark || evergreen ? fern : flowers;
       const margin = Math.sin(a)>.35 ? .58 : 1;
       if (near || j%2===0) plant(tuft,u,y-.035,v,a,size*margin);
-      if (j%(alpine?2:3)===0) {
+      if (j%(alpine?2:3)===0 && stones.count < stones.instanceMatrix.count) {
         const radius = size*(.17+.17*random());
         stones.setMatrixAt(stones.count++,matrix.makeRotationY(a)
           .scale(scale.set(radius,.43*radius,.67*radius)).setPosition(u+.19,y-.045,v));
@@ -126,7 +127,7 @@ export function landscape(frost: { value: number }, mobile: boolean) {
       plant(j%2 ? fern : flowers,x+r*Math.cos(a),0,z+r*Math.sin(a),a,.38+.29*random());
     }
   }
-  function layout(figures: Figure[], focus: number) {
+  function layout(figures: Figure[], focus: number, overview = false) {
     const hosts = figures.filter(f=>f.treeIndex!==undefined && !f.slot);
     const points = hosts.map(f=>f.at);
     const center = points[focus] ?? plot(focus);
@@ -143,17 +144,17 @@ export function landscape(frost: { value: number }, mobile: boolean) {
     for (let i=0;i<points.length;i++) {
       const [x,,z] = points[i];
       const range = Math.hypot(x-center[0],z-center[2]);
-      if (range <= (mobile?12:18)) bank(i,x,z,range < (mobile?6:10),hosts[i]?.name);
+      if (overview || range <= (mobile?12:18)) bank(i,x,z,range < (mobile?6:10),hosts[i]?.name);
     }
     for (const f of figures) {
       const distance = Math.hypot(f.at[0]-center[0],f.at[2]-center[2]);
-      if (distance>24) continue;
+      if (!overview && distance>24) continue;
       if (!f.ghost && f.at[1]<.4 && !f.floating && shadows.count<256) {
         const spread = f.slot || f.treeIndex===undefined ? 1.12 : .6;
         shadows.setMatrixAt(shadows.count++,matrix.makeScale(f.size*spread,1,f.size*spread*(f.slot ? .58 : 1))
           .setPosition(f.at[0],.002,f.at[2]));
       }
-      if (!f.ground || distance>17) continue;
+      if (!f.ground || (!overview && distance>17)) continue;
       const ground = props.get(f.ground)!;
       if (ground.count >= ground.instanceMatrix.count) continue;
       const [x,,z] = f.at;
@@ -180,7 +181,7 @@ export function landscape(frost: { value: number }, mobile: boolean) {
       m.computeBoundingSphere();
     }
   }
-  return { group, layout, height, contacts, dispose() {
+  return { group, layout, height, contacts, aerial, dispose() {
     shadows.geometry.dispose(); shadows.dispose(); shade.dispose();
     floor.material.dispose(); floor.geometry.dispose(); plants.dispose();
     for (const m of batches) {

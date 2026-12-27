@@ -9,6 +9,7 @@ import { landscape } from './landscape';
 import { install, model, opacity, pose, release, type Actor } from './models';
 import { skydome, sunDirection } from './surfaces';
 import { figureVisibility, updateHabitats } from './visibility';
+import { fitOverview } from './overview';
 import { woodland } from './woodland';
 
 const {clamp} = MathUtils;
@@ -32,6 +33,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   const fog = new Fog(new Color('#b4c6b8'), 7, 34);
   scene.fog = fog;
   const dome = skydome();
+  // The high camera can see beyond the sky sphere. Paint it before the terrain.
+  dome.renderOrder = -1;
   scene.add(dome);
   const sky = new HemisphereLight(0xe3edff, 0xc1b699, 1.62);
   const sun = new DirectionalLight(0xffe4b5, 4.15);
@@ -70,6 +73,10 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   let heading = 0, elevation = 0, range = 1;
   const aim = new Vector3(), focus = new Vector3();
   let prior: {yaw:number;pitch:number;radius:number;aim:Vector3}|undefined;
+  let overviewScale = 1, aerial = 0, spread = 8;
+  let home: CameraBookmark | undefined;
+  let alignOverview = false;
+  const departing = new Set<Actor>();
   const host = canvas.parentElement!;
   function invalidate() {
     dirty = true;
@@ -82,7 +89,11 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     const h = tree ? heightOf(tree) : 5.6;
     aim.set(...(tree?.at ?? plot(view.index)));
     if (reset) yaw = 0;
-    if (cover) {
+    if (view.overview) {
+      pitch = 1.05;
+      overviewScale = 1;
+      alignOverview = true;
+    } else if (cover) {
       aim.y = 2.12;
       pitch = .062;
       radius = Math.max(11.65,(canvas.clientWidth>=830?17:10.9)/camera.aspect);
@@ -112,10 +123,30 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     invalidate();
   }
 
+  function unload(actor: Actor) {
+    actor.root.visible = false;
+    actor.start = actor.reaction = undefined;
+    if (actor.visual) release(actor);
+    actor.requested = actor.loaded = undefined;
+  }
+
+  function currentCamera(): CameraBookmark {
+    return { index:view.index, mode:view.mode, yaw, pitch, radius, aspect:camera.aspect };
+  }
+
   function setFigures(figures: Figure[], next: View = {index:0,mode:'forest'}) {
     hideHover();
     const moved = next.index!==view.index || next.mode!==view.mode || next.subject!==view.subject;
     const old = view;
+    const switching = !!next.overview !== !!old.overview;
+    if (switching && next.overview) {
+      home = currentCamera();
+      if (old.mode === 'close' && prior) {
+        home = { ...home, mode:next.mode, yaw:prior.yaw, pitch:prior.pitch, radius:prior.radius };
+        prior = undefined;
+      }
+    }
+    departing.clear();
     view = next;
     season = clamp(view.winter ?? 0, 0, 2) * .5;
     if (!initialized || !motion) frost.value = season;
@@ -138,14 +169,13 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       }
       const near = distance(center,figure.at);
       const full = !mobile && (figure.treeIndex===view.index || (cover && figure.treeIndex===undefined));
-      actor.root.visible = full || near < (figure.slot ? mobile ? 10.8 : 17 : 24);
-      if (!actor.root.visible) {
-        actor.start = actor.reaction = undefined;
-        // A long tour should not retain an animated skeleton for every card.
-        if (actor.visual) release(actor);
-        actor.requested = actor.loaded = undefined;
+      if (!view.overview && !full && near >= (figure.slot ? mobile ? 10.8 : 17 : 24)) {
+        // Keep the distant habitats while gliding back down, then release them.
+        if (motion && aerial > .12 && actor.visual) departing.add(actor);
+        else unload(actor);
         continue;
       }
+      actor.root.visible = true;
       const key = figure.name + (full?'':'-lite');
       if (actor.requested === key) continue;
       actor.requested = key;
@@ -155,18 +185,28 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
         install(actor,asset,frost,!cover);
         actor.loaded = key;
         invalidate();
-      }).catch(error=>{ if (!signal.aborted) { console.error(error); fail(); } });
+      }).catch(error=>{ if (!signal.aborted && actors.get(figure.id) === actor && actor.requested === key) { console.error(error); fail(); } });
     }
     for (const actor of additions) if (actor.root.visible && actor.figure.treeIndex === view.index) actor.start = Infinity;
     const layer = host.querySelector('.markers');
     if (layer) labels.observe(layer);
     // Opening a description changes the UI, not the terrain or vegetation.
-    if (figures !== layoutFigures || old.index !== view.index) {
-      ground.layout(figures,view.index);
-      background.layout(figures,view.index);
+    if (figures !== layoutFigures || old.index !== view.index || switching) {
+      // The spiral grows around plot zero. Center the wider terrain on it
+      // even when the player entered the overview from an outer ring.
+      const origin = view.overview ? 0 : view.index;
+      ground.layout(figures,origin,view.overview);
+      background.layout(figures,origin);
       layoutFigures = figures;
     }
-    if (moved || !initialized) {
+    if (switching) {
+      frameView();
+      if (!view.overview && home) {
+        yaw = home.yaw;
+        if (!moved && home.aspect === camera.aspect) ({ pitch, radius } = home);
+        home = undefined;
+      }
+    } else if (moved || !initialized) {
       if (old.mode!=='close' && view.mode==='close') prior = {yaw,pitch,radius,aim:aim.clone()};
       if (old.mode==='close' && view.mode!=='close' && prior && old.index===view.index) {
         ({yaw,pitch,radius} = prior);
@@ -176,7 +216,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     }
     if (!initialized) {
       const saved = bookmark?.current;
-      if (saved && saved.index === view.index && saved.mode === view.mode && saved.aspect === camera.aspect) {
+      if (!view.overview && saved && saved.index === view.index && saved.mode === view.mode && saved.aspect === camera.aspect) {
         ({ yaw, pitch, radius } = saved);
         heading = yaw;
       }
@@ -194,7 +234,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     renderer.setSize(w,h,false);
     const changed = camera.aspect !== w/h;
     camera.aspect = w/h;
-    if (changed) frameView();
+    if (changed && !view.overview) frameView();
     else invalidate();
   };
   const labels = new ResizeObserver(invalidate);
@@ -217,6 +257,17 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       const [x,y,z] = el.dataset.anchor!.split(',').map(Number);
       const p = new Vector3(x,y,z).project(camera);
       const a = el.offsetWidth/2, b = el.offsetHeight/2;
+      if (view.overview) {
+        // A number belongs to its actual plot, even while orbiting. Never
+        // clamp offscreen trees into misleading stacks along the screen edge.
+        const left = (p.x+1)*w/2 - parent.offsetLeft - a;
+        const top = (1-p.y)*h/2 - parent.offsetTop - b;
+        const visible = aerial > .55 && Math.abs(p.z) <= 1 && left >= 0 && top >= 0 &&
+          left + a*2 <= parent.clientWidth && top + b*2 <= parent.clientHeight;
+        el.style.visibility = visible ? '' : 'hidden';
+        el.style.transform = 'translate('+Math.round(left)+'px,'+Math.round(top)+'px)';
+        return;
+      }
       const right = Math.min(parent.clientWidth-8,w-(w<=650 || h<=510 ? 8 : 68))-a;
       let left = clamp((p.x+1)*w/2, a+6,right);
       const min = parent.offsetTop+b, max = min+parent.clientHeight-2*b;
@@ -238,12 +289,47 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     });
   }
 
+  // The marker layer already excludes the toolbars and safe-area insets.
+  function fitForest(w: number, h: number) {
+    const layer = host.querySelector<HTMLElement>('.markers');
+    const width = layer?.clientWidth || w, height = layer?.clientHeight || h;
+    const inset = Math.min(24, Math.min(width, height) * .065);
+    const plots = layoutFigures ?? [];
+    const fitAt = (angle: number) => fitOverview(plots, angle, pitch, camera.fov, w/h,
+      (width-2*inset)/w, (height-2*inset)/h);
+    let fit = fitAt(yaw);
+    if (alignOverview) {
+      // Only reorient on entry/reset if a small turn noticeably improves
+      // screen usage. Never fight a subsequent drag or resize.
+      const bearing = yaw;
+      for (const offset of [.54, -.54]) {
+        const candidate = fitAt(bearing+offset);
+        if (candidate.radius < fit.radius * .94) {
+          yaw = bearing+offset;
+          fit = candidate;
+        }
+      }
+      alignOverview = false;
+    }
+    aim.set(...fit.aim);
+    radius = fit.radius * overviewScale;
+    spread = 8;
+    for (const f of plots) {
+      if (!f.slot) spread = Math.max(spread, Math.hypot(f.at[0]-aim.x,f.at[2]-aim.z)+5);
+    }
+  }
+
   function render(time:number) {
     frame = 0;
     if (suspended || signal.aborted || !canvas.clientWidth || !canvas.clientHeight) return;
     const dt = Math.min(.1,(time-last)/1000);
     const blend = motion ? 1-Math.exp(-dt*9) : 1;
-    const gliding = Math.abs(heading-yaw)+Math.abs(elevation-pitch)+Math.abs(range-radius)+focus.distanceTo(aim)>.001;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (dirty && view.overview) fitForest(w,h);
+    // Take the short arc back to the plot after any number of full orbits.
+    heading += Math.round((yaw-heading)/(2*Math.PI)) * 2*Math.PI;
+    const flight = Number(!!view.overview);
+    const gliding = Math.abs(flight-aerial)+Math.abs(heading-yaw)+Math.abs(elevation-pitch)+Math.abs(range-radius)+focus.distanceTo(aim)>.001;
     if (!dirty && !gliding && dt < (mobile?1/31:1/61)) {
       frame = requestAnimationFrame(render);
       return;
@@ -263,18 +349,26 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       elevation += (pitch-elevation)*blend;
       range += (radius-range)*blend;
       focus.lerp(aim,blend);
-      const w = canvas.clientWidth, h = canvas.clientHeight;
+      aerial += (flight-aerial)*blend;
+      if (Math.abs(flight-aerial)<.001) aerial = flight;
+      if (aerial <= .12 && departing.size) {
+        for (const actor of departing) unload(actor);
+        departing.clear();
+      }
       camera.position.set(Math.sin(heading)*range*Math.cos(elevation),range*Math.sin(elevation),
         Math.cos(heading)*range*Math.cos(elevation)).add(focus);
       camera.position.y = Math.max(ground.height(camera.position.x,camera.position.z)+.19,camera.position.y);
       camera.lookAt(focus);
-      camera.zoom = 1;
+      let zoom = 1;
       let dx = cover && w>=830 ? w*.169 : 0;
       let dy = cover ? h*.028 : 0;
-      if (dock) {
+      const layer = host.querySelector<HTMLElement>('.markers');
+      if (view.overview && layer) {
+        dx = (w-layer.clientWidth)/2 - layer.offsetLeft;
+        dy = (h-layer.clientHeight)/2 - layer.offsetTop;
+      } else if (dock) {
         // The labels layer follows the *measured* HUD. Center the active tree
         // between those bounds, leaving the player's orbit and distance intact.
-        const layer = host.querySelector<HTMLElement>('.markers');
         const sideDock = dock.offsetWidth < w - 1;
         const top = layer?.offsetTop ?? header?.offsetHeight ?? 0;
         const bottom = sideDock ? h - 12 : h - dock.offsetHeight - 10;
@@ -285,17 +379,35 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
         // Approximate the vertical span of the trunk and residents in this
         // lens. Only shrink the projection when the rows intersect that span.
         const span = portrait ? Math.min(h * .56, w * .89) : h * .74;
-        camera.zoom = clamp(safe / span, .38, sideDock ? .83 : 1);
+        zoom = clamp(safe / span, .38, sideDock ? .83 : 1);
       }
+      // Glide the projection offset too, particularly when the hand occupied
+      // the side of a landscape phone.
+      if (aerial > 0 && aerial < 1 && camera.view) {
+        dx = MathUtils.lerp(camera.view.offsetX,dx,blend);
+        dy = MathUtils.lerp(camera.view.offsetY,dy,blend);
+        zoom = MathUtils.lerp(camera.zoom,zoom,blend);
+      }
+      camera.zoom = zoom;
+      // Maintain depth precision high above a dense forest without clipping
+      // the far crowns or losing the ground under the near ones.
+      camera.far = Math.max(58, range*2.5 + 12);
+      camera.near = Math.max(.035, (range-23)*.025);
       camera.setViewOffset(w,h,dx,dy,w,h);
       camera.updateMatrixWorld();
       fog.near = Math.max(6,range-.72);
-      fog.far = fog.near+25 - frost.value * 6;
-      background.update(range,camera);
+      fog.far = fog.near+25 - frost.value * 6 + aerial*spread;
+      background.update(range,camera,aerial);
+      ground.aerial.value = aerial;
       sun.target.position.copy(focus);
-      sun.position.copy(sunDirection).add(focus);
+      const extent = 8 + (spread-8)*aerial;
+      if (sun.shadow.camera.right !== extent) {
+        Object.assign(sun.shadow.camera, { left:-extent, right:extent, top:extent, bottom:-extent, far:extent*4 });
+        sun.shadow.camera.updateProjectionMatrix();
+      }
+      sun.position.copy(sunDirection).multiplyScalar(extent/8).add(focus);
       dome.position.copy(camera.position);
-      if (!cover) updateHabitats(visibility, actors.values(), view.index, camera.position, focus);
+      if (!cover) updateHabitats(visibility, actors.values(), view.index, camera.position, focus, aerial > .48);
       projectLabels();
       dirty = false;
     }
@@ -317,30 +429,34 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
           }
         }
       }
-      pose(actor,now,dt,motion && (cover || f.treeIndex===view.index || (actor.reaction??-10)>now-1.6));
+      pose(actor,now,dt,motion && !view.overview && (cover || f.treeIndex===view.index || (actor.reaction??-10)>now-1.6));
       actor.cutaway.value = f.treeIndex === view.index && f !== subject ? cutaway : 0;
       const alpha = cover ? 1 : figureVisibility(f, visibility);
       actor.visual.visible = alpha > 0;
       opacity(actor,alpha);
     }
     ground.contacts(actors.values());
-    if (motion && !cover) effects.draw(actors,view.index,now,focus, frost.value);
+    effects.group.visible = motion && !view.overview;
+    if (effects.group.visible && !cover) effects.draw(actors,view.index,now,focus, frost.value);
     if (!mobile) {
       lens ??= portraitLens(renderer,camera);
       lens.render(scene,range,view.mode==='close');
     } else renderer.render(scene,camera);
     last = time;
-    if (motion || gliding) frame=requestAnimationFrame(render);
+    // Let a settled overview sleep until input, a layout change or an asset arrival.
+    if (gliding || (motion && (!view.overview || season !== frost.value))) frame=requestAnimationFrame(render);
   }
 
   function zoom(delta:number) {
     hideHover();
-    radius=clamp(radius*Math.exp(-delta),view.mode==='close'?.42:1.65,21);
+    if (view.overview) overviewScale = clamp(overviewScale*Math.exp(-delta), .68, 1.32);
+    else radius=clamp(radius*Math.exp(-delta),view.mode==='close'?.42:1.65,21);
     invalidate();
   }
   function orbit(dx:number,dy:number) {
     yaw+=dx;
-    pitch=clamp(pitch+dy,-Math.asin(Math.min(.98,Math.max(0,aim.y-.18)/radius)),1.34);
+    pitch = view.overview ? clamp(pitch+dy,.78,1.48)
+      : clamp(pitch+dy,-Math.asin(Math.min(.98,Math.max(0,aim.y-.18)/radius)),1.34);
     invalidate();
   }
   const ray = new Raycaster();
@@ -402,7 +518,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       if (actor) actor.reaction = performance.now()/1000;
     }
     pick(f,!!f && lastId===f.id && e.timeStamp-lastTap<420);
-    lastId=f?.id;
+    lastId=view.overview ? undefined : f?.id;
     lastTap=e.timeStamp;
   },{signal});
   canvas.addEventListener('lostpointercapture',e=>{touches.delete(e.pointerId);drag=undefined;},{signal});
@@ -413,7 +529,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   },{signal,passive:false});
   signal.addEventListener('abort',()=>{
     if (bookmark && initialized && view.mode !== 'close') {
-      bookmark.current = { index:view.index, mode:view.mode, yaw, pitch, radius, aspect:camera.aspect };
+      bookmark.current = home ?? currentCamera();
     }
     clearTimeout(hoverDelay);
     cancelAnimationFrame(frame);

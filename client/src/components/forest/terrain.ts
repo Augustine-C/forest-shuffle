@@ -35,6 +35,12 @@ export function landform(x: number, z: number, height: Elevation) {
     axis.push(d);
     axis.unshift(-d);
   }
+  // Extend the painted floor beyond the old eye-level fog cutoff. Only the
+  // outer skirt needs to grow for the high, wide camera.
+  for (const d of [75, 90, 116, 156, 220, 320, 480, 720]) {
+    axis.push(d);
+    axis.unshift(-d);
+  }
   const geometry = new PlaneGeometry(1,1,axis.length-1,axis.length-1);
   const vertex = geometry.getAttribute('position');
   let index = 0;

@@ -214,7 +214,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     };
     const escape = useEffectEvent((event: KeyboardEvent) => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || locked ||
-            document.querySelector('dialog[open], .grove-map, .species-info, .card-table[data-overview=true], .card-table[data-focus=true]')) return;
+            document.querySelector('dialog[open], .grove-map, .species-info, .glade[data-overview=true], .card-table[data-overview=true], .card-table[data-focus=true]')) return;
         if (!isViewingMyForest) setViewedForestPlayerId(playerId);
         else if (clearingCardIds.length) setClearingCardIds(ids => ids.slice(0, -1));
         else if (selectedCard || costCardIds.length) stepBack();

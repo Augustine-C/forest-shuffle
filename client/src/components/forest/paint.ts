@@ -197,12 +197,13 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
   };
 }
 
-export function paintedGround(frost: { value: number }) {
+export function paintedGround(frost: { value: number }, aerial: { value: number }) {
   const material = new MeshLambertMaterial();
   material.onBeforeCompile = shader => {
     pigment(shader);
     shader.uniforms.frost = frost;
-    shader.fragmentShader = 'uniform float frost;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+    shader.uniforms.aerial = aerial;
+    shader.fragmentShader = 'uniform float frost, aerial;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec2 p = pWorld.xz;
       vec2 slope = vec2(p.x-.51*p.y,p.y-.13*p.x);
@@ -230,6 +231,9 @@ export function paintedGround(frost: { value: number }) {
       vec3 ice = mix(vec3(.26,.39,.49),vec3(.83,.85,.82),sun);
       ground = mix(ground,ice,dew*smoothstep(.48,1.,frost)*.86);
       ground += frost*vec3(.002,.013,.038);
+      // Cool the high banks outside the level, playable plots.
+      float shadeEdge = aerial*smoothstep(.07,1.35,pWorld.y+.24*brush.g);
+      ground = mix(ground,vec3(.014,.052,.046)+ground*vec3(.14,.31,.4),shadeEdge);
       diffuseColor.rgb = ground*(.94+.61*brush.r+.24*dry.r+.31*stipple);
     `);
   };
@@ -287,12 +291,13 @@ export function paintedGrass(frost: { value: number }) {
   return material;
 }
 
-export function paintedGrove() {
+export function paintedGrove(aerial: { value: number }) {
   const material = new MeshLambertMaterial({side:DoubleSide,vertexColors:true});
   material.onBeforeCompile = shader => {
     pigment(shader);
-    shader.vertexShader = 'attribute float margin; varying float tip;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntip = margin;');
+    shader.uniforms.aerial = aerial;
+    shader.vertexShader = 'uniform float aerial; attribute float margin; varying float tip;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntip = margin; transformed.y *= 1. - .56 * aerial;');
     shader.fragmentShader = 'varying float tip;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `
       #include <color_fragment>
