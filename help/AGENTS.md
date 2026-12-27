@@ -1,24 +1,19 @@
-# Reference and Conversion Guidelines
+# Rules, artwork and conversion tools
 
-## Purpose and Layout
+Keep the original PDFs in `game-rules/` and preserve provenance for `cards/card.js`, `lang/`, `reference/` and `assets/`. Implement rule changes in `server/src/game/` and cite the relevant rule or card text. The reference JavaScript and CSS are supporting material.
 
-This directory stores supporting source material rather than runtime application code. `game-rules/` contains the rulebook PDFs, `cards/card.js` and `lang/` contain reference card/localization data, `reference/` contains upstream-style JavaScript and CSS, and `assets/` contains reference images. Conversion utilities live at the directory root.
+## Files used by the client
 
-Preserve reference files as faithfully as possible. Do not make gameplay fixes in `reference/`; implement runtime behavior under `server/src/game/` and cite the relevant rule or card text in the change description.
+- `RulesPage.tsx` imports `game-rules/rules.md` and `game-rules/rules.zh-CN.md` as raw text. Keep headings and examples compatible with the reader in both languages.
+- `client/src/components/cardArtwork.ts` maps numeric card IDs onto `assets/hCards.jpg`, `vCards.jpg`, `trees.jpg`, `mountain.jpg` and `woodlands.jpg`. Preserve sheet dimensions and offsets or update the mapping and check split cards and expansions.
+- `client/src/guide/entries.ts` imports `assets/back-main_games.jpg`. Check the standalone guide after artwork changes.
 
-## Conversion Commands
+## Regeneration
 
-From the repository root:
+Run conversions from the repository root only when updating the relevant source. Review existing edits first and use a scratch copy when comparing output. These scripts can overwrite curated files.
 
-```bash
-node help/convertToJson.js
-python3 help/convert_cards.py
-```
+- `node help/convertToJson.js` evaluates the reference JavaScript. Use trusted input only. It overwrites `server/src/game/data/cardsData.json` and `speciesData.json`.
+- `python3 help/convert_cards.py` prints simplified TypeScript and currently assumes an absolute checkout path. Check the path before use.
+- `python3 help/convert_rules_to_markdown.py` requires `pdfplumber`. It extracts appendix text and writes English `rules.md` and `appendix.md`. Review extracted examples and update Chinese text separately.
 
-`convertToJson.js` parses `cards/card.js` and overwrites `server/src/game/data/cardsData.json` and `speciesData.json`. Review the resulting JSON diff and run `npx ts-node src/game/verifyCardData.ts` from `server/`. The Python converter prints a simplified TypeScript representation to standard output; it currently contains an absolute repository path, so update it carefully if portability is part of the task.
-
-## Data and Asset Conventions
-
-Keep original species names, deck identifiers (`basic`, `alpine`, `edge`), orientations (`Tree`, `hCard`, `vCard`, `wCard`), punctuation, and numeric card IDs intact. Do not hand-edit generated JSON without also correcting its source or documenting why regeneration is inappropriate.
-
-Use descriptive lowercase asset names consistent with existing files. Avoid committing editor metadata such as `.DS_Store`. For rule or image replacements, verify the file opens correctly and note its provenance in the pull request.
+Review generated diffs for numeric IDs, punctuation, species keys, deck membership and orientation. The appendix also covers cards outside the supported `basic`, `alpine` and `edge` decks. Document any intentional divergence from generated data. Run `npm --prefix server run verify:data` and `npm run test:forest`, then check affected cards, rules and guide entries in the browser.

@@ -1,22 +1,17 @@
-# Shared Types Guidelines
+# Client and server contracts
 
-## Purpose
+`shared/types.ts` contains dependency-free data shapes consumed by both applications. Keep payloads JSON-compatible. Leave runtime behavior, database records and UI-only props in their owning applications. Use explicit literal unions, PascalCase types and camelCase fields. Make a field optional only if a valid producer can omit it.
 
-`types.ts` is the contract boundary between the React client and Node server. It defines card data, placed forests, players, and serialized game state. Keep this module dependency-free and limited to data shapes used on both sides; server-only behavior and UI-only props belong in their respective modules.
+## Preserve these invariants
 
-## Type Conventions
+- `EnhancedCard.cardId` identifies a physical card. Preserve `DeckType` (`basic`, `alpine`, `edge`) and `CardOrientation` (`Tree`, `hCard`, `vCard`, `wCard`). `PlacedCard.speciesIndex` identifies the played half. Each side of a `PlacedTree` is an optional array because some species share a slot.
+- `PendingAction` is discriminated by `kind`. Preserve the distinction between choosing a draw source, selecting effects and bonuses, and continuing an interrupted bonus. Account for every variant in server resolution and client prompts.
+- `SerializedGameState` is a viewer-specific projection. Use `handCount` and `caveCount` for other seats. Face-down saplings use synthetic negative IDs. Keep `myScoreBreakdown` separate from end-of-game `finalBreakdowns`.
+- `PublicAction` contains only visible facts. Never include hidden card IDs or card objects. `PublicMove.seq` starts at one and keeps increasing when older entries expire. `turn` uses the zero-based game turn. `revision` tracks mutations independently.
+- Keep `AccountProfile` and `GameSummary` limited to the public fields the UI needs. Keep credentials and session secrets outside these contracts.
 
-Use `PascalCase` for exported interfaces and type aliases. Prefer literal unions for closed vocabularies such as `CardOrientation`, `DeckType`, and `CardTag`. Use `camelCase` property names that match serialized Socket.IO payloads. Avoid `any`, runtime logic, imports from `client/` or `server/`, and index signatures that weaken known schemas.
+## Validate consumers
 
-Only mark a field optional when it is genuinely absent in a valid state. When changing an existing property, search both applications for consumers and update serialization/deserialization in the same change. Add new shared concepts here instead of maintaining near-identical local interfaces.
+Trace changes through [server](../server/AGENTS.md) serialization, persistence and socket handlers, then [client](../client/AGENTS.md) state, lessons and views. Check how older snapshots and clients handle new fields. Call out breaking changes explicitly.
 
-## Validation
-
-There is no standalone package or command in this directory. Validate every edit through both consumers:
-
-```bash
-cd ../client && npm run lint && npm run build
-cd ../server && npm run build
-```
-
-For serialized game-state changes, also run the server integration scripts and manually confirm that the client can create or join a room without payload errors. Keep breaking contract changes explicit in commit and pull-request descriptions.
+This directory has no separate package. Run the root lint, build and test commands. For payload changes include two-player privacy, history and reconnect tests.

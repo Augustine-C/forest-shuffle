@@ -1,31 +1,27 @@
-# Client Guidelines
+# Browser client
 
-## Scope and Structure
+Paths here are relative to `client/`. Run commands from the repository root.
 
-This directory contains the React 19 browser client. `src/App.tsx` coordinates connection and session state, `src/components/` contains the lobby, game board, and card UI, and `src/services/socket.ts` owns the Socket.IO client. Put reusable images in `src/assets/`; files that must be served unchanged belong in `public/`.
+## Entry points and state
 
-Keep transport details out of presentational components. When adding a server event, update the socket-facing types and shared domain types before wiring it into UI state.
+- `index.html` loads `src/main.tsx`. `src/App.tsx` coordinates sessions, routing and reconnection. `src/services/socket.ts` uses the page origin and defers connection. Keep connection ownership there so LAN clients use the Vite proxy or the combined production server.
+- Follow `AuthScreen` → `AccountHome` → `Lobby` → `Game` for online play. Keep room decisions in `roomFlow.ts` and turn prompts and available actions in `turnFlow.ts`. Coordinate `AbilityChoice`, `TurnFeedback` and `WinterResults` with server pending actions and results.
+- Keep `Practice` local. `ForestLessons` uses the game engine and lesson definitions from `server/src/game/`. Preserve the ability to enter these flows without a multiplayer room.
+- `guide.html` loads `src/guide/main.tsx` independently. `src/guide/entries.ts` joins species, artwork and bilingual notes. Check deep links after changing names or navigation.
 
-## Commands
+## UI and interaction
 
-Run all commands from `client/`:
+- Use typed function components and hooks. Keep component styles nearby, shared painted surfaces in `src/components/Woodland.css` and global defaults in `src/index.css`. Reuse the existing hand-painted visual language.
+- Keep English and Simplified Chinese prompts, button labels, accessible names and errors aligned in `src/i18n.tsx`. Check `src/data/cardTranslations.zh-CN.ts` for card text. Preserve canonical keys in data and URLs.
+- Keep the hand and clearing independently collapsible and usable together. Preserve legal placement previews, clear payment and cancellation choices, and the acting player's next step on narrow screens.
+- Both entries load `src/interaction.ts` and its CSS. Preserve drag suppression across portals, text editing and room-code copying. Distinguish a drag from a click without breaking touch scrolling, keyboard activation or focus.
+- Keep the 3D scene lazy and preserve the Vite engine, WebGL and loader chunks. Keep card view usable if WebGL 2 or a model fails. See [3D rendering](src/components/forest/AGENTS.md) for scene and guide changes.
+- Use `src/assets/` for bundled imports and `public/` for stable runtime URLs. Follow [asset management](../assets/AGENTS.md) for models and [reference material](../help/AGENTS.md) for card sprites and rules.
 
-```bash
-npm ci            # install the locked dependency set
-npm run dev       # start Vite, normally on port 5173
-npm run lint      # check TypeScript and React lint rules
-npm run build     # strict type-check and production build
-npm run preview   # serve the built client locally
-```
+## Browser checks
 
-The API socket is derived from the browser hostname and port `3000`; start the server separately for interactive testing.
+Run `npm run test:forest` for model, view and turn-flow checks. Also exercise affected flows in a browser with `npm run dev`.
 
-## UI Conventions
-
-Use function components and hooks. Name components and their files in `PascalCase` (`Game.tsx`) and helpers, props, and state in `camelCase`. Follow the existing 2-space indentation, single quotes, and semicolons. Prefer typed props and event payloads; do not introduce new `any` values when a shared or local interface can express the data.
-
-Keep component-specific styles close to the component or in `App.css`; reserve `index.css` for application-wide defaults. Preserve responsive behavior for desktop and phone-sized local-network play.
-
-## Validation
-
-There is no automated client test runner yet. Before submitting UI work, run `npm run lint` and `npm run build`, then exercise create, join, reconnect, draw, and play flows against the server. Include before/after screenshots in pull requests for visible changes.
+- Compare desktop and portrait phone layouts in both languages. Check keyboard and touch, reduced motion, long labels and dialogs.
+- Use `/?practice=1`, `/?practice=1&view=cards` and `/guide.html#RedFox` for local views.
+- For online changes use two accounts to check create, join, reconnect and resume. Test both draw sources, placement, payment and relevant follow-up choices. Confirm waiting players cannot act on someone else's turn.
