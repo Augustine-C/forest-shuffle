@@ -1,29 +1,29 @@
 # Development and delivery
 
-Run commands from the repository root. See the [module index](README.md) for task-specific checks.
+Run commands from the repository root. Use the [module index](README.md) for local behavior and tests, and [environment and delivery](development/operations.md) for setup, branches and services.
 
-## Run and verify
+## Decide the scope
 
-Use Node.js 24 or newer for built-in SQLite. Run `npm run setup` on a fresh checkout or after lockfile changes. It runs `npm ci` separately in `client/` and `server/`. Keep their lockfiles separate. Normal development, builds and tests work with Blender sources left as LFS pointers.
+Check the working tree and identify the requested outcome, current behavior and affected modules. A focused fix can use one stage with a short acceptance check. Plan first when a change crosses contracts, has uncertain design choices, affects saved data or needs several independently testable steps.
 
-- `npm run dev` starts both processes. Open Vite on the reported port, normally 5173. It proxies `/api` and `/socket.io` to localhost on port 3000.
-- `npm run build` followed by `npm start` serves `client/dist`, the API and Socket.IO together on port 3000 by default. `PORT` changes the server port. Adjust the development proxy if changing that port in development.
-- For LAN play use the host's network address and the appropriate port on a trusted network. Use a separate `FOREST_SHUFFLE_DB_PATH` for manual tests so they leave existing games intact.
+## Design complex changes
 
-Before submitting, run all three checks and report any failures or skipped checks.
+1. Explain the proposed behavior, constraints, important trade-offs and how to verify the result. Trace affected data from its owner to each consumer. Include compatibility and recovery for risky changes.
+2. Share a short plan before implementation. Give each stage a usable outcome, dependencies, owner, affected files and acceptance tests. Record durable design decisions in the owning module's documentation.
+3. Adjust the plan when evidence changes an assumption. Continue independent work while resolving a dependency. Ask for a decision only when it materially affects the outcome and cannot be inferred.
 
-```sh
-npm run lint
-npm run build
-npm test
-```
+## Run independent work in parallel
 
-Lint covers the client. Build checks and compiles both applications. Tests run `npm run test:forest` and the complete server suite. Exercise affected browser flows separately for visible changes.
+- Agree on shared types, keys and interfaces first. Dispatch independent work to separate agents with clear file ownership, inputs, expected outputs and checks. Reserve an independent reviewer for the integrated stage.
+- The coordinating agent owns integration and commits. Contributors return changed paths, test results and remaining risks. Serialize writes to shared files, generated outputs and the Git index. Use isolated databases for concurrent integration tests.
+- For example, once the split-card contract is agreed, one agent can implement server validation while another builds the client preview. Integrate both before testing a paid play with two accounts.
 
-## Make focused changes
+## Repeat for each stage
 
-- Use strict TypeScript, explicit domain types, single quotes and semicolons. Follow local formatting, usually two spaces in the client and four in the server. Use PascalCase for components, component files and types, camelCase for helpers and values.
-- Put game rules in `server/src/game/` and shared data contracts in `shared/types.ts`. Preserve canonical species keys, card IDs, orientations and deck identifiers across code, translations and assets.
-- Check `git status -sb` before editing. Stage only task files, review `git diff --cached --stat` and run `git diff --cached --check`. Unless asked otherwise, commit validated changes locally with a focused imperative subject.
-- Push, merge or restart a running service when requested. Check `git worktree list` before integrating into a branch checked out elsewhere. Preserve unrelated changes and prefer a fast-forward when possible.
-- In pull requests describe player impact, relevant issues, rule or data sources and verification. Include desktop and phone screenshots for visible changes.
+1. **Implement** the smallest complete change, its tests and any affected documentation. Review all contributors' changes together against the stage criteria.
+2. **Verify** focused cases first, including rejection and recovery. Run the [root checks](development/operations.md#verification) on the integrated result. Exercise changed UI on desktop and phone.
+3. **Review** the full stage diff using the [independent review procedure](development/review.md). Review and tests may run in parallel against the same stable diff. Fix confirmed issues and recheck the final revision.
+4. **Commit** the validated stage locally. Inspect `git diff --cached --stat`, `git diff --cached` and `git diff --cached --check`. Use a focused imperative subject. Keep unrelated edits out of the commit.
+5. **Report** the outcome, checks, review findings, unresolved risks and commit ID. Continue to the next planned stage without waiting for routine approval. If a check fails, repair the cause and rerun it before treating the stage as complete.
+
+After the last stage, check the complete change against the original request, including interactions across stages. Reuse passing results for an unchanged final revision. Follow [delivery instructions](development/operations.md#delivery) for requested remote or service actions.

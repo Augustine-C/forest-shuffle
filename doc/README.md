@@ -4,7 +4,7 @@ Start with the task below. Each module page explains the data it owns and links 
 
 ## Project
 
-[Development and delivery](development.md) covers Node.js, setup, LAN operation, isolated databases, checks and commits. The [player guide](../README.md) covers controls, game modes and supported decks.
+[Development and delivery](development.md) covers planning, parallel work and staged commits. See [independent review](development/review.md) and [setup, testing and deployment](development/operations.md) for the detailed steps. The [player guide](../README.md) covers controls, game modes and supported decks.
 
 ## Modules
 
