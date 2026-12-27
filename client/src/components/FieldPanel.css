@@ -1,0 +1,91 @@
+dialog.field-panel {
+  --field-green: #174334;
+  --field-rule: 1px solid #88683042;
+  --field-title: Georgia, 'Songti SC', 'Noto Serif CJK SC', serif;
+  color-scheme: light;
+  color: #18392b;
+  background: linear-gradient(150deg, #fffbea, #f8eac8);
+  width: min(370px, 94vw);
+  max-height: min(86dvh, 830px);
+  margin: auto max(3vw, env(safe-area-inset-right)) auto auto;
+  padding: 0;
+  border: 1px solid #ffebb0a8;
+  border-radius: 20px;
+  box-shadow: 0 18px 76px #061e1866;
+  overflow: hidden;
+  font: 500 15px/1.5 system-ui, sans-serif;
+  text-align: left;
+}
+.field-panel[open] { display: flex; flex-direction: column; }
+.field-panel::backdrop { background: #041c182e; }
+.field-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 10px;
+  padding: 14px 12px 14px 22px;
+  color: #fff4d9;
+  background: linear-gradient(90deg,#102e27fa,#102e273d),url('../assets/habitat-forest.jpg') center 56% / cover;
+}
+.field-panel h2, .field-panel h3 { margin: 0; font: 700 1.24rem/1.3 var(--field-title); }
+.field-panel > section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 21px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.field-panel section > * { flex-shrink: 0; }
+.field-panel p { margin: 0; font-size: .91rem; border-top: var(--field-rule); padding-top: 10px; }
+.field-panel button {
+  min-height: 44px;
+  border-radius: 13px;
+  background: #28492f0b;
+  color: inherit;
+  padding: 7px 11px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  border: var(--field-rule);
+}
+.field-panel header button { color: white; border-radius: 50%; background: #08281e73; padding: 0; width: 44px; font: 23px system-ui; }
+.field-panel button:hover { box-shadow: inset 0 0 0 2px #bd9858; }
+.field-panel button:focus-visible { outline: 3px solid #bd8b2d; }
+.field-panel button[aria-pressed=true], .field-panel button.field-primary { color: #fff8de; background: var(--field-green); }
+.field-panel.field-players button { text-align: left; }
+.field-panel.field-players small { display: block; margin-top: 3px; font-weight: 500; opacity: .85; }
+.field-panel :is(.field-sides, .language-switcher, .art-toggle) { display: flex; align-items: stretch; gap: 6px; padding: 0; background: none; border: 0; }
+.field-panel :is(.field-sides, .language-switcher, .art-toggle) button { flex: 1; font-size: .88rem; }
+.field-panel .score-breakdown-item { background: #2e5a3210; }
+.field-panel .score-breakdown-item b, .field-panel .score-breakdown-total strong { color: #24603c; }
+.field-panel .score-breakdown-item small, .field-panel .score-breakdown-item.zero b { color: #6a6b52; }
+.field-panel .score-breakdown-total { border-top: var(--field-rule); margin: 0; }
+.field-specimen, .field-decks { display: flex; align-items: center; gap: 12px; }
+.field-decks { flex-wrap: wrap; }
+.field-specimen > div + div { display: grid; gap: 5px; }
+.field-specimen span, .field-decks span { display: flex; align-items: center; font-size: .84rem; gap: 6px; }
+.field-art { display: block; width: 36%; flex: none; aspect-ratio: 140 / 217; border-radius: 7px; box-shadow: 0 2px 7px #17322938; }
+.field-cards { display: grid; gap: 7px; grid-template-columns: repeat(3,1fr); }
+.field-cards button { padding: 4px; display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: .76rem; }
+.field-cards .field-art { width: 100%; }
+@media(max-width: 760px) {
+  dialog.field-panel { width: 100%; max-width: none; margin: auto auto 0; border-radius: 22px 22px 0 0; max-height: 82dvh; }
+  .field-panel > header { padding: 7px 12px 7px 19px; }
+  .field-panel > section { padding: 15px 18px calc(18px + env(safe-area-inset-bottom)); }
+  .field-art { max-width: 116px; }
+}
+@media(prefers-reduced-motion: no-preference) {
+  dialog.field-panel[open] { animation: field-in .19s ease-out; }
+  @keyframes field-in { from { opacity: 0; translate: 12px 0; } }
+  @media(max-width: 760px) {
+    dialog.field-panel[open] { animation-name: field-up; }
+    @keyframes field-up { from { opacity: 0; translate: 0 22px; } }
+  }
+}
+.field-panel .language-switcher button[aria-pressed=false] { color: #214430; border: var(--field-rule); }
+.field-panel .language-switcher button[aria-pressed=true] { background: var(--field-green); }
+/* The fixed card reader handles interaction. Floating hints never cover targets. */
+.details-tooltip.dock-preview, .details-tooltip.dock-preview * { pointer-events: none; }

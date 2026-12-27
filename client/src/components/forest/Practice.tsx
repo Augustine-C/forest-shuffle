@@ -2,9 +2,8 @@ import { useState } from 'react';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 import { cardCatalog } from '../../data/cardCatalog';
 import { LanguageSwitcher, useI18n } from '../../i18n';
-import ForestView from './ForestView';
 import { useForestStyle } from './useForestStyle';
-import CardForest from './CardForest';
+import ForestBoard from './ForestBoard';
 import { ArtSwitch, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './ForestHud';
 import { half, matchesSide, slots, type Slot } from './composition';
 
@@ -75,7 +74,6 @@ export default function Practice({ onExit }: { onExit: () => void }) {
     select(undefined);
     setMode('fan');
   };
-  const Board = failed || flat ? CardForest : ForestView;
   const resetLabel = zh ? '重新开始' : 'Start over';
   return <main className="forest-play forest-hud practice" data-hand={mode}>
     <HudHeader>
@@ -102,7 +100,7 @@ export default function Practice({ onExit }: { onExit: () => void }) {
       </div>
     </HudHeader>
     <section className="hud-scene">
-      <Board painted={painted} forest={forest} selected={selected} available={(_, side) => !!selected && matchesSide(selected, side)}
+      <ForestBoard flat={failed || flat} painted={painted} forest={forest} selected={selected} available={(_, side) => !!selected && matchesSide(selected, side)}
         practice free onPlace={add} onPlant={plant} onFailed={() => setFailed(true)} />
     </section>
     <HandDock cards={cards.slice(0, 7)} selected={selected} mode={mode} onMode={setMode}

@@ -34,6 +34,15 @@ export function half(slot: Slot) {
 }
 
 export type ViewMode = 'forest' | 'roots' | 'tree' | 'canopy' | 'close';
+export interface CameraBookmark {
+  index: number;
+  mode: ViewMode;
+  yaw: number;
+  pitch: number;
+  radius: number;
+  aspect: number;
+}
+
 export interface View {
   index: number;
   mode: ViewMode;

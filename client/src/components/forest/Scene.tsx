@@ -1,7 +1,7 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject, type ReactNode } from 'react';
 import { translateSpeciesName } from '../../data/cardTranslations.zh-CN';
 import { useI18n } from '../../i18n';
-import type { Figure, View } from './composition';
+import type { CameraBookmark, Figure, View } from './composition';
 import type { createRenderer } from './renderer';
 import './forest.css';
 
@@ -12,10 +12,11 @@ interface SceneProps {
   children?: ReactNode;
   onFailed?: () => void;
   view?: View;
+  camera?: RefObject<CameraBookmark | undefined>;
   onPick?: (figure?: Figure, close?:boolean) => void;
 }
 
-export default function Scene({ figures, cover = false, suspended = false, children, onFailed, onPick, view }: SceneProps) {
+export default function Scene({ figures, cover = false, suspended = false, children, onFailed, onPick, view, camera }: SceneProps) {
   const { language } = useI18n();
   const zh = language === 'zh-CN';
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -45,7 +46,7 @@ export default function Scene({ figures, cover = false, suspended = false, child
       controller.abort();
     };
     element.addEventListener('webglcontextlost', fail, {signal});
-    import('./renderer').then(({createRenderer}) => createRenderer(element, cover, signal, (figure, close) => pick(figure,close), fail, (title,x,y)=>hover(title,x,y)))
+    import('./renderer').then(({createRenderer}) => createRenderer(element, cover, signal, (figure, close) => pick(figure,close), fail, (title,x,y)=>hover(title,x,y), camera))
       .then(view => {
         if (!view || signal.aborted) return;
         renderer.current = view;
@@ -55,7 +56,7 @@ export default function Scene({ figures, cover = false, suspended = false, child
       controller.abort();
       renderer.current = undefined;
     };
-  }, [cover]);
+  }, [cover, camera]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -66,8 +67,8 @@ export default function Scene({ figures, cover = false, suspended = false, child
   useEffect(() => {
     if (cover) return;
     const move = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input,textarea,select,[role=dialog]') ||
-          document.querySelector('.grove-map')) return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input,textarea,select,[role=dialog]') ||
+          document.querySelector('dialog[open], [role=dialog], .rules-overlay')) return;
       const controls = renderer.current;
       switch(e.key.toLowerCase()) {
         case 'a': controls?.orbit(-.24,0); break;

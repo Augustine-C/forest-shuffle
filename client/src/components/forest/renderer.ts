@@ -2,7 +2,7 @@ import {
   Color, DirectionalLight, Fog, Group, HemisphereLight, MathUtils, PCFShadowMap,
   PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer
 } from 'three';
-import { heightOf, interacts, plot, type Figure, type View } from './composition';
+import { heightOf, interacts, plot, type Figure, type View, type CameraBookmark } from './composition';
 import { encounters } from './encounters';
 import { portraitLens } from './lens';
 import { landscape } from './landscape';
@@ -15,13 +15,14 @@ const distance = (a: Figure['at'], b: Figure['at']) => Math.hypot(a[0]-b[0],a[2]
 
 export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal: AbortSignal,
   pick: (figure?: Figure, close?:boolean) => void, fail: () => void,
-  hover:(title?:string,x?:number,y?:number)=>void) {
+  hover:(title?:string,x?:number,y?:number)=>void, bookmark?: { current?: CameraBookmark }) {
   if (signal.aborted) return;
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) throw new Error('WebGL 2 unavailable');
   const background = woodland(invalidate, fail);
   const mobile = matchMedia('(pointer:coarse), (max-width:700px)').matches;
-  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let motion = !reduced.matches;
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.2 : 1.8));
   renderer.shadowMap.enabled = true;
@@ -46,7 +47,13 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   let lens: ReturnType<typeof portraitLens> | undefined;
   const ground = landscape();
   const effects = encounters();
-  if (motion && !cover) scene.add(effects.group);
+  if (!cover) scene.add(effects.group);
+  effects.group.visible = motion;
+  reduced.addEventListener('change', () => {
+    motion = !reduced.matches;
+    effects.group.visible = motion;
+    invalidate();
+  }, { signal });
   scene.add(sky, edge, sun, sun.target, ground.group, background.group);
   const actors = new Map<string,Actor>();
   let view: View = {index:0,mode:'forest'};
@@ -165,6 +172,11 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       } else frameView();
     }
     if (!initialized) {
+      const saved = bookmark?.current;
+      if (saved && saved.index === view.index && saved.mode === view.mode && saved.aspect === camera.aspect) {
+        ({ yaw, pitch, radius } = saved);
+        heading = yaw;
+      }
       focus.copy(aim);
       range = radius;
       elevation = pitch;
@@ -177,11 +189,16 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w,h,false);
+    const changed = camera.aspect !== w/h;
     camera.aspect = w/h;
-    frameView();
+    if (changed) frameView();
+    else invalidate();
   };
   const labels = new ResizeObserver(invalidate);
-  const dock = host.closest('.game-board')?.querySelector<HTMLElement>('.hud-dock');
+  const board = host.closest('.forest-hud');
+  const header = board?.querySelector<HTMLElement>('.hud-top');
+  if (header) labels.observe(header);
+  const dock = board?.querySelector<HTMLElement>('.hud-dock');
   if (dock) labels.observe(dock);
   const markers = host.querySelector('.markers');
   if (markers) labels.observe(markers);
@@ -190,22 +207,30 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   resize();
   function projectLabels() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    const reserved: {x:number;y:number;w:number;h:number}[] = [];
+    const reserved: {el:HTMLElement;x:number;y:number;w:number;h:number}[] = [];
     host.querySelectorAll<HTMLElement>('[data-anchor]').forEach(el => {
       const parent = el.offsetParent;
       if (!(parent instanceof HTMLElement)) return;
       const [x,y,z] = el.dataset.anchor!.split(',').map(Number);
       const p = new Vector3(x,y,z).project(camera);
       const a = el.offsetWidth/2, b = el.offsetHeight/2;
-      const left = clamp((p.x+1)*w/2, a+6,Math.min(parent.clientWidth-8,w-(w<600?8:68))-a);
+      const right = Math.min(parent.clientWidth-8,w-(w<=650 || h<=510 ? 8 : 68))-a;
+      let left = clamp((p.x+1)*w/2, a+6,right);
       const min = parent.offsetTop+b, max = min+parent.clientHeight-2*b;
-      let top = clamp((1-p.y)*h/2,min,max);
+      let top = clamp((1-p.y)*h/2 - (el.classList.contains('chosen') ? b : 0),min,max);
       for (const r of reserved) {
         if(Math.abs(left-r.x)<a+r.w+4 && Math.abs(top-r.y)<b+r.h+6) {
-          top = r.y+b+r.h+6 <= max ? r.y+b+r.h+6 : r.y-b-r.h-6;
+          if (r.y+b+r.h+6 <= max) top = r.y+b+r.h+6;
+          else if (r.y-b-r.h-6 >= min) top = r.y-b-r.h-6;
+          else {
+            // On short phones two vertical placement choices must share a row.
+            r.el.style.transform = 'translate(6px,'+Math.round(r.y-r.h-parent.offsetTop)+'px)';
+            r.x = 6+r.w;
+            left = right;
+          }
         }
       }
-      reserved.push({x:left,y:top,w:a,h:b});
+      reserved.push({el,x:left,y:top,w:a,h:b});
       el.style.transform = 'translate('+Math.round(left-a)+'px,'+Math.round(top-b-parent.offsetTop)+'px)';
     });
   }
@@ -230,23 +255,24 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
         Math.cos(heading)*range*Math.cos(elevation)).add(focus);
       camera.position.y = Math.max(.19,camera.position.y);
       camera.lookAt(focus);
-      const hiddenHand = host.closest('.forest-play[data-hand=hidden]');
+      camera.zoom = 1;
       let dx = cover && w>=830 ? w*.169 : 0;
-      let dy = h * (cover ? .028 : w < 640 ? .017 : hiddenHand ? .035 : .104);
+      let dy = cover ? h*.028 : 0;
       if (dock) {
-        // On short landscape screens the two rows sit beside the active tree.
-        // Elsewhere reserve their measured height without changing the user's orbit.
-        if (dock.offsetWidth < w - 1) {
-          dx = dock.offsetWidth / 2;
-          dy = -h * .065;
-          camera.zoom = .83;
-        } else {
-          const portrait = w < 640 && h > w;
-          const taken = dock.offsetHeight / h;
-          dy = h * clamp((taken - (portrait ? .20 : .085)) * .5, .015, .22);
-          camera.zoom = portrait ? clamp(1 - (taken - .30) * 1.35, .64, 1)
-            : clamp((.91 - taken) / .73, .54, 1);
-        }
+        // The labels layer follows the *measured* HUD. Center the active tree
+        // between those bounds, leaving the player's orbit and distance intact.
+        const layer = host.querySelector<HTMLElement>('.markers');
+        const sideDock = dock.offsetWidth < w - 1;
+        const top = layer?.offsetTop ?? header?.offsetHeight ?? 0;
+        const bottom = sideDock ? h - 12 : h - dock.offsetHeight - 10;
+        const safe = Math.max(1, bottom - top);
+        const portrait = w < 640 && h > w;
+        dx = sideDock ? dock.offsetWidth / 2 : 0;
+        dy = (h - top - bottom) / 2;
+        // Approximate the vertical span of the trunk and residents in this
+        // lens. Only shrink the projection when the rows intersect that span.
+        const span = portrait ? Math.min(h * .56, w * .89) : h * .74;
+        camera.zoom = clamp(safe / span, .38, sideDock ? .83 : 1);
       }
       camera.setViewOffset(w,h,dx,dy,w,h);
       camera.updateMatrixWorld();
@@ -372,6 +398,9 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     zoom(clamp(-e.deltaY*.002,-.32,.32));
   },{signal,passive:false});
   signal.addEventListener('abort',()=>{
+    if (bookmark && initialized && view.mode !== 'close') {
+      bookmark.current = { index:view.index, mode:view.mode, yaw, pitch, radius, aspect:camera.aspect };
+    }
     clearTimeout(hoverDelay);
     cancelAnimationFrame(frame);
     observer.disconnect();

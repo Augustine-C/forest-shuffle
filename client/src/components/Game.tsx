@@ -1,10 +1,14 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { socket } from '../services/socket';
 import Card from './Card';
+import FieldPanel from './FieldPanel';
+import CardDetails from './CardDetails';
+import { CardHelp } from './cardHelp';
+import AbilityChoice from './AbilityChoice';
+import { getCardArtwork } from './cardArtwork';
 import { useForestStyle } from './forest/useForestStyle';
-import CardForest from './forest/CardForest';
+import ForestBoard from './forest/ForestBoard';
 import { ArtSwitch, HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
-import ForestView from './forest/ForestView';
 import { slots, half, matchesSide, type Slot as ForestSlot } from './forest/composition';
 import type {
     SerializedGameState,
@@ -15,7 +19,7 @@ import type {
     ScoreBreakdownItem
 } from '../../../shared/types';
 import { LanguageSwitcher, useI18n } from '../i18n';
-import { translateCardTag, translateCardText, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
+import { translateCardTag, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
 import GameIcon from './GameIcon';
 import TurnFeedback from './TurnFeedback';
 import type { RulesContext } from './RulesPage';
@@ -49,13 +53,15 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
     const locked = request === gameState || !connected;
     const [clearingCardIds, setClearingCardIds] = useState<number[]>([]);
     const [mode, setMode] = useState<HandMode>('fan');
-    const playersMenu = useRef<HTMLDetailsElement>(null);
+    const [panel, setPanel] = useState<'players' | 'menu' | 'score' | 'cave' | 'hand' | 'leave'>();
+    const [reading, setReading] = useState<{ card: EnhancedCard; side: number }>();
+    const [detailed, setDetailed] = useState(() => localStorage.getItem('forest-hints') !== 'compact');
+    const close = () => setPanel(undefined);
     const zh = language === 'zh-CN';
     const [painted, setPainted] = useForestStyle();
     const [flat, setFlat] = useState(false);
     const [unavailable, setUnavailable] = useState(false);
     const [clearingOpen, setClearingOpen] = useState<boolean>();
-    const [caveOpen, setCaveOpen] = useState(false);
     const [viewedForestPlayerId, setViewedForestPlayerId] = useState(playerId);
 
     const myPlayer = gameState.players.find((p: Player) => p.id === playerId);
@@ -98,16 +104,10 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
     const drawSourceAction = myPendingAction?.kind === 'chooseDrawSource' ? myPendingAction : undefined;
     // Required selections temporarily reveal their cards without changing the player's layout.
     const requireHand = Boolean(handSelectionPendingAction || freePlayPendingAction || paidPlayPendingAction || mulliganAction);
-    const cave = caveOpen && !clearingPendingAction && !requireHand && !drawSourceAction;
-    const clearing = !cave && (Boolean(clearingPendingAction) || (clearingOpen ?? gameState.clearing.length > 0));
-    const visibleMode = cave || (requireHand && mode === 'hidden') ? 'fan' : mode;
-    const openHand = (next: HandMode) => {
-        setCaveOpen(false);
-        setMode(next);
-    };
+    const clearing = Boolean(clearingPendingAction) || (clearingOpen ?? gameState.clearing.length > 0);
+    const visibleMode = requireHand && mode === 'hidden' ? 'fan' : mode;
     const deckLabel = (deck: string) => deck === 'edge' ? t('edge') : deck === 'alpine' ? t('alpine') : t('baseGame');
     const speciesName = (name: string | undefined) => language === 'zh-CN' && name ? translateSpeciesName(name) : name ?? '';
-    const abilityText = (text: string, kind: 'effect' | 'bonus') => language === 'zh-CN' ? translateCardText(text, kind) : text;
 
     const scoreItemTitle = (item: ScoreBreakdownItem) => {
         if (item.kind === 'butterflySet') return t('butterflySet', { number: item.setNumber });
@@ -173,9 +173,8 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
     };
     const escape = useEffectEvent((event: KeyboardEvent) => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || locked ||
-            document.querySelector('.rules-overlay, .grove-map, .species-info, .card-table[data-overview=true], .card-table[data-focus=true]')) return;
-        if (cave) setCaveOpen(false);
-        else if (!isViewingMyForest) setViewedForestPlayerId(playerId);
+            document.querySelector('dialog[open], .grove-map, .species-info, .card-table[data-overview=true], .card-table[data-focus=true]')) return;
+        if (!isViewingMyForest) setViewedForestPlayerId(playerId);
         else if (selectedCard) stepBack();
     });
     useEffect(() => {
@@ -265,7 +264,6 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
             cardIds: choiceId === 'clearing' ? [cardId ?? clearingCardIds[0]].filter((id): id is number => id !== undefined) : []
         });
         setClearingCardIds([]);
-        setCaveOpen(false);
     };
 
     const handleCardChoices = (useEffect: boolean, useBonus: boolean) => {
@@ -279,7 +277,6 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
 
     const handleSelectPlacement = (treeIndex: number, slot: ForestSlot) => {
         if (!selectedCard || locked || sapling) return;
-        setCaveOpen(false);
         const speciesIndex = half(slot);
         if (speciesIndex !== selectedSpeciesIndex) setCostCardIds([]);
         setSelectedSpeciesIndex(speciesIndex);
@@ -398,7 +395,6 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
             scoreDetails={scoreDetails} onHome={onBackToGames} onRules={() => onOpenRules('scoring')} onRematch={onRematch} />;
     }
 
-    const Board = flat || unavailable ? CardForest : ForestView;
     const showPlacement = selectedCard?.isSplitCard && !selectedPlacement;
     const rulesContext: RulesContext = mulliganAction ? 'setup'
         : drawSourceAction ? 'draw'
@@ -406,7 +402,7 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
         : selectedCard && !hasEnoughPayment ? 'pay'
         : selectedCard ? 'place'
         : myPendingAction ? 'effects'
-        : cave ? 'scoring' : 'turn';
+        : 'turn';
     const insufficient = effectiveCost > myPlayer.hand.length - 1;
     const symbol = selectedCard?.species[selectedSpeciesIndex]?.treeSymbol;
     const matching = selectedCard && !showPlacement && !sapling && !freePlayPendingAction && !insufficient
@@ -424,10 +420,13 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
         return !freePlayPendingAction || card.species.some(side => eligibleSpecies(side, freePlayPendingAction));
     };
     const freeChoice = freePlayPendingAction && myPlayer.hand.some(canPick);
-    const idle = isMyTurn && !selectedCard && !pendingAction && isViewingMyForest && !cave;
-    const showActions = idle || !isViewingMyForest || (isMyTurn && (selectedCard || pendingAction));
+    const idle = isMyTurn && !selectedCard && !pendingAction && isViewingMyForest;
+    const showActions = (idle && detailed) || !isViewingMyForest || (isMyTurn && (selectedCard || pendingAction));
+    const placementText = selectedPlacement && (zh
+        ? { top: '上方', bottom: '下方', left: '左侧', right: '右侧' }
+        : { top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right' })[selectedPlacement.slot];
     const actions = showActions && <>
-        {idle && <span className="turn-hint">
+        {idle && detailed && <span className="turn-hint">
             <HudIcon name={myPlayer.hand.length === 10 ? 'fan' : 'cards'} />
             {turnHint(myPlayer.hand.length, gameState.clearing.length, zh)}
         </span>}
@@ -552,7 +551,7 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
                 {triggeredDrawAction.triggers.map(trigger => (
                     <button
                         key={trigger.id}
-                        className="action-btn primary"
+                        className="action-btn"
                         onClick={() => handleTriggeredDraw(trigger.id)}
                     >
                         {t('drawFor', { name: speciesName(trigger.sourceName) })}
@@ -563,32 +562,8 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
                 </button>
             </div>
         )}
-        {isMyTurn && cardChoiceAction && (
-            <div className="pending-action">
-                <strong>{t('chooseAbilities', { name: speciesName(cardChoiceAction.cardName) })}</strong>
-                {cardChoiceAction.effectText && <span>{t('effect')}: {abilityText(cardChoiceAction.effectText, 'effect')}</span>}
-                {cardChoiceAction.bonusText && <span>{t('bonus')}: {abilityText(cardChoiceAction.bonusText, 'bonus')}</span>}
-                {cardChoiceAction.effectText && cardChoiceAction.bonusText && (
-                    <button className="action-btn primary" onClick={() => handleCardChoices(true, true)}>
-                        {t('useBoth')}
-                    </button>
-                )}
-                {cardChoiceAction.effectText && (
-                    <button className={cardChoiceAction.bonusText ? 'action-btn' : 'action-btn primary'} onClick={() => handleCardChoices(true, false)}>
-                        {t('useEffectOnly')}
-                    </button>
-                )}
-                {cardChoiceAction.bonusText && (
-                    <button className={cardChoiceAction.effectText ? 'action-btn' : 'action-btn primary'} onClick={() => handleCardChoices(false, true)}>
-                        {t('useBonusOnly')}
-                    </button>
-                )}
-                <button className="action-btn" onClick={() => handleCardChoices(false, false)}>
-                    {t('useNeither')}
-                </button>
-            </div>
-        )}
-
+        {isMyTurn && cardChoiceAction && <AbilityChoice key={cardChoiceAction.resolutionId}
+            action={cardChoiceAction} choose={handleCardChoices} />}
         {isMyTurn && pendingAction && !myPendingAction && <span>{t('waitingPending')}</span>}
         {isMyTurn && selectedCard && isViewingMyForest && (sapling ? <>
             <strong>{zh ? '背面朝上种下，免付费用且不触发能力' : 'Plant face down for free, without abilities'}</strong>
@@ -601,10 +576,10 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
                     : (zh ? '森林中没有适合这张牌的位置' : 'No matching spot in your forest')}</strong>
                 : <>
                     <div className="hud-price">
-                        <strong>{selectedName}{selectedPlacement && ' · #' + (selectedPlacement.treeIndex + 1)}</strong>
+                        <strong>{selectedName}{selectedPlacement && ' · #' + (selectedPlacement.treeIndex + 1) + ' ' + placementText}</strong>
                         {effectiveCost > 0 && <span>
                             {insufficient ? (zh ? '其他手牌不足，无法支付' : 'Not enough other cards to pay')
-                                : hasEnoughPayment ? (zh ? '已选齐支付牌' : 'Payment ready') : (zh ? '选择其他手牌支付' : 'Select other cards to pay')}
+                                : !detailed ? t('cost') : hasEnoughPayment ? (zh ? '已选齐支付牌' : 'Payment ready') : (zh ? '选择其他手牌支付' : 'Select other cards to pay')}
                             {' · '}{costCardIds.length}/{effectiveCost}
                         </span>}
                         {matching && symbol && <span className="payment-bonus">
@@ -614,8 +589,12 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
                                 : zh ? '本次支付无奖励' : 'No bonus with this payment'}
                         </span>}
                     </div>
-                    <button className="action-btn primary" disabled={!canConfirm} onClick={handlePlayCard}>{playLabel}</button>
+                    <button className="action-btn primary" disabled={!canConfirm} onClick={handlePlayCard}>
+                        {hasEnoughPayment ? playLabel : zh ? '还差 ' + (effectiveCost - costCardIds.length) + ' 张'
+                            : 'Need ' + (effectiveCost - costCardIds.length) + ' more'}
+                    </button>
                 </>}
+            <button className="action-btn help-step" aria-label={t('rules')} onClick={() => onOpenRules(rulesContext)}>?</button>
             {(selectedPlacement || costCardIds.length > 0) && <button className="action-btn" onClick={stepBack}>
                 <HudIcon name="back" />{zh ? '上一步' : 'Back'}
             </button>}
@@ -626,7 +605,6 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
 
     const clearingLabel = zh ? '林间空地' : 'Clearing';
     const toggleClearing = () => {
-        setCaveOpen(false);
         setClearingOpen(!clearing);
     };
     const publicCards = clearing && (
@@ -646,19 +624,6 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
             </div>
         </section>
     );
-    const drawer = cave ? (
-        <section className="my-cave hud-drawer">
-            <header>
-                <strong>{t('myCave', { count: myPlayer.cave.length })}</strong>
-                <button aria-label={t('closeDetails')} onClick={() => setCaveOpen(false)}>×</button>
-            </header>
-            <div className="hud-drawer-list">
-                {!myPlayer.cave.length && <span>{t('empty')}</span>}
-                {myPlayer.cave.map(item => <Card key={item.cardId} card={item} preview />)}
-            </div>
-        </section>
-    ) : undefined;
-    const lockDrawer = Boolean(clearingPendingAction || requireHand || drawSourceAction || locked);
     const drawLabel = drawSourceAction ? t('takeDeckNow') : t('drawDeck');
     const controls = <>
         <button className="hud-accent hud-draw" aria-label={drawLabel}
@@ -674,74 +639,111 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
             {zh && <span className="hud-short">空地</span>} {gameState.clearing.length}
             <HudIcon name="hide" />
         </button>
-        <button disabled={lockDrawer} aria-pressed={cave}
-            aria-label={t('myCave', { count: myPlayer.cave.length })} onClick={() => setCaveOpen(!caveOpen)}>
+        <button aria-haspopup="dialog"
+            aria-label={t('myCave', { count: myPlayer.cave.length })} onClick={() => setPanel('cave')}>
             <HudIcon name="cave" /><span className="hud-wide">{zh ? '洞穴' : 'Cave'}</span> {myPlayer.cave.length}
         </button>
     </>;
 
-    return <main className="game-board forest-play forest-hud" data-hand={visibleMode}>
+    const titles = {
+        cave: t('myCave', { count: myPlayer.cave.length }),
+        score: t('scoreBreakdown'), players: t('chooseForest'),
+        menu: zh ? '游戏菜单' : 'Game menu',
+        leave: zh ? '离开本局？' : 'Leave this game?',
+        hand: zh ? '卡牌速查' : 'Inspect cards',
+    };
+    const inspect = () => selectedCard
+        ? setReading({ card: selectedCard, side: selectedSpeciesIndex })
+        : setPanel('hand');
+    const shelf = (cards: EnhancedCard[]) => <div className="field-cards">
+        {!cards.length && <span>{t('empty')}</span>}
+        {cards.map(card => <button key={card.cardId} onClick={() => setReading({ card, side: 0 })}>
+            <span className="field-art" style={getCardArtwork(card)} />
+            {card.species.map(s => speciesName(s.name)).join(' / ')}
+        </button>)}
+    </div>;
+    const hasDraft = !!(selectedCard || costCardIds.length || clearingCardIds.length);
+    return <CardHelp.Provider value={onOpenRules}><main className="game-board forest-play forest-hud" data-hand={visibleMode}>
         <HudHeader>
             <div className="hud-cluster">
                 <span role="status" key={activePlayer?.id} className={'hud-turn' + (isMyTurn ? ' active' : '')}>
                     {isMyTurn ? zh ? '轮到你' : 'Your turn' : t('waitingFor', { name: activePlayer?.name ?? '' })}
                 </span>
-                <details name="hud" className="score-panel">
-                    <summary className="live-score" aria-label={t('currentScore', { score: gameState.myScore })}>
-                        <GameIcon name="points" />
-                        <span className="hud-wide">{t('myScore')}</span>
-                        <strong>{gameState.myScore}</strong>
-                        <span className="score-expand" aria-hidden="true">⌄</span>
-                    </summary>
-                    <div className="score-breakdown">
-                        <h3>{t('scoreBreakdown')}</h3>
-                        {scoreDetails(gameState.myScoreBreakdown, gameState.myScore)}
-                    </div>
-                </details>
-
+                <button className="live-score" aria-haspopup="dialog" onClick={() => setPanel('score')}
+                    aria-label={t('currentScore', { score: gameState.myScore })}>
+                    <GameIcon name="points" /><span className="hud-wide">{t('myScore')}</span>
+                    <strong>{gameState.myScore}</strong>
+                </button>
                 <span className="hud-winter" title={t('winterCount', { count: gameState.winterCardsDrawn })}>
                     <HudIcon name="winter" />{gameState.winterCardsDrawn}/3
                 </span>
             </div>
             <div className="hud-cluster">
-                <details name="hud" className="hud-players" ref={playersMenu}>
-                    <summary aria-label={t('chooseForest')}>
-                        <HudIcon name="players" /><span className="hud-wide">{t('opponents')}</span>
-                    </summary>
-                    <div className="hud-popover" aria-label={t('chooseForest')}>
-                        {gameState.players.map(player => (
-                            <button key={player.id} aria-pressed={viewedForestPlayer?.id === player.id}
-                                onClick={() => {
-                                    setViewedForestPlayerId(player.id);
-                                    playersMenu.current?.removeAttribute('open');
-                                }}>
-                                <strong>{player.id === playerId ? t('myForestTab') : player.name}</strong>
-                                <small>
-                                    {t('handCount', { count: player.handCount ?? player.hand.length })} · {t('forestCount', { count: player.forest.length })} · {t('caveCount', { count: player.caveCount ?? player.cave.length })}
-                                </small>
-                            </button>
-                        ))}
-                    </div>
-                </details>
+                <button aria-label={titles.hand} title={titles.hand} aria-haspopup="dialog" onClick={inspect}>
+                    <HudIcon name="search" /><span className="hud-wide">{zh ? '看牌' : 'Inspect'}</span>
+                </button>
+                <button aria-label={titles.players} aria-haspopup="dialog" onClick={() => setPanel('players')}>
+                    <HudIcon name="players" /><span className="hud-wide">{t('opponents')}</span>
+                </button>
                 <ViewSwitch flat={flat} failed={unavailable} toggle={() => setFlat(!flat)} />
-                <details name="hud" className="hud-menu">
-                    <summary aria-label={zh ? '游戏菜单' : 'Game menu'}><HudIcon name="menu" /></summary>
-                    <div className="hud-popover">
-                        <strong>{zh ? '房间' : 'Room'} · {roomCode}</strong>
-                        {gameState.includedDecks.map(deck => (
-                            <span key={deck}><GameIcon name={iconForDeck(deck)} /> {deckLabel(deck)}</span>
-                        ))}
-                        <LanguageSwitcher />
-                        {!flat && !unavailable && <ArtSwitch painted={painted} choose={setPainted} />}
-                        <button onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); onOpenRules(rulesContext); }}>{t('rules')}</button>
-                        <button onClick={onBackToGames}>{t('backHome')}</button>
-                    </div>
-                </details>
+                <button className="hud-menu" aria-haspopup="dialog" aria-label={titles.menu} onClick={() => setPanel('menu')}>
+                    <HudIcon name="menu" />
+                </button>
             </div>
         </HudHeader>
+        {panel && <FieldPanel kind={panel === 'cave' ? 'my-cave' : 'field-' + panel}
+            title={titles[panel]} onClose={close}>
+            {panel === 'score' && <>
+                {scoreDetails(gameState.myScoreBreakdown, gameState.myScore)}
+                <button onClick={() => onOpenRules('scoring')}>{zh ? '计分规则' : 'Scoring rules'} →</button>
+            </>}
+            {panel === 'hand' && <>
+                <small>{zh ? '长按卡牌，或选中卡牌后按 I 查看详情。' : 'Hold a card or focus it and press I to inspect.'}</small>
+                <h3>{t('myHand', { count: myPlayer.hand.length })}</h3>
+                {shelf(myPlayer.hand)}
+                <h3>{clearingLabel}</h3>
+                {shelf(gameState.clearing)}
+            </>}
+            {panel === 'cave' && <>
+                {shelf(myPlayer.cave)}
+                <button onClick={() => onOpenRules('scoring')}>{zh ? '计分规则' : 'Scoring rules'} →</button>
+            </>}
+            {panel === 'players' && gameState.players.map(player => (
+                <button key={player.id} aria-pressed={viewedForestPlayer?.id === player.id}
+                    onClick={() => { setViewedForestPlayerId(player.id); close(); }}>
+                    <strong>{player.id === playerId ? t('myForestTab') : player.name}</strong>
+                    {player === activePlayer && <b> · {zh ? '行动中' : 'Active'}</b>}
+                    <small>
+                        {t('handCount', { count: player.handCount ?? player.hand.length })} · {t('forestCount', { count: player.forest.length })} · {t('caveCount', { count: player.caveCount ?? player.cave.length })}
+                    </small>
+                </button>
+            ))}
+            {panel === 'menu' && <>
+                <h3>{zh ? '房间' : 'Room'} · {roomCode}</h3>
+                <div className="field-decks">{gameState.includedDecks.map(deck => (
+                    <span key={deck}><GameIcon name={iconForDeck(deck)} /> {deckLabel(deck)}</span>
+                ))}</div>
+                <LanguageSwitcher />
+                {!flat && !unavailable && <ArtSwitch painted={painted} choose={setPainted} />}
+                <div className="field-sides">{[true, false].map(value => <button key={String(value)} aria-pressed={detailed === value}
+                    onClick={() => {
+                        setDetailed(value);
+                        localStorage.setItem('forest-hints', value ? 'detailed' : 'compact');
+                    }}>{value ? zh ? '详细提示' : 'Full hints' : zh ? '精简提示' : 'Brief hints'}</button>)}</div>
+                <button className="field-primary" onClick={() => { close(); onOpenRules(rulesContext); }}>{t('rules')}</button>
+                <button onClick={() => hasDraft ? setPanel('leave') : onBackToGames()}>{t('backHome')}</button>
+            </>}
+            {panel === 'leave' && <>
+                <p>{zh ? '离开会清除尚未提交的选择。已同步的对局可从首页继续。'
+                    : 'Unsaved selections will be lost. You can resume the saved game from home.'}</p>
+                <button className="field-primary" onClick={close}>{t('backToGame')}</button>
+                <button onClick={onBackToGames}>{t('backHome')}</button>
+            </>}
+        </FieldPanel>}
+        {reading && <CardDetails card={reading.card} side={reading.side} close={() => setReading(undefined)} />}
         <TurnFeedback state={gameState} playerId={myPlayer.id} />
         <section className="hud-scene">
-            <Board painted={painted} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
+            <ForestBoard flat={flat || unavailable} painted={painted} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
                 selected={isViewingMyForest && !sapling ? selectedCard : undefined}
                 placement={isViewingMyForest ? selectedPlacement : undefined}
                 available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side)} onPlace={handleSelectPlacement}
@@ -752,8 +754,8 @@ export default function Game({ connected, gameState, playerId, roomCode, onOpenR
         <HandDock cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
             matches={bonusPossible && !hasEnoughPayment ? matching : undefined}
             speciesIndex={showPlacement || sapling ? undefined : selectedSpeciesIndex}
-            onPick={canClickHand ? handleCardClick : undefined} mode={visibleMode} onMode={openHand}
+            onPick={canClickHand ? handleCardClick : undefined} mode={visibleMode} onMode={setMode}
             actions={actions} controls={controls}
-            trays={{ clearing: publicCards, cave: drawer, requireHand }} />
-    </main>;
+            trays={{ clearing: publicCards, requireHand }} />
+    </main></CardHelp.Provider>;
 }

@@ -10,7 +10,7 @@ import './CardForest.css';
 
 type TableView = 'table' | 'overview' | number;
 
-export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, readOnly }: ForestViewProps) {
+export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, readOnly, navigation }: ForestViewProps) {
   const { t, language } = useI18n();
   const zh = language === 'zh-CN';
   const local = (name: string) => zh ? translateSpeciesName(name) : name;
@@ -26,6 +26,8 @@ export default function CardForest({ forest, selected, placement, available, onP
     if (selected?.isSplitCard && typeof view === 'number' && forest[view] &&
         !slots.some(side => available(forest[view], side))) setView('table');
   }
+  const places = selected?.isSplitCard && !readOnly
+    ? forest.flatMap((tree, i) => slots.some(side => available(tree, side)) ? [i] : []) : [];
   const overview = view === 'overview' && forest.length > 0;
   const focus = typeof view === 'number' && forest[view] ? view : undefined;
   const planting = selected?.orientation === 'Tree' && !readOnly;
@@ -39,6 +41,7 @@ export default function CardForest({ forest, selected, placement, available, onP
 
   const changeView = (next: TableView) => {
     if (view === 'table') scroll.current = grid.current!.scrollTop;
+    if (typeof next === 'number') navigation?.visit(next);
     setQuery('');
     setView(next);
   };
@@ -47,7 +50,7 @@ export default function CardForest({ forest, selected, placement, available, onP
   }, [view]);
 
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
-    if (document.querySelector('.rules-overlay')) return;
+    if (e.defaultPrevented || document.querySelector('.rules-overlay, dialog[open], [role=dialog]')) return;
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     if ((e.target as HTMLElement).closest('input, textarea, select')) {
       if (e.key !== 'Escape' || query) return;
@@ -55,8 +58,8 @@ export default function CardForest({ forest, selected, placement, available, onP
     if (e.key === 'Escape' && view !== 'table') changeView('table');
     if (forest.length && e.key.toLowerCase() === 'm' && !e.repeat) changeView(overview ? 'table' : 'overview');
     if (focus !== undefined) {
-      if (e.key === 'ArrowLeft' && focus > 0) setView(focus - 1);
-      if (e.key === 'ArrowRight' && focus < forest.length - 1) setView(focus + 1);
+      if (e.key === 'ArrowLeft' && focus > 0) changeView(focus - 1);
+      if (e.key === 'ArrowRight' && focus < forest.length - 1) changeView(focus + 1);
     }
   });
   useEffect(() => {
@@ -84,12 +87,17 @@ export default function CardForest({ forest, selected, placement, available, onP
     width: layout.width, columnGap, rowGap, '--plot': plot + 'px', '--caption': caption + 'px',
     '--height': plot * plotRatio + 'px',
   } as CSSProperties;
+  const current = focus ?? navigation?.tree ?? 0;
+  const next = places.find(i => i > current) ?? places[0];
+  const selectedId = selected?.cardId;
+  const target = placement?.treeIndex ?? current;
   useLayoutEffect(() => {
-    if (overview) return;
-    const chosen = grid.current?.querySelector('.slot.chosen');
-    if (chosen) chosen.scrollIntoView({ block: 'nearest' });
-    else if (selected?.isSplitCard) grid.current?.querySelector('.slot.available')?.scrollIntoView({ block: 'nearest' });
-  }, [selected, placement, overview, plot, size.height]);
+    if (overview || !size.height) return;
+    const anchor = grid.current?.querySelector('[data-tree="' + target + '"]');
+    const slot = anchor?.querySelector('.slot.chosen, .slot.available');
+    (grid.current?.querySelector('.slot.chosen') ?? slot ?? grid.current?.querySelector('.slot.available') ?? anchor)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [selectedId, target, placement?.slot, overview, plot, size.height]);
 
   const back = zh ? '返回牌桌' : 'Back to table';
   const all = zh ? '全局概览' : 'Overview';
@@ -99,13 +107,21 @@ export default function CardForest({ forest, selected, placement, available, onP
     {forest.length > 0 && <div className="table-tools">
       {focus !== undefined ? <>
         <button onClick={() => changeView('table')} aria-label={back}><HudIcon name="back" /></button>
-        <button className="tree-step" aria-label={zh ? '上一棵树' : 'Previous tree'} disabled={focus === 0} onClick={() => setView(focus - 1)}>‹</button>
-        <strong>{plots[focus].title} <small>{focus + 1} / {forest.length}</small></strong>
-        <button className="tree-step" aria-label={zh ? '下一棵树' : 'Next tree'} disabled={focus === forest.length - 1} onClick={() => setView(focus + 1)}>›</button>
+        <button className="tree-step" aria-label={zh ? '上一棵树' : 'Previous tree'} disabled={focus === 0} onClick={() => changeView(focus - 1)}>‹</button>
+        {places.length > 0 && next !== focus ? <button className="table-next"
+          aria-label={(zh ? '下一棵可放置的树' : 'Next available tree') + ' · ' + places.length}
+          onClick={() => changeView(next)}>
+          #{focus + 1} · {zh ? '可放' : 'Open'} {places.length} ↻
+        </button> : <strong>{plots[focus].title} <small>{focus + 1} / {forest.length}</small></strong>}
+        <button className="tree-step" aria-label={zh ? '下一棵树' : 'Next tree'} disabled={focus === forest.length - 1} onClick={() => changeView(focus + 1)}>›</button>
       </> : <>
-        <span className="table-count"><HudIcon name="forest" />{forest.length} {zh ? '棵树' : forest.length === 1 ? 'tree' : 'trees'}
+        {!overview && places.length > 0 ? <button className="table-next" disabled={next === current && places.length === 1}
+          aria-label={(zh ? '下一棵可放置的树' : 'Next available tree') + ' · ' + places.length}
+          onClick={() => changeView(next)}>
+          {zh ? '可放' : 'Open'} {places.length} ↻
+        </button> : <span className="table-count"><HudIcon name="forest" />{forest.length} {zh ? '棵树' : forest.length === 1 ? 'tree' : 'trees'}
           <span> · {total} {zh ? '个居民' : total === 1 ? 'resident' : 'residents'}</span>
-        </span>
+        </span>}
         {overview ? <label className="table-search">
           <HudIcon name="search" />
           <input type="search" placeholder={zh ? '树木或物种' : 'Tree or species'} aria-label={zh ? '查找树木或物种' : 'Find tree or species'}
@@ -134,7 +150,7 @@ export default function CardForest({ forest, selected, placement, available, onP
           if (focus !== undefined && focus !== i) return null;
           const inspect = () => changeView(focus === undefined ? i : 'table');
           const label = [i + 1, title, ...residents.map(local)].join(' · ');
-          return <div className="table-plot" key={tree.tree.cardId} data-match={matches}>
+          return <div className="table-plot" data-tree={i} key={tree.tree.cardId} data-match={matches}>
             <div className="tree-slot">
               <div className="tree-card">
                 {tree.isSapling ? <button className="card sapling-card" onClick={inspect}><HudIcon name="forest" />{title}</button>
@@ -154,6 +170,7 @@ export default function CardForest({ forest, selected, placement, available, onP
                   {open && <button className="hud-place" aria-pressed={chosen} aria-label={local(name) + ' · ' + (i + 1)}
                     onClick={() => {
                       if (overview) changeView(i);
+                      else navigation?.visit(i);
                       onPlace(i, slot);
                     }}><span>{chosen ? '✓' : '+'}</span></button>}
                 </div>;

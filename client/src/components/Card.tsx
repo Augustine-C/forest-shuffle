@@ -4,6 +4,7 @@ import type { EnhancedCard, SpeciesData, TreeSymbol } from '../../../shared/type
 import { getCardArtwork } from './cardArtwork';
 import { useI18n } from '../i18n';
 import { translateCardTag, translateCardText, translateSpeciesName, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
+import CardDetails from './CardDetails';
 import GameIcon from './GameIcon';
 import { iconForTag, iconForTreeSymbol } from './gameIconData';
 
@@ -148,6 +149,12 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     const cardRef = useRef<HTMLDivElement>(null);
+    const [reading, setReading] = useState<number>();
+    const inspect = (index: number) => {
+        hideDescription();
+        clearDescriptionTimer();
+        setReading(slot === 'bottom' || slot === 'right' ? 1 : index);
+    };
     const press = useRef<{ x: number; y: number } | null>(null);
     const suppressTap = useRef(false);
     const descriptionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -182,7 +189,11 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
         clearDescriptionLeaveTimer();
         setHoveredIndex(null);
         descriptionTimerRef.current = setTimeout(() => {
-            if (touch) suppressTap.current = true;
+            if (touch) {
+                suppressTap.current = true;
+                inspect(index);
+                return;
+            }
             const bounds = target.getBoundingClientRect();
             // Keep both rows visible even when inspecting the lower row.
             const dock = preview && cardRef.current?.closest('.hud-dock');
@@ -234,9 +245,11 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
         }
     }
 
-    return (
+    return <>
         <div
             className={classNames}
+            data-card-id={card.cardId}
+            aria-keyshortcuts={preview ? 'i' : undefined}
             onClick={onClick && (event => {
                 if (suppressTap.current && event.detail !== 0) return;
                 clearDescriptionTimer();
@@ -253,16 +266,27 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
             }}
             onPointerUp={endPress}
             onPointerCancel={endPress}
-            onContextMenu={preview ? event => event.preventDefault() : undefined}
+            onContextMenu={preview ? event => {
+                event.preventDefault();
+                if (!press.current && event.button === 2) {
+                    const half = (event.target as HTMLElement).closest('.species-half');
+                    inspect(half?.previousElementSibling ? 1 : 0);
+                }
+            } : undefined}
             ref={cardRef}
             style={artworkStyle}
-            role={onClick ? 'button' : undefined}
+            role={onClick || preview ? 'button' : undefined}
             aria-pressed={onClick && preview && (isSelected !== undefined || isCostSelected !== undefined) ? Boolean(isSelected || isCostSelected) : undefined}
-            tabIndex={onClick ? 0 : undefined}
-            onKeyDown={onClick ? (event) => {
+            tabIndex={onClick || preview ? 0 : undefined}
+            onKeyDown={onClick || preview ? (event) => {
+                if (preview && event.key.toLowerCase() === 'i' && !event.ctrlKey && !event.metaKey) {
+                    event.preventDefault();
+                    inspect(selectedSpeciesIndex ?? 0);
+                    return;
+                }
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
-                    if (!event.repeat) onClick();
+                    if (!event.repeat) { if (onClick) onClick(); else inspect(0); }
                 }
             } : undefined}
             aria-label={card.species.map(species => language === 'zh-CN' ? translateSpeciesName(species.name) : species.name).join(' / ') || `${t('winterCard')} ${card.cardId}`}
@@ -315,5 +339,8 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                 ))}
             </div>
         </div>
-    );
+        {reading !== undefined && createPortal(
+            <CardDetails card={card} side={reading} close={() => setReading(undefined)} />, document.body
+        )}
+    </>;
 }

@@ -295,3 +295,34 @@ body:has(.grove-map) .details-tooltip { display:none; }
   .map-results button { padding:5px; }
   .forest-hud:has(.grove-map) .hud-dock { visibility:hidden; }
 }
+
+.tree-nav .tree-jump span, .card-table .table-next, .grove-map header .map-open {
+  font:600 13px system-ui; white-space:nowrap; color:#17372d;
+  background:#ffda7d; padding:4px 10px; border-radius:20px;
+}
+.tree-nav .tree-jump { padding-inline:6px; }
+.grove-map header .map-open[aria-pressed=false] { background:#fff2c31f; color:#ffda7d; }
+.grove-map header .map-open:hover:not(:disabled), .card-table .table-next:hover:not(:disabled) {
+  color:#17372d; background:#ffefbf;
+}
+@media(max-width:720px) {
+  .tree-nav .tree-jump span, .card-table .table-next, .grove-map header .map-open {font-size:12px;padding:4px 6px;}
+  .tree-nav .tree-jump { gap:3px; }
+  .tree-nav .tree-jump strong {display:none;}
+  .grove-map header:has(.map-open) :is(button,strong) {font-size:13px;padding-inline:5px;}
+}
+@media(max-width:375px) {
+  .glade:has(.tree-jump) .glade-tools select {width:57px;}
+  .glade:has(.tree-jump) .glade-tools button {padding:0 3px;}
+  .grove-map header:has(.map-open) strong {font-size:12px;}
+}
+
+@media(max-width:650px) and (max-height:690px) and (min-height:511px) {
+  .game-board .glade:has(.world-tag.target) .camera-tools { display:none; }
+  .game-board .glade:has(.world-tag.target) .markers { top:calc(var(--hud-top) + 42px); }
+  .forest-hud:has(.grove-map) .hud-dock { visibility:hidden; }
+  .grove-map { bottom:max(8px,env(safe-area-inset-bottom)); }
+}
+@media(max-width:360px) {
+  .tree-nav .tree-jump small {display:inline;}
+}

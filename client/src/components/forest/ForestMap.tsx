@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { PlacedTree } from '../../../../shared/types';
 import { slots, type Figure, type Slot } from './composition';
 
 interface MapProps {
   forest: PlacedTree[];
+  trigger: RefObject<HTMLButtonElement | null>;
   trees: Figure[];
   figures: Figure[];
   index: number;
@@ -13,15 +14,22 @@ interface MapProps {
   zh: boolean;
 }
 
-export default function ForestMap({forest,trees,figures,index,label,travel,available,zh}:MapProps) {
+export default function ForestMap({forest,trigger,trees,figures,index,label,travel,available,zh}:MapProps) {
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState(false);
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const opener = trigger.current;
+    close.current?.focus({ preventScroll: true });
+    return () => opener?.focus({ preventScroll: true });
+  }, [trigger]);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState([0,0]);
   const results = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (query) results.current?.scrollTo(0,0);
+    if (query || filter) results.current?.scrollTo(0,0);
     else results.current?.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest',inline:'center'});
-  }, [query,index]);
+  }, [query,index,filter]);
   const start = useRef<number[]>([]);
   const moved = useRef(false);
   const xs = trees.map(f=>f.at[0]), zs = trees.map(f=>f.at[2]);
@@ -37,17 +45,19 @@ export default function ForestMap({forest,trees,figures,index,label,travel,avail
       names.set(title,(names.get(title) ?? 0)+1);
     }
     const occupants = [...names].map(([name,n])=>n>1 ? name+' ×'+n : name).join(' · ');
-    const matches = [name,occupants,host.name,host.title,...residents.flatMap(f=>[f.name,f.title])].join(' ')
+    const matches = (!filter || !available || host.eligible) && [name,occupants,host.name,host.title,...residents.flatMap(f=>[f.name,f.title])].join(' ')
       .toLowerCase().includes(query.trim().toLowerCase());
     return { host, i, name, occupants, matches };
   });
   const matches = places.filter(p => p.matches);
+  const open = trees.filter(t => t.eligible).length;
   const population = figures.filter(f => f.slot && !f.ghost).length;
   return <section className="grove-map" role="dialog" aria-label={zh?'森林地图':'Forest map'}>
     <header>
       <strong>{zh?'森林地图':'Forest map'}</strong>
-      <small>{trees.length} {zh?'棵树':'trees'} · {population} {zh?'个居民':'residents'}</small>
-      <button onClick={()=>travel(index)}>{zh?'返回森林':'Back to forest'} ×</button>
+      {available ? <button className="map-open" aria-pressed={filter} disabled={!open}
+        onClick={() => setFilter(!filter)}>{zh ? '可放置' : 'Open'} {open}/{trees.length}</button> : <small>{trees.length} {zh?'棵树':'trees'} · {population} {zh?'个居民':'residents'}</small>}
+      <button ref={close} onClick={()=>travel(index)}>{zh?'返回森林':'Back to forest'} ×</button>
     </header>
     <div className="map-content">
       <div className="map-pan" onWheel={e=>scale(Math.exp(-e.deltaY*.002))}
@@ -66,7 +76,7 @@ export default function ForestMap({forest,trees,figures,index,label,travel,avail
           {places.map(({host:f,i,name:title,occupants,matches})=>{
             const tree=forest[i];
 
-            return <button key={f.id} data-matches={matches} className={'map-tree'+(f.eligible?' eligible':'')} aria-current={index===i}
+            return <button key={f.id} data-matches={matches} disabled={filter && !f.eligible} className={'map-tree'+(f.eligible?' eligible':'')} aria-current={index===i}
               style={{left:100*(f.at[0]-left)/width+'%',top:100*(f.at[2]-top)/height+'%',width:Math.min(8/width*100,60)+'%'}}
               onClick={e=>{if(!moved.current || !e.detail) travel(i);}} title={[title,occupants].filter(Boolean).join(' · ')} aria-label={(i+1)+' '+title+' '+occupants}>
               <img src={'/crowns/'+(f.painted?'atelier/':'')+f.name+'.png'} alt="" draggable={false} style={{transform:'rotate('+f.angle+'rad)'}}/>

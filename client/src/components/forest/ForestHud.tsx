@@ -76,7 +76,7 @@ type HandProps = {
   onMode: (mode: HandMode) => void;
   controls?: ReactNode;
   actions?: ReactNode;
-  trays?: { clearing: ReactNode; cave: ReactNode; requireHand: boolean };
+  trays?: { clearing: ReactNode; requireHand: boolean };
 };
 
 export function HandDock({ cards, selected, payments, speciesIndex, onPick, canPick, busy, matches, mode, onMode, controls, actions, trays }: HandProps) {
@@ -85,7 +85,7 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, canP
   const count = cards.length;
   const dock = useRef<HTMLElement>(null);
   const lastMode = useRef<HandMode>('fan');
-  const handVisible = !trays?.cave && mode !== 'hidden';
+  const handVisible = mode !== 'hidden';
   const toggleHand = () => {
     if (handVisible) lastMode.current = mode;
     onMode(handVisible ? 'hidden' : lastMode.current);
@@ -110,7 +110,6 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, canP
   return <footer className="hud-dock" ref={dock} aria-busy={busy} inert={busy}>
     {actions && <div className="hud-actions" aria-live="polite">{actions}</div>}
     {trays?.clearing}
-    {trays?.cave}
     {handVisible && <section className="my-hand hand-cards hud-fan" aria-label={t('myHand', { count })}
       style={{ '--gaps': Math.max(1, count - 1) } as CSSProperties}>
       {!count && <span className="hud-empty">{t('empty')}</span>}
@@ -125,7 +124,7 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, canP
           <Card card={item} preview isSelected={chosen} isCostSelected={paid}
             selectedSpeciesIndex={chosen ? speciesIndex : undefined}
             onClick={onPick && !blocked ? () => onPick(item) : undefined} />
-          {paid && <span className="hud-paid" aria-hidden="true">✓</span>}
+          {paid && <span className="hud-paid" aria-hidden="true">✓ {(payments?.indexOf(item.cardId) ?? 0) + 1}</span>}
         </div>;
       })}
     </section>}

@@ -1,14 +1,16 @@
 import { getCardArtwork } from '../cardArtwork';
 import ForestMap from './ForestMap';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 import { translateCardText, translateSpeciesName } from '../../data/cardTranslations.zh-CN';
 import { useI18n } from '../../i18n';
 import { compose, half, slots, heightOf, offset, plot, type Slot, type Figure, type ViewMode } from './composition';
 import Scene from './Scene';
+import type { Navigation } from './ForestBoard';
 
 export interface ForestViewProps {
   forest: PlacedTree[];
+  navigation?: Navigation;
   selected?: EnhancedCard;
   placement?: { treeIndex: number; slot: Slot } | null;
   available: (tree: PlacedTree, side: Slot) => boolean;
@@ -21,13 +23,22 @@ export interface ForestViewProps {
   painted?: boolean;
 }
 
-function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free, practice, painted}: ForestViewProps) {
+function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free, practice, painted, navigation}: ForestViewProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const label = (name: string) => zh ? translateSpeciesName(name) : name;
-  const [focus, setFocus] = useState(0);
+  const visit = navigation?.visit;
+  const mapTrigger = useRef<HTMLButtonElement>(null);
+  const [focus, setFocus] = useState(() => {
+    const initial = placement?.treeIndex ?? navigation?.tree ?? 0;
+    const open = (tree: PlacedTree) => slots.some(side => available(tree, side));
+    if (selected?.isSplitCard && forest[initial] && !open(forest[initial])) return Math.max(0, forest.findIndex(open));
+    return initial;
+  });
   const [detail, setDetail] = useState<string>();
-  const [mode,setMode] = useState<Exclude<ViewMode,'close'>>('forest');
+  const [localMode,setLocalMode] = useState<Exclude<ViewMode,'close'>>('forest');
+  const mode = navigation?.mode ?? localMode;
+  const setMode = navigation?.setMode ?? setLocalMode;
   const [close, setClose] = useState(false);
   const [scenic,setScenic] = useState(false);
   const [map,setMap] = useState(false);
@@ -54,12 +65,16 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
     setMap(false);
     const eligible = selected?.isSplitCard && ((tree:PlacedTree)=>slots.some(s=>available(tree,s)));
     if (eligible && forest.length && (!forest[focus] || !eligible(forest[focus]))) setFocus(Math.max(0,forest.findIndex(eligible)));
-    if (selected) setMode('forest');
   }
-  const index = planting ? forest.length : Math.min(Math.max(0,forest.length-1),focus);
+  const current = Math.min(Math.max(0,forest.length-1),focus);
+  useLayoutEffect(() => visit?.(current), [current, visit]);
+  const index = planting ? forest.length : current;
   const tree = forest[index];
   const figures = compose(forest, index, selected, placement?.treeIndex === index ? placement.slot : undefined,available,painted,practice);
   const trees = figures.filter(f=>!f.slot);
+  const places = trees.flatMap((tree, i) => tree.eligible ? [i] : []);
+  const next = places.find(i => i > index) ?? places[0];
+  const jump = zh ? '下一棵可放置的树' : 'Next available tree';
   const active = figures.filter(f=>f.treeIndex===index);
   const target = active.find(f=>f.id===detail);
   const side = target?.slot;
@@ -82,7 +97,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   const mapButton = !planting && !!tree;
   const back = () => map ? setMap(false) : close ? setClose(false) : inspect();
   const shortcut = useEffectEvent((e:KeyboardEvent)=>{
-    if (document.querySelector('.rules-overlay')) return;
+    if (e.defaultPrevented || document.querySelector('.rules-overlay, dialog[open], [role=dialog]:not(.grove-map)')) return;
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input,textarea,select')) return;
     if (practice && !map && e.key.toLowerCase()==='h' && !e.repeat) {
       setScenic(!scenic);
@@ -106,9 +121,9 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
   },[]);
   const choices = tree && selected?.isSplitCard && slots.filter(s=>available(tree,s));
   const anchors = {left:[-2.1,1.13,1],right:[2.1,1.13,1],top:[0,2.92,1.46],bottom:[0,.42,2.18]} as const;
-  return <Scene suspended={map && mapButton} figures={figures} view={{index,painted,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
+  return <Scene camera={navigation?.camera} suspended={map && mapButton} figures={figures} view={{index,painted,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
     <div className="glade-tools" data-scenic={scenic}>
-      {mapButton && <button title={mapTitle} aria-label={mapTitle} onClick={()=>setMap(true)}>
+      {mapButton && <button ref={mapTrigger} title={mapTitle} aria-label={mapTitle} onClick={()=>setMap(true)}>
         <svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/></svg>
         <span>{zh?'地图':'Map'}</span>
       </button>}
@@ -129,9 +144,13 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
     </div>
     {title && <nav className="tree-nav" aria-label={t('trees')}>
       {!planting && forest.length>1 && <button onClick={()=>step(-1)} aria-label={zh?'上一棵':'Previous tree'}>‹</button>}
-      <button disabled={planting || !!selected} onClick={()=>inspect(detail===trees[index].id?undefined:trees[index].id)}>
-        <strong>{title}</strong>{!planting && <small>{index+1} / {forest.length}</small>}
-      </button>
+      {places.length > 0 && next !== index
+        ? <button className="tree-jump" aria-label={jump + ' · ' + places.length} title={jump} onClick={() => travel(next)}>
+            <strong>{title}</strong><small>#{index + 1}</small><span>{zh ? '可放' : 'Open'} {places.length} ↻</span>
+          </button>
+        : <button disabled={planting || !!selected} onClick={()=>inspect(detail===trees[index].id?undefined:trees[index].id)}>
+            <strong>{title}</strong>{!planting && <small>{index+1} / {forest.length}</small>}
+          </button>}
       {!planting && forest.length>1 && <button onClick={()=>step(1)} aria-label={zh?'下一棵':'Next tree'}>›</button>}
     </nav>}
     {!tree && !selected && <div className="glade-notice">{readOnly?t('emptyForest'):t('noTrees')}</div>}
@@ -143,8 +162,12 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
       {choices && choices.map(side=>{
         const choice = selected!.species[half(side)];
         const chosen = placement?.slot===side && placement.treeIndex===index;
+        const preview = chosen && active.find(f => f.ghost && f.slot === side);
+        const anchor = preview
+          ? offset(preview.at, [0, heightOf(preview) + .12, 0])
+          : offset(plot(index,practice),[...anchors[side]]);
         return <button key={side} className={'world-tag target'+(chosen?' chosen':'')} data-slot={side}
-          data-anchor={offset(plot(index,practice),[...anchors[side]]).join(',')} aria-pressed={chosen} onClick={()=>onPlace(index,side)}>
+          data-anchor={anchor.join(',')} aria-pressed={chosen} onClick={()=>onPlace(index,side)}>
           <small>{chosen?'✓':'+'} {directions[side]} {!free && ' · '+t('cost')+' '+choice.speciesData.cost}</small>
           {label(choice.name)}
         </button>;
@@ -172,7 +195,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
       <a href={'/guide.html#'+target.name} target="_blank" rel="noreferrer">{zh?'图鉴':'Field guide'} ↗</a>
     </aside>}
     {map && mapButton && <ForestMap forest={forest} trees={trees} figures={figures} index={index} label={label}
-      travel={travel} available={selected?.isSplitCard?available:undefined} zh={zh}/>}
+      travel={travel} trigger={mapTrigger} available={selected?.isSplitCard?available:undefined} zh={zh}/>}
   </Scene>;
 }
 

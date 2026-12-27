@@ -549,3 +549,46 @@
   .game-board:lang(zh) .hud-strip .hud-public-toggle svg:first-child,
   .game-board .hud-strip .hud-draw svg { display: none; }
 }
+
+.game-board .hud-dock .hud-actions { background: #102e28f5; border-color: #f7dda451; }
+.game-board .hud-actions .hud-price strong { font: 700 1.05rem/1.35 Georgia, 'Songti SC', serif; }
+.game-board .hud-dock .card.cost-selected { outline-color: #beeda1; }
+.game-board .hud-dock .hud-paid { color: #173524; background: #d1f7b9; white-space: nowrap; font-size: .76rem; }
+.game-board .hud-actions button.help-step { border-radius: 50%; padding: 0; }
+.game-board .ability-choice { display: grid; gap: 6px; text-align: start; max-width: 540px; }
+.game-board .ability-choice label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-weight: 450;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #f6efd814;
+}
+.game-board .ability-choice label:has(input) { cursor: pointer; min-height: 44px; }
+.game-board .ability-choice label:has(:checked) { color: #ffe1a0; background: #f4c46d1d; }
+.game-board .ability-choice input { width: 20px; height: 20px; flex: none; accent-color: var(--honey); }
+.game-board .ability-choice > div { display: flex; justify-content: end; gap: 7px; }
+.game-board .hud-dock .hud-actions:has(.ability-choice) { max-height: min(41dvh, 310px); }
+.game-board .hud-top button.hud-menu { font-size: inherit; }
+.game-board .hud-top .live-score { border: 0; }
+@media(min-height: 580px) {
+  .game-board .hud-actions button.action-btn, .game-board .hud-strip button, .game-board .hud-top button { min-height: 44px; }
+  .game-board .hud-actions button.help-step { min-width: 44px; }
+  .game-board .hud-top .hud-cluster, .game-board .hud-strip.tray-nav { padding-block: 1px; }
+}
+@media(max-width: 760px), (max-height: 580px) {
+  .game-board .hud-dock .hud-actions { font-size: .79rem; }
+  .game-board .hud-price { flex: 1 1 50%; min-width: 0; }
+  .game-board .hud-actions .hud-price strong { font-size: .94rem; }
+  .game-board .hud-price span { font-size: .76rem; }
+  .game-board .hud-actions:has(.hud-price) button.primary { max-width: 47%; }
+  .game-board .hud-top button:has(>svg) { min-width: clamp(30px, 10vw, 44px); padding-inline: 0; }
+}
+@media(max-width: 362px) {
+  .game-board .hud-top .hud-turn, .game-board .hud-top .hud-winter { padding-inline: 2px; }
+  .game-board .hud-dock .hud-actions button { padding-inline: 6px; }
+}
+@media(max-height: 510px) {
+  .game-board .hud-dock .hud-actions:has(.ability-choice) { max-height: max(75px, 100dvh - 273px); }
+}
