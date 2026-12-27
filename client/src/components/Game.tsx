@@ -15,7 +15,7 @@ import type {
     Player,
     EnhancedCard,
     PlacedTree,
-    PendingAction,
+    PendingFreeCardPlay,
     ScoreBreakdownItem
 } from '../../../shared/types';
 import { LanguageSwitcher, useI18n } from '../i18n';
@@ -26,7 +26,7 @@ import type { TurnEvent, TurnPayload } from '../../../server/src/game/lessons';
 import type { LessonControls } from './ForestLessons';
 import type { RulesContext } from './RulesPage';
 import WinterResults from './WinterResults';
-import { bonusPayments, eligibleSpecies, turnHint } from './turnFlow';
+import { bonusHint, bonusPayments, eligibleSpecies, paymentHint, toggleClearingCard, turnHint } from './turnFlow';
 import { iconForDeck, iconForTreeSymbol } from './gameIconData';
 
 interface SelectedPlacement {
@@ -78,6 +78,12 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     // Calculate active player
     const activePlayer = gameState.players[gameState.activePlayerIndex];
     const isMyTurn = activePlayer?.id === playerId;
+    useEffect(() => {
+        if (lesson || gameState.gameEnded || !isMyTurn || !connected) return;
+        const original = document.title;
+        document.title = (zh ? '轮到你' : 'Your turn') + ' · ' + roomCode + ' · ' + original;
+        return () => { document.title = original; };
+    }, [isMyTurn, connected, lesson, gameState.gameEnded, roomCode, zh]);
 
     useEffect(() => {
         if (!syncHint) return;
@@ -120,8 +126,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const mulliganAction = myPendingAction?.kind === 'initialMulligan' ? myPendingAction : undefined;
     const drawSourceAction = myPendingAction?.kind === 'chooseDrawSource' ? myPendingAction : undefined;
     // Required selections temporarily reveal their cards without changing the player's layout.
-    const requireHand = Boolean(lesson?.goal || handSelectionPendingAction || freePlayPendingAction || paidPlayPendingAction || mulliganAction);
-    const requireClearing = Boolean(clearingPendingAction || lesson?.clearing);
+    const requireHand = Boolean((selectedCard && !sapling) || lesson?.goal || handSelectionPendingAction || freePlayPendingAction || paidPlayPendingAction || mulliganAction);
+    const requireClearing = Boolean(clearingPendingAction || clearingCardIds.length || takeAllPendingAction || lesson?.clearing);
     const clearing = requireClearing || (clearingOpen ?? gameState.clearing.length > 0);
     const visibleMode = requireHand && mode === 'hidden' ? 'fan' : mode;
     const deckLabel = (deck: string) => deck === 'edge' ? t('edge') : deck === 'alpine' ? t('alpine') : t('baseGame');
@@ -143,27 +149,10 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         }
     };
 
-    const pendingPrompt = (action: PendingAction) => {
-        if (action.kind === 'chooseDrawSource') {
-            if (!gameState.clearing.length) return zh ? '空地没有牌，请从牌库抽取' : 'The clearing is empty. Draw from the deck.';
-            return t('chooseTurnAction');
-        }
-        if (language === 'en') return action.prompt;
-        switch (action.kind) {
-            case 'initialMulligan': return '起始手牌中没有树，是否重抽？';
-            case 'selectClearingCards': return '从林间空地选择卡牌';
-            case 'playFreeCard':
-                if (action.eligibleSpecies) return '免费打出' + speciesName(action.eligibleSpecies);
-                if (action.eligibleTag) return '免费打出带「' + translateCardTag(action.eligibleTag) + '」符号的牌';
-                return '免费打出一张符合条件的卡牌';
-            case 'playPaidCards': return '打出任意数量的卡牌';
-            case 'exchangeHandForDeck': return '将手牌放入洞穴并抽取等量卡牌';
-            case 'playSaplings': return '将任意数量的手牌作为树苗打出';
-            case 'takeAllMatching': return '拿取所有符合条件的林间空地卡牌';
-            case 'triggeredDraws': return '选择永久效果的抽牌结算顺序';
-            case 'chooseCardEffectAndBonus': return '选择要使用的卡牌能力';
-            case 'continueCardBonus': return '继续结算卡牌奖励';
-        }
+    const freePlayLabel = ({ eligibleSpecies: name, eligibleTag: tag }: PendingFreeCardPlay) => {
+        if (name) return zh ? '免费打出' + speciesName(name) : 'Play ' + name + ' for free';
+        if (tag) return zh ? '免费打出带「' + translateCardTag(tag) + '」符号的牌' : 'Play a card with the ' + tag + ' symbol for free';
+        return zh ? '免费打出 1 张牌' : 'Play a card for free';
     };
 
     const resetCardSelection = () => {
@@ -201,7 +190,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || locked ||
             document.querySelector('dialog[open], .grove-map, .species-info, .card-table[data-overview=true], .card-table[data-focus=true]')) return;
         if (!isViewingMyForest) setViewedForestPlayerId(playerId);
-        else if (selectedCard) stepBack();
+        else if (clearingCardIds.length) setClearingCardIds(ids => ids.slice(0, -1));
+        else if (selectedCard || costCardIds.length) stepBack();
     });
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => escape(event);
@@ -211,6 +201,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
 
     const handleCardClick = (card: EnhancedCard) => {
         if (!isMyTurn || locked) return;
+        setClearingCardIds([]);
         if (handSelectionPendingAction) {
             setCostCardIds(current => current.includes(card.cardId)
                 ? current.filter(cardId => cardId !== card.cardId)
@@ -237,31 +228,14 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         }
     };
 
-    const handleStartDraw = (source: 'deck' | 'clearing', cardId?: number) => {
-        send('draw_card', { roomCode, source, cardId });
-        setClearingCardIds([]);
-    };
-
-    const handleClearingCardClick = (cardId: number) => {
-        if (!isMyTurn || selectedCardId !== null) return;
+    const draw = (source: 'deck' | 'clearing') => {
+        const cardId = source === 'clearing' ? clearingCardIds[0] : undefined;
+        if (source === 'clearing' && cardId === undefined) return;
         if (drawSourceAction) {
-            handleDrawSource('clearing', cardId);
-            return;
+            send('resolve_pending_action', { roomCode, choiceId: source, cardIds: cardId === undefined ? [] : [cardId] });
+        } else {
+            send('draw_card', { roomCode, source, cardId });
         }
-        if (!gameState.pendingAction) {
-            handleStartDraw('clearing', cardId);
-            return;
-        }
-        if (!clearingPendingAction) return;
-        if (clearingPendingAction.count === 1) {
-            send('resolve_pending_action', { roomCode, cardIds: [cardId] });
-            return;
-        }
-        const selectionLimit = clearingPendingAction.count;
-        setClearingCardIds(current => current.includes(cardId)
-            ? current.filter(id => id !== cardId)
-            : current.length < selectionLimit ? [...current, cardId] : current
-        );
     };
 
     const handlePendingAction = (decline: boolean) => {
@@ -280,16 +254,6 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             choiceId,
             decline: choiceId === undefined
         });
-    };
-
-    const handleDrawSource = (choiceId: 'deck' | 'clearing', cardId?: number) => {
-        if (!drawSourceAction || !playerId) return;
-        send('resolve_pending_action', {
-            roomCode,
-            choiceId,
-            cardIds: choiceId === 'clearing' ? [cardId ?? clearingCardIds[0]].filter((id): id is number => id !== undefined) : []
-        });
-        setClearingCardIds([]);
     };
 
     const handleCardChoices = (useEffect: boolean, useBonus: boolean) => {
@@ -339,12 +303,12 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         });
     };
 
-    const canPlaceInSlot = (tree: PlacedTree, slot: ForestSlot) => {
-        if (!selectedCard) return false;
+    const canPlaceInSlot = (tree: PlacedTree, slot: ForestSlot, card = selectedCard) => {
+        if (!card) return false;
         if (lesson && !lesson.slotAvailable(tree.tree.cardId, slot)) return false;
-        if (!matchesSide(selectedCard, slot)) return false;
+        if (!matchesSide(card, slot)) return false;
         const speciesIndex = half(slot);
-        const species = selectedCard.species[speciesIndex];
+        const species = card.species[speciesIndex];
         if (freePlayPendingAction && !eligibleSpecies(species, freePlayPendingAction)) return false;
         const existingCards = tree[slot] ?? [];
         if (species.speciesData.name === 'Cuckoo') {
@@ -388,10 +352,10 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const selectedName = selectedCard
         ? speciesName(selectedCard.species[selectedSpeciesIndex]?.name)
         : '';
-    const canClickClearing = (!lesson || lesson.clearing) && !locked && isMyTurn && selectedCardId === null && Boolean(
+    const canClickClearing = isViewingMyForest && (!lesson || lesson.clearing) && !locked && isMyTurn && selectedCardId === null && Boolean(
         drawSourceAction || clearingPendingAction || (!pendingAction && myPlayer && myPlayer.hand.length < 10)
     );
-    const canClickHand = (!lesson || lesson.goal !== undefined) && !locked && isMyTurn && Boolean(
+    const canClickHand = isViewingMyForest && (!lesson || lesson.goal !== undefined) && !locked && isMyTurn && Boolean(
         handSelectionPendingAction || freePlayPendingAction || paidPlayPendingAction || !gameState.pendingAction
     );
 
@@ -422,9 +386,10 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             scoreDetails={scoreDetails} onHome={onBackToGames} onRules={() => onOpenRules('scoring')} onRematch={onRematch} />;
     }
 
+    const clearingPick = !clearingPendingAction && gameState.clearing.find(card => card.cardId === clearingCardIds[0]);
     const showPlacement = selectedCard?.isSplitCard && !selectedPlacement;
     const rulesContext: RulesContext = mulliganAction ? 'setup'
-        : drawSourceAction ? 'draw'
+        : drawSourceAction || clearingPick ? 'draw'
         : showPlacement ? 'place'
         : selectedCard && !hasEnoughPayment ? 'pay'
         : selectedCard ? 'place'
@@ -434,39 +399,62 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const symbol = selectedCard?.species[selectedSpeciesIndex]?.treeSymbol;
     const matching = selectedCard && !showPlacement && !sapling && !freePlayPendingAction && !insufficient
         ? bonusPayments(myPlayer.hand, selectedCard, selectedSpeciesIndex) : undefined;
-    const bonusPossible = matching && matching.length >= effectiveCost && costCardIds.every(id => matching.includes(id));
-    const hasSpot = showPlacement && myPlayer.forest.some(tree => slots.some(slot => canPlaceInSlot(tree, slot)));
-    const canConfirm = !locked && hasEnoughPayment && !showPlacement && isViewingMyForest;
-    const playLabel = freePlayPendingAction ? t('playFree', { name: selectedName })
-        : selectedCard?.orientation === 'Tree' ? t('plantPay', { name: selectedName, cost: effectiveCost })
-        : t('playPay', { name: selectedName, cost: effectiveCost });
+    const enoughMatches = !!matching && matching.length >= effectiveCost;
+    const allMatch = !!matching && costCardIds.every(id => matching.includes(id));
+    const openSlots = showPlacement ? slots.filter(slot => myPlayer.forest.some(tree => canPlaceInSlot(tree, slot))) : [];
+    const direction = zh ? { top: '上方', bottom: '下方', left: '左侧', right: '右侧' }
+        : { top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right' };
+    const canConfirm = !locked && isMyTurn && hasEnoughPayment && !showPlacement && isViewingMyForest;
+    const planting = selectedCard?.orientation === 'Tree';
+    const playLabel = freePlayPendingAction ? t('playFree')
+        : effectiveCost ? t(planting ? 'plantPay' : 'playPay', { cost: effectiveCost })
+        : planting ? (zh ? '确认种下' : 'Plant tree') : (zh ? '确认打出' : 'Play card');
     const canSwitchCard = !sapling && (showPlacement || insufficient || (!selectedPlacement && effectiveCost === 0));
     const canPick = (card: EnhancedCard) => {
         if (selectedCard && !canSwitchCard) return card === selectedCard ||
             (!sapling && (costCardIds.includes(card.cardId) || !hasEnoughPayment));
         if (lesson && lesson.chapter !== 1 && card.cardId !== lesson.goal) return false;
-        return !freePlayPendingAction || card.species.some(side => eligibleSpecies(side, freePlayPendingAction));
+        if (!freePlayPendingAction) return true;
+        if (!card.isSplitCard) return eligibleSpecies(card.species[0], freePlayPendingAction);
+        return myPlayer.forest.some(tree => slots.some(slot => canPlaceInSlot(tree, slot, card)));
     };
     const freeCards = freePlayPendingAction && !selectedCard ? myPlayer.hand.filter(canPick).map(card => card.cardId) : undefined;
     const freeChoice = Boolean(freeCards?.length);
-    const idle = isMyTurn && !selectedCard && !pendingAction && isViewingMyForest;
-    const showActions = (idle && (detailed || lesson)) || !isViewingMyForest || (isMyTurn && (selectedCard || pendingAction));
-    const placementText = selectedPlacement && (zh
-        ? { top: '上方', bottom: '下方', left: '左侧', right: '右侧' }
-        : { top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right' })[selectedPlacement.slot];
-    const actions = showActions && <>
+    const idle = isMyTurn && !selectedCard && !pendingAction && !clearingPick && isViewingMyForest;
+    const drawStep = drawSourceAction && !drawSourceAction.canCancel ? 2 : 1;
+    const drawTotal = drawSourceAction ? drawStep - 1 + drawSourceAction.remaining : Math.min(2, 10 - myPlayer.hand.length);
+    const canDraw = isViewingMyForest && isMyTurn && !locked && !selectedCard && (!pendingAction || !!drawSourceAction) && drawTotal > 0;
+    const canDrawDeck = canDraw && !clearingPick && (!lesson || lesson.deck);
+    const revealClearing = !clearing && gameState.clearing.length > 0 && canDraw && (!lesson || lesson.clearing);
+    const handHidden = visibleMode === 'hidden' && myPlayer.hand.length > 0;
+    const cardNames = (card: EnhancedCard) => card.species.map(s => speciesName(s.name)).join(' / ');
+    const showActions = !isViewingMyForest || Boolean(clearingPick || (idle && (detailed || lesson || handHidden))
+        || (isMyTurn && (selectedCard || pendingAction)));
+    const actions = showActions && (!isViewingMyForest ? <>
+        {isMyTurn && <strong>{zh ? '轮到你' : 'Your turn'}</strong>}
+        <strong>{t('playerForest', { name: viewedForestPlayer?.name ?? '' })}</strong>
+        <button className="action-btn primary" onClick={() => setViewedForestPlayerId(playerId)}>
+            {zh ? '回到我的森林' : 'Return to my forest'}
+        </button>
+    </> : <>
         {idle && (lesson ? lesson.hint : <span className="turn-hint">
             <HudIcon name={myPlayer.hand.length === 10 ? 'fan' : 'cards'} />
             {turnHint(myPlayer.hand.length, gameState.clearing.length, zh)}
         </span>)}
-        {!isViewingMyForest && <>
-            {isMyTurn && <strong>{zh ? '轮到你' : 'Your turn'}</strong>}
-            <strong>{t('playerForest', { name: viewedForestPlayer?.name ?? '' })}</strong>
-            <button className="action-btn primary" onClick={() => setViewedForestPlayerId(playerId)}>{t('myForestTab')}</button>
-        </>}
+        {idle && handHidden && <button className="action-btn" onClick={() => setMode('fan')}>
+            {zh ? '展开手牌' : 'Show hand'}
+        </button>}
+        {clearingPick && <div className="pending-action">
+            <span className="step-count">{zh ? '抽牌' : 'Draw'} {drawStep}/{drawTotal}</span>
+            <strong>{cardNames(clearingPick)}</strong>
+            <button className="action-btn primary" onClick={() => draw('clearing')}>
+                {t('takeIntoHand')}
+            </button>
+            <button className="action-btn" onClick={() => setClearingCardIds([])}>{zh ? '取消选择' : 'Deselect'}</button>
+        </div>}
         {isMyTurn && mulliganAction && (
             <div className="pending-action">
-                <strong>{pendingPrompt(mulliganAction)}</strong>
+                <strong>{zh ? '起手没有树牌，要重抽吗？' : 'No trees in hand. Draw a new hand?'}</strong>
                 <span>{t('currentSixRemoved')}</span>
                 <button className="action-btn primary" onClick={() => handlePendingAction(false)}>
                     {t('replacementHand')}
@@ -476,17 +464,13 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 </button>
             </div>
         )}
-        {isMyTurn && drawSourceAction && (
+        {isMyTurn && drawSourceAction && !clearingPick && (
             <div className="pending-action">
                 <div className="draw-step">
-                    <span className="step-count">{drawSourceAction.canCancel ? '1/' + drawSourceAction.remaining : '2/2'}</span>
-                    {lesson ? lesson.hint : <strong>{pendingPrompt(drawSourceAction)}</strong>}
+                    <span className="step-count">{zh ? '抽牌' : 'Draw'} {drawStep}/{drawTotal}</span>
+                    {lesson ? lesson.hint : <strong>{gameState.clearing.length ? t('chooseTurnAction')
+                        : zh ? '空地没有牌，从牌库抽 1 张' : 'Clearing empty. Draw 1 from the deck.'}</strong>}
                 </div>
-                {!clearing && gameState.clearing.length > 0 && (
-                    <button className="action-btn" onClick={() => setClearingOpen(true)}>
-                        {zh ? '展开空地' : 'Show clearing'}
-                    </button>
-                )}
                 {drawSourceAction.canCancel && (
                     <button className="action-btn" onClick={() => handlePendingAction(true)}>
                         {t('backTurn')}
@@ -494,18 +478,19 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 )}
             </div>
         )}
+        {revealClearing && <button className="action-btn" onClick={() => setClearingOpen(true)}>
+            {zh ? '展开空地' : 'Show clearing'}
+        </button>}
         {isMyTurn && clearingPendingAction && (
             <div className="pending-action">
-                <strong>{pendingPrompt(clearingPendingAction)}</strong>
                 <span className="step-count">{clearingCardIds.length}/{clearingPendingAction.count}</span>
-                <span>{clearingPendingAction.destination === 'cave' ? (zh ? '移入洞穴' : 'To cave') : (zh ? '加入手牌' : 'To hand')}</span>
-                {clearingPendingAction.count > 1 && <button
-                    className="action-btn primary"
-                    disabled={clearingCardIds.length !== clearingPendingAction.count}
-                    onClick={() => handlePendingAction(false)}
-                >
-                    {t('confirmSelection')}
-                </button>}
+                <strong>{clearingCardIds.length === clearingPendingAction.count
+                    ? zh ? '再点已选牌可取消' : 'Select again to undo'
+                    : zh ? '从空地选 ' + clearingPendingAction.count + ' 张牌' : 'Choose from the clearing'}</strong>
+                <button className="action-btn primary" disabled={clearingCardIds.length !== clearingPendingAction.count}
+                    onClick={() => handlePendingAction(false)}>
+                    {clearingPendingAction.destination === 'cave' ? (zh ? '放入洞穴' : 'Move to cave') : t('takeIntoHand')}
+                </button>
                 {clearingPendingAction.optional && (
                     <button className="action-btn" onClick={() => handlePendingAction(true)}>
                         {t('decline')}
@@ -515,61 +500,52 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         )}
         {isMyTurn && freePlayPendingAction && !selectedCard && (
             <div className="pending-action">
-                <strong>{pendingPrompt(freePlayPendingAction)}</strong>
-                <span>{freeChoice ? t('selectEligible') : (zh ? '没有符合条件的手牌' : 'No matching cards in hand')}</span>
+                <strong>{freePlayLabel(freePlayPendingAction)}</strong>
+                <span>{freeChoice ? t('selectEligible') : (zh ? '没有可以放置的牌' : 'No legal play available')}</span>
                 {freeChoice && freePlayPendingAction.suppressEffectsAndBonus && detailed &&
                     <span>{zh ? '本次不触发效果或奖励' : 'No effect or bonus on this play'}</span>}
                 {freePlayPendingAction.optional && (
                     <button className={freeChoice ? 'action-btn' : 'action-btn primary'} onClick={() => handlePendingAction(true)}>
-                        {!freeChoice || freePlayPendingAction.repeatable ? t('done') : t('decline')}
+                        {!freeChoice ? (zh ? '继续' : 'Continue') : freePlayPendingAction.repeatable ? t('done') : t('decline')}
                     </button>
                 )}
             </div>
         )}
         {isMyTurn && paidPlayPendingAction && !selectedCard && (
             <div className="pending-action">
-                <strong>{pendingPrompt(paidPlayPendingAction)}</strong>
+                <strong>{zh ? '可继续出牌' : 'Play more cards'}</strong>
                 <span>{t('paidPlayHelp')}</span>
                 <button className="action-btn" onClick={() => handlePendingAction(true)}>
                     {t('done')}
                 </button>
             </div>
         )}
-        {isMyTurn && handExchangePendingAction && (
+        {isMyTurn && handSelectionPendingAction && (
             <div className="pending-action">
-                <strong>{pendingPrompt(handExchangePendingAction)}</strong>
-                <span>{t('selectedHandCards', { count: costCardIds.length })}</span>
-                <button className="action-btn primary" onClick={() => handlePendingAction(false)}>
-                    {t('exchangeSelected')}
+                <strong>{handExchangePendingAction
+                    ? zh ? '选几张手牌放入洞穴，就从牌库补抽几张' : 'Move cards to your cave and draw as many from the deck'
+                    : zh ? '选手牌，背面朝上免费种成树苗' : 'Select cards to plant face down for free'}</strong>
+                <button className="action-btn primary" disabled={!costCardIds.length} onClick={() => handlePendingAction(false)}>
+                    {!costCardIds.length ? (zh ? '先选手牌' : 'Select cards') : handExchangePendingAction
+                        ? zh ? '换 ' + costCardIds.length + ' 张' : 'Exchange ' + costCardIds.length
+                        : zh ? '种 ' + costCardIds.length + ' 棵树苗' : 'Plant ' + costCardIds.length + (costCardIds.length === 1 ? ' sapling' : ' saplings')}
                 </button>
-                <button className="action-btn" onClick={() => handlePendingAction(true)}>
-                    {t('decline')}
-                </button>
-            </div>
-        )}
-        {isMyTurn && saplingPendingAction && (
-            <div className="pending-action">
-                <strong>{pendingPrompt(saplingPendingAction)}</strong>
-                <span>{t('selectedHandCards', { count: costCardIds.length })}</span>
-                <button className="action-btn primary" onClick={() => handlePendingAction(false)}>
-                    {t('playSaplings')}
-                </button>
-                <button className="action-btn" onClick={() => handlePendingAction(true)}>
-                    {t('decline')}
-                </button>
+                <button className="action-btn" onClick={() => handlePendingAction(true)}>{t('decline')}</button>
             </div>
         )}
         {isMyTurn && takeAllPendingAction && (
             <div className="pending-action">
-                <strong>{pendingPrompt(takeAllPendingAction)}</strong>
-                <span>{myPlayer.hand.length + takeAllPendingAction.count > 10
-                    ? (zh ? '超过 10 张手牌上限' : 'Exceeds the 10-card hand limit') : t('matchingMove')}</span>
+                <strong>{zh ? '拿取空地中所有带「' + translateCardTag(takeAllPendingAction.eligibleTag) + '」符号的牌'
+                    : 'Take all clearing cards with the ' + takeAllPendingAction.eligibleTag + ' symbol'}</strong>
+                {myPlayer.hand.length + takeAllPendingAction.count > 10 && <span>
+                    {zh ? '手牌会超过 10 张，只能跳过' : 'Over the 10-card limit. Skip this action.'}
+                </span>}
                 <button
                     className="action-btn primary"
                     disabled={myPlayer.hand.length + takeAllPendingAction.count > 10}
                     onClick={() => handlePendingAction(false)}
                 >
-                    {t('takeMatching')}
+                    {zh ? '拿取 ' + takeAllPendingAction.count + ' 张' : 'Take all ' + takeAllPendingAction.count}
                 </button>
                 <button className="action-btn" onClick={() => handlePendingAction(true)}>
                     {t('decline')}
@@ -578,8 +554,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         )}
         {isMyTurn && triggeredDrawAction && (
             <div className="pending-action">
-                <strong>{pendingPrompt(triggeredDrawAction)}</strong>
-                <span>{t('triggerOrder')}</span>
+                <strong>{zh ? '选一个效果抽 1 张' : 'Choose an effect to draw 1'}</strong>
                 {triggeredDrawAction.triggers.map(trigger => (
                     <button
                         key={trigger.id}
@@ -598,42 +573,46 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             action={cardChoiceAction} choose={handleCardChoices} />}
         {isMyTurn && pendingAction && !myPendingAction && <span>{t('waitingPending')}</span>}
         {isMyTurn && selectedCard && isViewingMyForest && (sapling ? <>
-            <strong>{zh ? '背面朝上种下，免付费用且不触发能力' : 'Plant face down for free, without abilities'}</strong>
+            <strong>{zh ? '背面朝上免费种下，不算树种，也不触发能力' : 'Plant face down for free. No tree species or abilities.'}</strong>
             <button className="action-btn primary" onClick={lesson ? resetCardSelection : handlePlayCard}>{lesson ? (zh ? '本课先选白桦' : 'Choose the birch instead') : zh ? '确认种树苗' : 'Plant sapling'}</button>
-            <button className="action-btn" onClick={stepBack}>{zh ? '返回' : 'Back'}</button>
+            <button className="action-btn" onClick={stepBack}>{zh ? '返回选牌' : 'Back to card'}</button>
         </> : <>
-            {showPlacement ? <strong>{hasSpot
-                ? (zh ? '选择高亮位置，确定要打出的物种' : 'Pick a highlighted spot to choose a species')
-                : !myPlayer.forest.length ? (zh ? '需要先种树才能放置物种' : 'Plant a tree before placing a species')
-                    : (zh ? '森林中没有适合这张牌的位置' : 'No matching spot in your forest')}</strong>
+            {showPlacement ? <div className="slot-guide">
+                <strong>{openSlots.length ? (zh ? '选高亮位置，打出对应的半张牌' : 'Choose a highlighted spot to play that half')
+                    : lesson ? (zh ? '本课先选高亮的白桦' : 'Select the highlighted birch for this lesson')
+                    : pendingAction ? (zh ? '没有合适的位置，请换一张牌' : 'No matching spot. Choose another card.')
+                    : !myPlayer.forest.length ? (zh ? '先种树，或把这张牌种成树苗' : 'Plant a tree first or use this card as a sapling')
+                    : (zh ? '没有合适的位置，可改种树苗或换牌' : 'No matching spot. Plant a sapling or choose another card.')}</strong>
+                {detailed && (flat || unavailable) && openSlots.map(slot => {
+                    const side = selectedCard.species[half(slot)];
+                    return <span key={slot}>{direction[slot]} · {speciesName(side.name)} · {t('cost')} {freePlayPendingAction ? 0 : side.speciesData.cost}</span>;
+                })}
+            </div>
                 : <>
                     <div className="hud-price">
-                        <strong>{selectedName}{selectedPlacement && ' · #' + (selectedPlacement.treeIndex + 1) + ' ' + placementText}</strong>
-                        {effectiveCost > 0 && <span>
-                            {insufficient ? (zh ? '其他手牌不足，无法支付' : 'Not enough other cards to pay')
-                                : !detailed ? t('cost') : hasEnoughPayment ? (zh ? '已选齐支付牌' : 'Payment ready') : (zh ? '选择其他手牌支付' : 'Select other cards to pay')}
-                            {' · '}{costCardIds.length}/{effectiveCost}
+                        <strong>{selectedName}{selectedPlacement && ' · #' + (selectedPlacement.treeIndex + 1) + ' ' + direction[selectedPlacement.slot]}</strong>
+                        {(detailed || !hasEnoughPayment) && <span>
+                            {freePlayPendingAction?.suppressEffectsAndBonus
+                                ? zh ? '免费打出，不触发这张牌的效果或奖励' : 'Free play. This card’s effect and bonus won’t apply.'
+                                : paymentHint(effectiveCost, costCardIds.length, myPlayer.hand.length - 1, zh)}
                         </span>}
                         {matching && symbol && <span className="payment-bonus">
                             <GameIcon name={iconForTreeSymbol(symbol)} />
-                            {bonusPossible ? hasEnoughPayment ? (zh ? '可使用奖励' : 'Bonus available')
-                                : zh ? '全部用' + translateTreeSymbol(symbol) + '支付可获奖励' : 'Pay with ' + symbol + ' for bonus'
-                                : zh ? '本次支付无奖励' : 'No bonus with this payment'}
+                            {bonusHint(zh ? translateTreeSymbol(symbol) : symbol, enoughMatches, allMatch, hasEnoughPayment, zh)}
                         </span>}
                     </div>
-                    <button className="action-btn primary" disabled={!canConfirm} onClick={handlePlayCard}>
-                        {hasEnoughPayment ? playLabel : zh ? '还差 ' + (effectiveCost - costCardIds.length) + ' 张'
-                            : 'Need ' + (effectiveCost - costCardIds.length) + ' more'}
-                    </button>
+                    {hasEnoughPayment ? <button className="action-btn primary" disabled={!canConfirm} onClick={handlePlayCard}>
+                        {playLabel}
+                    </button> : <span className="step-count">{t('cost')} {costCardIds.length}/{effectiveCost}</span>}
                 </>}
-            <button className="action-btn help-step" aria-label={t('rules')} onClick={() => onOpenRules(rulesContext)}>?</button>
+            {!selectedPlacement && !costCardIds.length && <button className="action-btn help-step" aria-label={t('rules')} onClick={() => onOpenRules(rulesContext)}>?</button>}
             {(selectedPlacement || costCardIds.length > 0) && <button className="action-btn" onClick={stepBack}>
-                <HudIcon name="back" />{zh ? '上一步' : 'Back'}
+                <HudIcon name="back" />{costCardIds.length ? (zh ? '撤回 1 张' : 'Undo 1') : (zh ? '重选位置' : 'Change spot')}
             </button>}
-            {!pendingAction && (!lesson || (lesson.chapter === 1 && showPlacement)) && <button className="action-btn" onClick={() => setSapling(true)}>{t('playSapling')}</button>}
+            {!pendingAction && !costCardIds.length && (!selectedPlacement || insufficient) && (!lesson || (lesson.chapter === 1 && showPlacement)) && <button className="action-btn" onClick={() => setSapling(true)}>{t('playSapling')}</button>}
             <button className="action-btn subtle" onClick={resetCardSelection}>{t('cancelPlay')}</button>
         </>)}
-    </>;
+    </>);
 
     const clearingLabel = zh ? '林间空地' : 'Clearing';
     const toggleClearing = () => {
@@ -651,21 +630,28 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 aria-label={canClickClearing && !clearingPendingAction ? t('clickClearingToTake') : clearingLabel}>
                 {!gameState.clearing.length && <span>{t('empty')}</span>}
                 {gameState.clearing.map(item => <Card key={item.cardId} card={item} preview
-                    isCostSelected={clearingPendingAction && clearingPendingAction.count > 1 ? clearingCardIds.includes(item.cardId) : undefined}
-                    onClick={canClickClearing ? () => handleClearingCardClick(item.cardId) : undefined} />)}
+                    isSelected={takeAllPendingAction
+                        ? item.species.some(side => side.speciesData.tags.includes(takeAllPendingAction.eligibleTag))
+                        : canClickClearing ? clearingCardIds.includes(item.cardId) : undefined}
+                    onClick={canClickClearing && (!clearingPendingAction || clearingPendingAction.count === 1 ||
+                        clearingCardIds.length < clearingPendingAction.count || clearingCardIds.includes(item.cardId))
+                        ? () => setClearingCardIds(ids => toggleClearingCard(ids, item.cardId, clearingPendingAction?.count ?? 1)) : undefined} />)}
             </div>
         </section>
     );
-    const drawLabel = drawSourceAction ? t('takeDeckNow') : t('drawDeck');
+    const drawLabel = (canDrawDeck ? t('takeDeckNow') + ' · ' : '') + t('deckCount', { count: gameState.deckCount });
     const controls = <>
-        <button className="hud-accent hud-draw" aria-label={drawLabel}
-            title={t('deckCount', { count: gameState.deckCount })}
-            onClick={() => drawSourceAction ? handleDrawSource('deck') : handleStartDraw('deck')}
-            disabled={(lesson && !lesson.deck) || locked || !isMyTurn || myPlayer.hand.length >= 10 || Boolean(selectedCard || (pendingAction && !drawSourceAction))}>
-            <HudIcon name="cards" /><span>{zh ? '抽牌' : 'Draw'}</span> {gameState.deckCount}
+        <button className="hud-accent hud-draw" aria-label={drawLabel} title={drawLabel}
+            onClick={() => draw('deck')} disabled={!canDrawDeck}>
+            <HudIcon name="cards" />
+            {canDrawDeck ? <>
+                <span className="hud-wide">{zh ? '牌库抽 1 张' : 'Draw 1 from deck'}</span>
+                <span className="hud-short">{zh ? '抽 1 张' : 'Draw 1'}</span>
+            </> : <span>{zh ? '牌库' : 'Deck'}</span>}
+            <b className="deck-left">{gameState.deckCount}</b>
         </button>
         <button className="hud-public-toggle" disabled={requireClearing}
-            aria-expanded={clearing} aria-controls={clearing ? 'clearing' : undefined} aria-label={clearingLabel}
+            aria-expanded={clearing} aria-controls={clearing ? 'clearing' : undefined} aria-label={(clearing ? zh ? '收起空地' : 'Collapse clearing' : zh ? '展开空地' : 'Show clearing') + ' · ' + gameState.clearing.length}
             onClick={toggleClearing}>
             <HudIcon name="clearing" /><span className="hud-wide">{clearingLabel}</span>
             {zh && <span className="hud-short">空地</span>} {gameState.clearing.length}
@@ -677,6 +663,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         </button>
     </>;
 
+    const turnLabel = isMyTurn ? t('yourTurn') : t('waitingFor', { name: activePlayer?.name ?? '' });
     const historyLabel = zh ? '回合记录' : 'Turn history';
     const titles = {
         cave: t('myCave', { count: myPlayer.cave.length }),
@@ -685,14 +672,14 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         leave: zh ? '离开本局？' : 'Leave this game?',
         hand: zh ? '卡牌速查' : 'Inspect cards',
     };
-    const inspect = () => selectedCard
+    const inspect = () => clearingPick ? setReading({ card: clearingPick, side: 0 }) : selectedCard
         ? setReading({ card: selectedCard, side: selectedSpeciesIndex })
         : setPanel('hand');
     const shelf = (cards: EnhancedCard[]) => <div className="field-cards">
         {!cards.length && <span>{t('empty')}</span>}
         {cards.map(card => <button key={card.cardId} onClick={() => setReading({ card, side: 0 })}>
             <span className="field-art" style={getCardArtwork(card)} />
-            {card.species.map(s => speciesName(s.name)).join(' / ')}
+            {cardNames(card)}
         </button>)}
     </div>;
     return <CardHelp.Provider value={onOpenRules}><main className="game-board forest-play forest-hud" data-hand={visibleMode} data-lesson={lesson?.chapter}>
@@ -701,9 +688,9 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 {lesson ? <button className="learn-index" onClick={lesson.courses}>
                     <HudIcon name="back" />{zh ? '课程' : 'Lessons'} {lesson.chapter}/3
                 </button> : <button className="journal-button" aria-haspopup="dialog"
-                    title={historyLabel} aria-label={historyLabel} onClick={() => setJournal(true)}>
+                    title={historyLabel} aria-label={turnLabel + ' · ' + historyLabel} onClick={() => setJournal(true)}>
                     <span role="status" key={activePlayer?.id} className={'hud-turn' + (isMyTurn ? ' active' : '')}>
-                        {isMyTurn ? zh ? '轮到你' : 'Your turn' : t('waitingFor', { name: activePlayer?.name ?? '' })}
+                        {turnLabel}
                     </span>
                     <HudIcon name="journal" />
                 </button>}
@@ -738,7 +725,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 <button onClick={() => onOpenRules('scoring')}>{zh ? '计分规则' : 'Scoring rules'} →</button>
             </>}
             {panel === 'hand' && <>
-                <small>{zh ? '长按卡牌，或选中卡牌后按 I 查看详情。' : 'Hold a card or focus it and press I to inspect.'}</small>
+                <small>{zh ? '长按卡牌或按 I 查看详情。等待时也可直接点牌查看。' : 'Hold a card or press I to inspect. Between turns you can tap any card here.'}</small>
                 <h3>{t('myHand', { count: myPlayer.hand.length })}</h3>
                 {shelf(myPlayer.hand)}
                 <h3>{clearingLabel}</h3>
@@ -796,7 +783,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         </section>
         <HandDock cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
             goal={lesson?.goal}
-            matches={bonusPossible && !hasEnoughPayment ? matching : freeCards}
+            matches={enoughMatches && allMatch && !hasEnoughPayment ? matching : freeCards}
             speciesIndex={showPlacement || sapling ? undefined : selectedSpeciesIndex}
             onPick={canClickHand ? handleCardClick : undefined} mode={visibleMode} onMode={setMode}
             actions={actions} controls={controls}

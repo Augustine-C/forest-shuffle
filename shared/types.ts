@@ -24,6 +24,7 @@ export interface GameSummary {
     status: GameStatus;
     players: Pick<Player, 'id' | 'name' | 'isHost'>[];
     currentPlayerId: string;
+    activePlayerId?: string;
     isHost: boolean;
     updatedAt: string;
     completedAt?: string;

@@ -7,11 +7,14 @@ export function eligibleSpecies(species: EnhancedSpecies, action: PendingFreeCar
 }
 
 export function turnHint(handSize: number, clearingSize: number, zh: boolean) {
-  if (handSize >= 10) return zh ? '手牌已满，选择一张手牌打出' : 'Hand full · Play one card';
+  if (handSize >= 10) return zh ? '手牌已满（10 张），请打出 1 张' : 'Hand full (10). Play 1 card.';
   const count = Math.min(2, 10 - handSize);
-  const source = clearingSize ? (zh ? '牌库或空地' : 'deck or clearing') : (zh ? '牌库' : 'deck');
-  if (zh) return (handSize ? '打出 1 张手牌，或' : '') + '抽 ' + count + ' 张（' + source + '）';
-  return (handSize ? 'Play one card or draw ' : 'Draw ') + count + ' from the ' + source;
+  const limit = handSize === 9 ? (zh ? '手牌 9/10 · ' : 'Hand 9/10 · ') : '';
+  if (zh) {
+    const source = clearingSize ? '牌库或空地' : '牌库';
+    return limit + (handSize ? '打出 1 张手牌，或' : '') + '从' + source + '抽 ' + count + ' 张';
+  }
+  return limit + (handSize ? 'Play one card or draw ' : 'Draw ') + count + ' from the ' + (clearingSize ? 'deck or clearing' : 'deck');
 }
 
 export function bonusPayments(hand: EnhancedCard[], selected: EnhancedCard, side: number) {
@@ -31,4 +34,31 @@ export function standings(players: Player[], scores: SerializedGameState['finalS
 export function latestAction(history: PublicMove[] = [], seen: number) {
   const fresh = history.filter(item => item.seq > seen).reverse();
   return fresh.find(item => item.kind === 'winter') ?? fresh[0];
+}
+
+// A single choice can be replaced directly. For a group, preserve the chosen
+// cards at the limit until one is explicitly deselected.
+export function toggleClearingCard(ids: number[], id: number, limit: number) {
+  if (ids.includes(id)) return ids.filter(item => item !== id);
+  if (limit === 1) return [id];
+  return ids.length < limit ? [...ids, id] : ids;
+}
+
+export function paymentHint(required: number, selected: number, available: number, zh: boolean) {
+  if (required > available) return zh ? '手牌不足，还差 ' + (required - available) + ' 张'
+    : 'Short by ' + (required - available) + (required - available === 1 ? ' card' : ' cards');
+  if (!required) return zh ? '无需支付' : 'Free to play';
+  if (selected === required) return zh ? '支付牌将放入空地' : 'Payment goes to the clearing';
+  if (!selected) return zh ? '选 ' + required + ' 张其他手牌支付' : 'Pay with ' + required + (required === 1 ? ' other card' : ' other cards');
+  return zh ? '再选 ' + (required - selected) + ' 张手牌支付' : 'Select ' + (required - selected) + ' more to pay';
+}
+
+export function bonusHint(symbol: string, enoughMatches: boolean, allMatch: boolean, paid: boolean, zh: boolean) {
+  if (!enoughMatches) return zh ? '带' + symbol + '符号的牌不足，无法获得奖励'
+    : 'Not enough cards with the ' + symbol + ' symbol for a bonus';
+  if (!allMatch) return zh ? '想获得奖励？换掉不带' + symbol + '符号的牌'
+    : 'For the bonus, replace cards without the ' + symbol + ' symbol';
+  if (paid) return zh ? '符号全部匹配，可使用奖励' : 'All symbols match. Bonus available.';
+  return zh ? '每张支付牌都带' + symbol + '符号可获奖励'
+    : 'For the bonus, each payment card needs the ' + symbol + ' symbol';
 }

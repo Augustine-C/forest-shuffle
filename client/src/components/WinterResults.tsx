@@ -155,8 +155,8 @@ export default function WinterResults({ lesson, state, viewer, roomCode, connect
             <button onClick={lesson.courses}>{zh ? '课程目录' : 'Lessons'}</button>
             <button onClick={lesson.freePlay}>{zh ? '自由摆放' : 'Free play'}</button>
           </> : <>
-          <button disabled={!connected || counting} onClick={onRematch}><HudIcon name="reset" />{zh ? '再来一局' : 'Play again'}</button>
-          <small>{zh ? '创建新房间，用新房间码邀请好友' : 'Invite friends with a new room code'}</small>
+          <button disabled={!connected || counting} onClick={onRematch}><HudIcon name="reset" />{zh ? '新建房间再玩' : 'Create another room'}</button>
+          <small>{zh ? '用新房间码邀请好友入座' : 'Share the new code to invite friends'}</small>
           </>}
         </div>
       </section>

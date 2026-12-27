@@ -292,3 +292,20 @@
   .home-title .lobby-brand::after { display: none; }
   .saved-games .saved-game { gap: 5px 8px; padding-inline: 9px; }
 }
+.saved-games .saved-game[data-turn=true] {
+  border-color: #f2d28388;
+  background: linear-gradient(105deg, #e0b24a22, #fbd78a0b);
+}
+.saved-game[data-turn=true] :is(.home-status, b) { color: var(--gold); font-weight: 700; }
+.saved-game[data-turn=true] .home-status::before { box-shadow: 0 0 0 4px #ffd98120; }
+.join-account-game:has(button:enabled) { border-color: var(--gold); }
+.join-account-game button:enabled { background: var(--gold); color: #132f25; }
+#room-hint {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #142e24ed;
+  color: var(--gold);
+  font-size: .85rem;
+  margin-top: 5px;
+}

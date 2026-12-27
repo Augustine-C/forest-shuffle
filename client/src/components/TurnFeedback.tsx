@@ -15,7 +15,9 @@ function Entry({ move, state, playerId }: Props & { move: PublicMove }) {
     ? zh ? translateSpeciesName(move.species) : move.species : t('sapling');
   const count = 'count' in move ? move.count : 1;
   const cards = zh ? count + ' 张牌' : count + (count === 1 ? ' card' : ' cards');
-  const payment = 'paid' in move && move.paid ? (zh ? ' · 支付 ' : ' · Paid ') + move.paid : '';
+  const payment = 'paid' in move && move.paid
+    ? zh ? ' · 支付 ' + move.paid + ' 张' : ' · Paid ' + move.paid + (move.paid === 1 ? ' card' : ' cards')
+    : '';
   const slot = move.kind === 'place' && (zh
     ? { top: '上方', bottom: '下方', left: '左侧', right: '右侧' }[move.slot] : move.slot);
   const summary = () => {
@@ -66,6 +68,7 @@ export default function TurnFeedback({ state, playerId }: Props) {
   if (!move) return null;
   return <div className="turn-feedback" role="status" key={move.seq}>
     <Entry move={move} state={state} playerId={playerId} />
-    {move.kind === 'winter' && <span>{zh ? ' · 还剩 ' + (3 - move.count) + ' 张' : ' · ' + (3 - move.count) + ' left'}</span>}
+    {move.kind === 'winter' && <span>{move.count === 2 ? (zh ? ' · 下张冬季牌将结束对局' : ' · Next winter ends the game')
+      : zh ? ' · 还剩 ' + (3 - move.count) + ' 张' : ' · ' + (3 - move.count) + ' left'}</span>}
   </div>;
 }

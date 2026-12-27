@@ -185,6 +185,7 @@ export class Persistence {
                     isHost: player.isHost
                 })),
                 currentPlayerId: playerId,
+                activePlayerId: row.status === 'PLAYING' ? Array.from(game.players.keys())[game.activePlayerIndex] : undefined,
                 isHost: game.players.get(playerId)?.isHost === true,
                 updatedAt: String(row.updated_at),
                 completedAt: row.completed_at ? String(row.completed_at) : undefined

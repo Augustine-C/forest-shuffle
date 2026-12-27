@@ -250,12 +250,16 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
             className={classNames}
             data-card-id={card.cardId}
             aria-keyshortcuts={preview ? 'i' : undefined}
-            onClick={onClick && (event => {
+            onClick={(onClick || preview) ? event => {
                 if (suppressTap.current && event.detail !== 0) return;
                 clearDescriptionTimer();
                 hideDescription();
-                onClick();
-            })}
+                if (onClick) onClick();
+                else {
+                    const half = (event.target as HTMLElement).closest('.species-half');
+                    inspect(half?.previousElementSibling ? 1 : 0);
+                }
+            } : undefined}
             onPointerDown={() => { suppressTap.current = false; }}
             onPointerMove={event => {
                 const start = press.current;
@@ -289,7 +293,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                     if (!event.repeat) { if (onClick) onClick(); else inspect(0); }
                 }
             } : undefined}
-            aria-label={card.species.map(species => language === 'zh-CN' ? translateSpeciesName(species.name) : species.name).join(' / ') || `${t('winterCard')} ${card.cardId}`}
+            aria-label={(preview && !onClick ? (language === 'zh-CN' ? '查看 ' : 'Inspect ') : '') + (card.species.map(species => language === 'zh-CN' ? translateSpeciesName(species.name) : species.name).join(' / ') || `${t('winterCard')} ${card.cardId}`)}
         >
             {!artworkStyle && !slot && <div className="card-id">#{card.cardId}</div>}
             <div className="card-inner">

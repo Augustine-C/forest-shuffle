@@ -500,15 +500,7 @@
 .turn-hint { display: inline-flex; align-items: center; gap: 7px; line-height: 1.5; font-weight: 550; }
 .turn-hint svg { color: var(--honey); }
 .game-board .draw-step { display: flex; align-items: center; gap: 9px; padding: 2px 4px; }
-.game-board .hud-actions .pending-action .step-count {
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-  border-radius: 12px;
-  padding: .21rem .55rem;
-  color: var(--honey);
-  background: #ffd9811c;
-}
-.hud-leaf[data-blocked=true] .card { filter: brightness(.69) saturate(.66); cursor: default; }
+.hud-leaf[data-blocked=true] .card { filter: brightness(.69) saturate(.66); cursor: zoom-in; }
 .forest-hud .hud-dock .card[role=button]:focus-visible { outline: 3px solid var(--honey); }
 .hud-leaf:focus-within { z-index: 5; }
 .forest-hud .hud-dock[aria-busy=true] { cursor: progress; }
@@ -604,4 +596,62 @@
   @keyframes offer-bonus {
     from { box-shadow: 0 0 22px 6px #c5ff84b3; }
   }
+}
+.game-board .hud-actions .step-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  padding: .25rem .6rem;
+  white-space: nowrap;
+  color: var(--honey);
+  background: #ffd9811c;
+}
+.game-board .hud-strip .hud-draw:disabled { background: transparent; color: var(--ivory); opacity: .72; }
+.hud-draw .deck-left {
+  font-variant-numeric: tabular-nums;
+  border-left: 1px solid currentColor;
+  font-size: .82em;
+  padding-inline-start: .55em;
+  font-weight: 550;
+}
+.game-board .hud-clearing:has(.selected) { border-color: var(--honey); }
+.game-board .hud-clearing .selected::after {
+  content: '✓';
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  color: #183326;
+  background: var(--honey);
+  font: 800 14px/20px system-ui;
+  text-align: center;
+  width: 20px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.game-board .hud-actions .pending-action strong { overflow-wrap: anywhere; }
+@media(max-width: 365px) {
+  .game-board .hud-strip .hud-draw { padding-inline: 5px; }
+  .game-board .hud-strip .hud-draw .deck-left { padding-inline-start: 3px; }
+}
+.game-board .slot-guide { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: center; }
+.game-board .slot-guide span { color: var(--honey); }
+@media(max-width: 760px), (max-height: 580px) {
+  .game-board .hud-dock .hud-actions:has(.hud-price) { width: min(420px, 100%); }
+  .game-board .hud-actions .hud-price {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 2px;
+    text-align: center;
+  }
+  .game-board .hud-actions .hud-price .payment-bonus { justify-content: center; }
+  .game-board .hud-actions .hud-price strong { overflow-wrap: anywhere; }
+  .game-board .hud-actions .slot-guide { flex-basis: 100%; }
+}
+@media(max-width: 350px) {
+  .game-board .hud-strip.tray-nav button { padding-inline: 4px; gap: 2px; }
+  .game-board .hud-strip.tray-nav .hud-hand-options .hud-hand-toggle { padding-inline: 4px; }
 }

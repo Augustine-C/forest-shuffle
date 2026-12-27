@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { AccountProfile, GameSummary } from '../../../shared/types';
-import { apiRequest } from '../services/api';
+import { myTurn, inviteCode, pastedCode } from './roomFlow';
+import { accountMessage, apiRequest } from '../services/api';
 import { useI18n } from '../i18n';
 import { HudIcon } from './forest/ForestHud';
 import './Woodland.css';
@@ -44,7 +45,7 @@ function Profile({ account, onAccountChange, onLogout }: Pick<Props, 'account' |
       });
       onAccountChange(result.account);
       setMessage(zh ? '显示名已更新，将用于之后加入的游戏。' : 'Display name updated for future games.');
-    } catch (error) { setMessage((error as Error).message); }
+    } catch (error) { setMessage(accountMessage((error as Error).message, zh)); }
   };
 
   const savePassword = async (event: FormEvent<HTMLFormElement>) => {
@@ -57,7 +58,7 @@ function Profile({ account, onAccountChange, onLogout }: Pick<Props, 'account' |
       });
       form.reset();
       setMessage(zh ? '密码已更新。' : 'Password updated.');
-    } catch (error) { setMessage((error as Error).message); }
+    } catch (error) { setMessage(accountMessage((error as Error).message, zh)); }
   };
 
   return <>
@@ -76,14 +77,14 @@ function Profile({ account, onAccountChange, onLogout }: Pick<Props, 'account' |
         <label>{zh ? '显示名' : 'Display name'}
           <input name="displayName" autoComplete="nickname" defaultValue={account.displayName} maxLength={32} required />
         </label>
-        <button>{zh ? '保存' : 'Save'}</button>
+        <button>{zh ? '保存显示名' : 'Save name'}</button>
       </form>
       <form onSubmit={savePassword}>
         <label>{zh ? '当前密码' : 'Current password'}
           <input name="currentPassword" autoComplete="current-password" type="password" required />
         </label>
         <label>{zh ? '新密码（至少 8 位）' : 'New password (8+ characters)'}
-          <input name="newPassword" autoComplete="new-password" type="password" minLength={8} required />
+          <input name="newPassword" autoComplete="new-password" type="password" minLength={8} maxLength={128} required />
         </label>
         <button>{zh ? '修改密码' : 'Change password'}</button>
       </form>
@@ -98,7 +99,8 @@ const pageSize = 3;
 function SavedGames({ games, filter, onFilter, ready, onOpen }: Pick<Props, 'games' | 'filter' | 'onFilter' | 'ready' | 'onOpen'>) {
   const { language } = useI18n();
   const zh = language === 'zh-CN';
-  const active = games.filter(game => game.status !== 'ENDED');
+  const active = games.filter(game => game.status !== 'ENDED')
+    .sort((a, b) => Number(myTurn(b)) - Number(myTurn(a)));
   const completed = games.filter(game => game.status === 'ENDED');
   const history = filter.history ?? (!active.length && completed.length > 0);
   const query = filter.query.trim().toLowerCase();
@@ -136,8 +138,10 @@ function SavedGames({ games, filter, onFilter, ready, onOpen }: Pick<Props, 'gam
       {matches.slice(page * pageSize, (page + 1) * pageSize).map(game => {
         const names = game.players.map(player => player.name).join(' · ');
         const date = game.completedAt ?? game.updatedAt;
-        const [status, action] = labels[game.status];
-        return <button className="saved-game" data-status={game.status} disabled={!ready} key={game.roomCode}
+        const [status, action] = myTurn(game) ? (zh ? ['轮到你', '继续游戏'] : ['Your turn', 'Play'])
+          : game.status === 'PLAYING' && game.activePlayerId ? (zh ? ['等待对手', '查看对局'] : ['Waiting', 'View game'])
+            : labels[game.status];
+        return <button className="saved-game" data-status={game.status} data-turn={myTurn(game)} disabled={!ready} key={game.roomCode}
           onClick={() => onOpen(game.roomCode)}>
           <strong>{game.roomCode}</strong>
           <span className="home-status">{status}</span>
@@ -172,7 +176,8 @@ function SavedGames({ games, filter, onFilter, ready, onOpen }: Pick<Props, 'gam
 export default function AccountHome(props: Props) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
-  const [roomCode, setRoomCode] = useState('');
+  const [pasteError, setPasteError] = useState(false);
+  const [roomCode, setRoomCode] = useState(() => inviteCode(new URLSearchParams(location.search).get('room') ?? ''));
   return <main className="account-home" lang={language}>
     <header className="home-hero">
       <Profile account={props.account} onLogout={props.onLogout} onAccountChange={props.onAccountChange} />
@@ -183,20 +188,32 @@ export default function AccountHome(props: Props) {
       <div className="account-actions">
         <button className="account-primary" disabled={!props.ready} onClick={props.onCreate}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
-          {zh ? '创建新游戏' : 'Create game'}
+          {zh ? '创建房间' : 'Create room'}
         </button>
         <form className="join-account-game" onSubmit={event => {
           event.preventDefault();
-          if (props.ready && roomCode.length === 4) props.onJoin(roomCode);
+          if (props.ready && !pasteError && roomCode.length === 4) props.onJoin(roomCode);
         }}>
-          <label>{zh ? '房间码' : 'Code'}
+          <label>{zh ? '4 位房间码' : 'Room code'}
             <input placeholder="ABCD" aria-label={zh ? '四位房间码' : 'Four-character room code'} autoComplete="off"
               autoCapitalize="characters" spellCheck={false} value={roomCode}
-              onChange={event => setRoomCode(event.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase())} />
+              onPaste={event => {
+                const code = pastedCode(event.clipboardData.getData('text'));
+                event.preventDefault();
+                setPasteError(!code);
+                if (code) setRoomCode(code);
+              }}
+              onFocus={event => event.target.select()}
+              aria-invalid={pasteError} aria-describedby={pasteError ? 'room-hint' : undefined}
+              onChange={event => {
+                setPasteError(false);
+                setRoomCode(event.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase());
+              }} />
           </label>
-          <button disabled={!props.ready || roomCode.length !== 4}>{zh ? '加入房间' : 'Join'}<HudIcon name="back" /></button>
+          <button disabled={!props.ready || pasteError || roomCode.length !== 4}>{zh ? '加入房间' : 'Join'}<HudIcon name="back" /></button>
         </form>
       </div>
+      {pasteError && <span role="alert" id="room-hint">{zh ? '请粘贴 4 位房间码或完整邀请链接。' : 'Paste a four-character code or a full invitation link.'}</span>}
     </header>
     <SavedGames games={props.games} ready={props.ready} onOpen={props.onOpen} filter={props.filter} onFilter={props.onFilter} />
     <nav className="account-resources" aria-label={zh ? '探索森林' : 'Explore'}>

@@ -25,27 +25,38 @@ const decks = [
 function RoomCode({ code }: { code: string }) {
   const { language, t } = useI18n();
   const codeText = useRef<HTMLElement>(null);
-  const [status, setStatus] = useState<'copied' | 'manual'>();
+  const zh = language === 'zh-CN';
+  const manualLink = useRef<HTMLInputElement>(null);
+  const invite = new URL('/?room=' + code, location.origin).href;
+  const [status, setStatus] = useState<'copied' | 'link' | 'manual' | 'manualLink'>();
   useEffect(() => {
+    if (status === 'manualLink') {
+      manualLink.current?.select();
+      return;
+    }
     if (!status) return;
     const timer = window.setTimeout(() => setStatus(undefined), 3000);
     return () => window.clearTimeout(timer);
   }, [status]);
 
-  const copy = async () => {
+  const copy = async (link = false) => {
     try {
-      await navigator.clipboard.writeText(code);
-      setStatus('copied');
+      await navigator.clipboard.writeText(link ? invite : code);
+      setStatus(link ? 'link' : 'copied');
     } catch {
       // The Clipboard API may be unavailable on a local HTTP connection.
+      if (link) {
+        setStatus('manualLink');
+        return;
+      }
       if (codeText.current) window.getSelection()?.selectAllChildren(codeText.current);
       setStatus('manual');
     }
   };
   return <div className="room-code-card">
-    <span>{language === 'zh-CN' ? '房间码' : t('roomCode')}</span>
+    <span>{t('roomCode')}</span>
     <strong ref={codeText}>{code}</strong>
-    <button type="button" onClick={copy} aria-label={t('copyCode')} title={t('copyCode')}>
+    <button type="button" onClick={() => copy()} aria-label={t('copyCode')} title={t('copyCode')}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {status === 'copied' ? <path d="m4 12 5 5L20 6" /> : <>
           <rect x="8" y="8" width="12" height="13" rx="2" />
@@ -53,7 +64,15 @@ function RoomCode({ code }: { code: string }) {
         </>}
       </svg>
     </button>
-    <span role="status">{status === 'copied' ? t('copied') : status === 'manual'
+    <button type="button" className="invite-link" onClick={() => copy(true)}>
+      {zh ? '复制邀请链接' : 'Copy invite link'}
+    </button>
+    {status === 'manualLink' && <input className="manual-link" readOnly value={invite}
+      aria-label={zh ? '手动复制邀请链接' : 'Copy invite link manually'}
+      ref={manualLink} onFocus={event => event.target.select()}
+      onBlur={() => setStatus(undefined)} />}
+    <span role="status">{status === 'link' ? (zh ? '已复制链接，发给好友即可邀请' : 'Link copied. Send it to friends.')
+      : status === 'copied' ? t('copied') : status === 'manual'
       ? (language === 'zh-CN' ? '长按或手动复制房间码' : 'Select and copy the code') : null}</span>
   </div>;
 }
@@ -65,12 +84,12 @@ function WaitingForHost() {
   const tips = zh ? [
     '没有树牌时，可以把任意一张手牌背面朝上，免费种成树苗。',
     '抽牌时可以从牌库抽，也可以拿走林间空地的明牌。两张牌可以来自不同地方。',
-    '支付费用时，如果每张牌都带有所打卡牌的树木符号，就有机会获得额外奖励。',
+    '要获得奖励，每张支付牌都要有匹配的树木符号。分栏牌任意一半匹配就行。',
     '第三张冬季牌出现时，游戏立即结束。别把想打的牌留到最后！',
   ] : [
     'No tree in hand? Plant any card face down as a sapling for free.',
     'Draw from the deck or take a face-up card from the clearing. You can choose a different source for each draw.',
-    'Match the tree symbol on every card you pay with to unlock the bonus printed on your card.',
+    'For a bonus, every payment card must match the tree symbol. Either half of a split card counts.',
     'The game ends as soon as the third winter card appears. Play your best cards before then!',
   ];
   return <section className="waiting-state">
@@ -137,8 +156,8 @@ export default function Lobby({ roomCode, players, isHost, playerId, ready, onSt
           ))}
         </ul>
         {players.length < 5 && <p className="invite-hint">
-          {zh ? '分享房间码，还可邀请 ' + (5 - players.length) + ' 位好友' : players.length === 4
-            ? 'Share the room code to invite one more friend.' : 'Share the room code to invite up to ' + (5 - players.length) + ' more friends.'}
+          {zh ? '发送链接或房间码，还可邀请 ' + (5 - players.length) + ' 位好友' : players.length === 4
+            ? 'Share the link or code to invite one more friend.' : 'Share the link or code to invite up to ' + (5 - players.length) + ' more friends.'}
         </p>}
       </section>
 
@@ -173,7 +192,7 @@ export default function Lobby({ roomCode, players, isHost, playerId, ready, onSt
             {t('minutes')}
           </span>
           <button className="start-game-button" disabled={!ready || players.length < 2} onClick={start}>
-            {players.length < 2 ? (zh ? '再邀请 1 位玩家即可开始' : 'Invite one more player') : t('startGame')}
+            {players.length < 2 ? (zh ? '再邀请 1 位玩家即可开始' : 'Invite one more player') : zh ? '开始游戏 · ' + players.length + ' 人' : 'Start with ' + players.length + ' players'}
             {players.length >= 2 && <HudIcon name="back" />}
           </button>
         </div>

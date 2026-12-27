@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { socket } from './services/socket';
 import { apiRequest } from './services/api';
+import { roomMessage } from './components/roomFlow';
 import Lobby from './components/Lobby';
 import Game from './components/Game';
 import RulesPage, { type RulesContext } from './components/RulesPage';
@@ -17,16 +18,16 @@ const CardGallery = lazy(() => import('./components/CardGallery'));
 function App() {
   const { t, language } = useI18n();
   const zh = language === 'zh-CN';
-  const [opening, setOpening] = useState(false);
-  const [notice, setNotice] = useState('');
-  const roomErrors: Record<string, string> = {
-    'Game state changed. Review your next action.': '对局已更新，请检查当前操作。',
-    'Room not found': '找不到房间，请检查四位房间码。',
-    'Room is full': '房间已满，请加入其他房间。',
-    'Game already started': '这局已经开始，无法中途加入。',
-    'Game session not found': '找不到这局游戏，请返回首页。',
-    'The selected card is no longer in the clearing': '这张牌已离开林间空地，请重新选择。',
+  const [request, setRequest] = useState<'create_game' | 'join_game' | 'open_game' | 'start_game' | 'restore'>();
+  const opening = Boolean(request);
+  const progress = {
+    create_game: zh ? '正在创建房间…' : 'Creating room…',
+    join_game: zh ? '正在加入房间…' : 'Joining room…',
+    open_game: zh ? '正在打开对局…' : 'Opening game…',
+    start_game: zh ? '正在发牌…' : 'Dealing cards…',
+    restore: zh ? '正在同步对局…' : 'Syncing game…',
   };
+  const [notice, setNotice] = useState('');
   const [learning, setLearning] = useState(false);
   const [practice, setPractice] = useState(() => new URLSearchParams(location.search).get('style') === 'E');
   const [loading, setLoading] = useState(true);
@@ -65,15 +66,20 @@ function App() {
     const onConnect = () => {
       setIsConnected(true);
       if (roomCodeRef.current) {
-        setOpening(true);
+        setRequest('restore');
         socket.emit('open_game', { roomCode: roomCodeRef.current });
       }
     };
-    const onDisconnect = () => { setIsConnected(false); setOpening(false); };
-    const onGameStart = ({ gameState }: { gameState: SerializedGameState }) => { setOpening(false); setGameState(gameState); setGameStarted(true); };
-    const onGameStateUpdate = (state: SerializedGameState) => { setGameState(state); setGameStarted(true); };
+    const onDisconnect = () => { setIsConnected(false); setRequest(undefined); };
+    const onGameStart = ({ gameState }: { gameState: SerializedGameState }) => { setRequest(undefined); setGameState(gameState); setGameStarted(true); };
+    const onGameStateUpdate = (state: SerializedGameState) => { setNotice(''); setGameState(state); setGameStarted(true); };
     const onGameJoined = ({ roomCode, currentPlayerId, isHost, status }: { roomCode: string; currentPlayerId: string; isHost?: boolean; status?: GameStatus }) => {
-      if (!status || status === 'LOBBY') setOpening(false);
+      const url = new URL(location.href);
+      if (url.searchParams.has('room')) {
+        url.searchParams.delete('room');
+        history.replaceState(null, '', url);
+      }
+      if (!status || status === 'LOBBY') setRequest(undefined);
       if (status === 'LOBBY') setGameFilter({ history: false, query: '', page: 0 });
       setRoomCode(roomCode); setPlayerId(currentPlayerId); setIsHost(Boolean(isHost)); setGameStarted(status !== undefined && status !== 'LOBBY');
     };
@@ -82,7 +88,7 @@ function App() {
     };
     const onPlayerListUpdate = (nextPlayers: Player[]) => setPlayers(nextPlayers);
     const onGamesListUpdate = (nextGames: GameSummary[]) => setGames(nextGames);
-    const onError = (message: string) => { setOpening(false); setNotice(message); };
+    const onError = (message: string) => { setRequest(undefined); setNotice(message); };
     const onConnectError = (error: Error) => {
       setIsConnected(false);
       if (error.message.includes('Authentication')) {
@@ -94,7 +100,7 @@ function App() {
     socket.on('game_created', onGameCreated); socket.on('game_joined', onGameJoined);
     socket.on('player_list_update', onPlayerListUpdate); socket.on('games_list_update', onGamesListUpdate); socket.on('error', onError);
     socket.connect();
-    apiRequest<{ games: GameSummary[] }>('/api/games').then(result => setGames(result.games)).catch(() => undefined);
+    // The socket sends the current list on connect and after each move.
     return () => {
       socket.off('connect', onConnect); socket.off('disconnect', onDisconnect); socket.off('connect_error', onConnectError);
       socket.off('game_start', onGameStart); socket.off('game_state_update', onGameStateUpdate);
@@ -107,13 +113,13 @@ function App() {
   const requestRoom = (event: 'create_game' | 'join_game' | 'open_game' | 'start_game', data?: object) => {
     if (opening || !socket.connected) return;
     setNotice('');
-    setOpening(true);
+    setRequest(event);
     socket.emit(event, data);
   };
 
   const backToGames = () => {
     setNotice('');
-    setOpening(false);
+    setRequest(undefined);
     if (roomCode && socket.connected) socket.emit('close_game', { roomCode });
     setRoomCode(null); setPlayerId(undefined); setPlayers([]); setGameState(null); setGameStarted(false); setIsHost(false);
   };
@@ -162,9 +168,9 @@ function App() {
     <div className="status-bar"><LanguageSwitcher /><span>{t('status')}: {isConnected ? t('connected') : t('disconnected')}</span></div>
     {(!isConnected || opening || notice) && <div className="session-notice" role="status">
       {!isConnected ? (zh ? '连接中断，正在重连…' : 'Reconnecting…')
-        : opening ? (zh ? '正在进入房间…' : 'Opening game…')
-        : <>{zh ? roomErrors[notice] ?? notice : notice}
-          <button aria-label={t('closeDetails')} onClick={() => setNotice('')}>×</button></>}
+        : request ? progress[request]
+        : <>{roomMessage(notice, zh)}
+          <button aria-label={t('closeNotice')} onClick={() => setNotice('')}>×</button></>}
     </div>}
     {gameStarted && gameState && roomCode ? <Game connected={isConnected && !opening} gameState={gameState} playerId={playerId} roomCode={roomCode} onOpenRules={setRules} onBackToGames={backToGames} onRematch={rematch} />
       : roomCode && gameStarted ? <ForestLoading restoring />

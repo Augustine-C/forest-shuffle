@@ -390,3 +390,28 @@
   .lobby-hero { min-height: 96px; }
   .setup-heading h2 { font-size: .95rem; }
 }
+.room-code-card .invite-link {
+  width: auto;
+  padding-inline: 12px;
+  font-size: .88rem;
+  white-space: nowrap;
+}
+.room-code-card .manual-link {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  z-index: 3;
+  background: #fff6dd;
+  color: #173a2b;
+  border-radius: 10px;
+  border: 1px solid var(--gold);
+  padding: 8px;
+  font-size: 1rem;
+}
+@media(max-width: 480px), (max-height: 510px) {
+  .room-code-card { gap: 5px; }
+  .room-code-card .invite-link { padding-inline: 7px; font-size: .8rem; }
+  .room-code-card > span:first-child { display: none; }
+  .room-code-card strong { border: none; padding-left: 0; }
+}

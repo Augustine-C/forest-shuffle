@@ -9,7 +9,7 @@ export default function FieldPanel({ title, children, onClose, kind = '' }: {
   kind?: string;
 }) {
   const node = useRef<HTMLDialogElement>(null);
-  const { t } = useI18n();
+  const { language } = useI18n();
   useLayoutEffect(() => {
     const dialog = node.current!;
     dialog.showModal();
@@ -23,7 +23,7 @@ export default function FieldPanel({ title, children, onClose, kind = '' }: {
     }}>
     <header>
       <h2>{title}</h2>
-      <button onClick={onClose} aria-label={t('closeDetails')}>×</button>
+      <button onClick={onClose} aria-label={language === 'zh-CN' ? '关闭' : 'Close'}>×</button>
     </header>
     <section>{children}</section>
   </dialog>;

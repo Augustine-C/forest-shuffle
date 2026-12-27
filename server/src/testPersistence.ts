@@ -109,6 +109,9 @@ async function run() {
         assert.equal(summaries.length, 1);
         assert.equal(summaries[0].currentPlayerId, 'alice-seat');
         assert.equal(summaries[0].players[0].name, 'Alice');
+        const activeSeat = Array.from(game.players.keys())[game.activePlayerIndex];
+        assert.equal(summaries[0].activePlayerId, activeSeat);
+        assert.equal(persistence.listGames(bob.id)[0].activePlayerId, activeSeat);
 
         persistence.updateDisplayName(alice.id, 'New Alice');
         assert.equal(persistence.listGames(alice.id)[0].players[0].name, 'Alice', 'existing seat keeps its name');
@@ -119,6 +122,7 @@ async function run() {
         persistence.saveGame(restored);
         const completed = persistence.listGames(alice.id)[0];
         assert.equal(completed.status, 'ENDED');
+        assert.equal(completed.activePlayerId, undefined);
         assert.equal(completed.completedAt, restored.completedAt);
         persistence.deleteSession(hashSessionToken(session.token));
         assert.equal(persistence.getAccountForSession(hashSessionToken(session.token)), undefined);

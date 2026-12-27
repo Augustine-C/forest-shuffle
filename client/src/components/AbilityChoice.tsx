@@ -12,8 +12,15 @@ export default function AbilityChoice({ action, choose }: {
   const [effect, setEffect] = useState(!!action.effectText);
   const [bonus, setBonus] = useState(!!action.bonusText);
   const name = zh ? translateSpeciesName(action.cardName) : action.cardName;
+  const skipLabel = both ? t('useNeither') : effect ? (zh ? '跳过效果' : 'Skip effect') : (zh ? '跳过奖励' : 'Skip bonus');
+  const confirmLabel = () => {
+    if (effect && bonus) return t('useBoth');
+    if (effect) return both ? (zh ? '仅用效果' : 'Effect only') : t('useEffectOnly');
+    if (bonus) return both ? (zh ? '仅用奖励' : 'Bonus only') : t('useBonusOnly');
+    return zh ? '请选择能力' : 'Select an ability';
+  };
   return <div className="ability-choice">
-    <strong>{t('chooseAbilities', { name })}</strong>
+    <strong>{both ? t('chooseAbilities', { name }) : name}</strong>
     {(['effect', 'bonus'] as const).map(kind => {
       const text = kind === 'effect' ? action.effectText : action.bonusText;
       return text && <label key={kind}>
@@ -23,9 +30,9 @@ export default function AbilityChoice({ action, choose }: {
       </label>;
     })}
     <div>
-      <button className="action-btn subtle" onClick={() => choose(false, false)}>{t('useNeither')}</button>
+      <button className="action-btn subtle" onClick={() => choose(false, false)}>{skipLabel}</button>
       <button className="action-btn primary" disabled={!effect && !bonus} onClick={() => choose(effect, bonus)}>
-        {effect && bonus ? t('useBoth') : effect ? t('useEffectOnly') : bonus ? t('useBonusOnly') : zh ? '请选择能力' : 'Select an ability'}
+        {confirmLabel()}
       </button>
     </div>
   </div>;

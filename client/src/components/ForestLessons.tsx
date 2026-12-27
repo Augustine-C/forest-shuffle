@@ -47,7 +47,7 @@ export interface LessonControls {
 }
 
 export default function ForestLessons({ accountId, onExit, onPractice }: Props) {
-  const { language } = useI18n();
+  const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const text = lessons(zh);
   const storageKey = 'forest-shuffle:lessons:v1:' + (accountId || 'guest');
@@ -115,7 +115,7 @@ export default function ForestLessons({ accountId, onExit, onPractice }: Props) 
       : chapter === 2 ? (zh ? '选马鹿，放在白桦左侧。' : 'Choose the red deer for the left side of the birch.')
         : (zh ? '选赤狐，放在野兔对面。' : 'Place the red fox opposite the hare.'),
     draw: zh ? '种树翻出一张空地牌。现在从空地和牌库各拿一张。' : 'Planting revealed a card. Take one from the clearing and one from the deck.',
-    clearing: zh ? '第二张从林间空地拿取。' : 'Take the second card from the clearing.',
+    clearing: zh ? '选中空地牌，再点“' + t('takeIntoHand') + '”。' : 'Select a clearing card, then choose “' + t('takeIntoHand') + '”.',
     deck: zh ? '第二张从牌库抽取。' : 'Draw the second card from the deck.',
     winterDraw: zh ? '赤狐因野兔得 2 分。点左上角查看明细，再从牌库抽牌。' : 'The hare earns your fox 2 points. Check the score above, then draw from the deck.',
     retry: matched ? (zh ? '这次跳过了奖励。再试一次，免费打出另一张鹿牌。' : 'Bonus skipped. Try again and play another deer for free.')

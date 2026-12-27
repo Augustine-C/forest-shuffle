@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { AccountProfile } from '../../../shared/types';
-import { apiRequest } from '../services/api';
+import { accountMessage, apiRequest } from '../services/api';
+import { inviteCode } from './roomFlow';
 import { useI18n } from '../i18n';
 import Scene from './forest/Scene';
 import { story } from './forest/composition';
@@ -30,12 +31,7 @@ export default function AuthScreen({ onAuthenticated, onPractice }: Props) {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const messages: Record<string, string> = {
-    'Username is already registered': '用户名已被注册，请换一个或直接登录。',
-    'Invalid username or password': '用户名或密码有误，请重试。',
-    'Display name must be 1-32 characters': '请输入 1 至 32 个字符的游戏显示名。',
-    'Failed to fetch': '暂时无法连接服务器，请稍后重试。',
-  };
+  const invite = inviteCode(new URLSearchParams(location.search).get('room') ?? '');
   const usernameHint = zh ? '3–32 位英文字母、数字或 . _ -' : '3–32 letters, digits or . _ -';
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -55,7 +51,7 @@ export default function AuthScreen({ onAuthenticated, onPractice }: Props) {
       onAuthenticated(result.account);
     } catch (caught) {
       const message = (caught as Error).message;
-      setError(zh ? messages[message] ?? message : message);
+      setError(accountMessage(message, zh));
       setBusy(false);
     }
   };
@@ -69,7 +65,7 @@ export default function AuthScreen({ onAuthenticated, onPractice }: Props) {
     <form className="entry-form" onSubmit={submit} aria-labelledby="entry-title" aria-busy={busy}>
       <div className="entry-crest"><span className="lobby-avatar" /></div>
       <h2 id="entry-title">{registering ? (zh ? '创建账号' : 'Create account') : (zh ? '欢迎回来' : 'Welcome back')}</h2>
-      {!registering && <p>{zh ? '登录后，在任意设备继续你的对局。' : 'Continue your games on any device.'}</p>}
+      {invite ? <p>{zh ? '登录后可加入房间 ' + invite : 'Sign in to join room ' + invite}</p> : !registering && <p>{zh ? '登录后，在任意设备继续你的对局。' : 'Continue your games on any device.'}</p>}
       <label>{zh ? '用户名' : 'Username'}
         <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
           placeholder={registering ? usernameHint : undefined} required minLength={3} maxLength={32} />
@@ -92,7 +88,7 @@ export default function AuthScreen({ onAuthenticated, onPractice }: Props) {
       </div>
       {error && <p className="account-error" role="alert">{error}</p>}
       <button className="account-primary" disabled={busy}>
-        {busy ? (zh ? '正在进入…' : 'Entering…') : registering ? (zh ? '注册并进入' : 'Create account') : (zh ? '登录' : 'Sign in')}
+        {busy ? (zh ? registering ? '正在创建账号…' : '正在登录…' : registering ? 'Creating account…' : 'Signing in…') : registering ? (zh ? '注册并进入' : 'Create account') : (zh ? '登录' : 'Sign in')}
         <HudIcon name="back" />
       </button>
       <button type="button" className="entry-link" disabled={busy}
