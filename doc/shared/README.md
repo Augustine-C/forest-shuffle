@@ -25,3 +25,9 @@ This directory has no separate package. Run the root lint, build and test comman
 | Public history | `recordMove` to the action feed | Ordered public facts. For example, a draw reports a count while a winter reports progress. |
 
 One turn can involve several mutations and several public events. Use `revision` to reject stale commands and `seq` to identify fresh history entries. A saved snapshot must never be emitted as a player update.
+
+## Mole choices
+
+`playPaidCards.plans` belongs only to the acting seat. Its hand and forest preview reflect the reservations. Scores, public moves and every other seat still reflect committed plays. A missing plan in an older save means an empty draft. Send `undo` or `commit` as the choice ID, or decline to discard all reservations. See the [client flow](../client/turns.md#mole-planning).
+
+After commitment, `chooseMoleCard` exposes a list of opaque choice IDs, species, zero-based tree indices, slots and active bonuses. Send one of the current IDs to resolve that card next. The [server queue](../server/game.md#mole-batches) owns all continuations. Update client and server together. Players with an older open tab must refresh to see the new controls.

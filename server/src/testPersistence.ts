@@ -30,6 +30,10 @@ function checkDeferredSnapshotRoundTrip() {
         { kind: 'selectClearingCards', playerId: player.id, destination: 'hand', count: 1, optional: true, prompt: 'clearing' },
         { kind: 'playFreeCard', playerId: player.id, repeatable: true, suppressEffectsAndBonus: false, optional: true, prompt: 'free' },
         { kind: 'playPaidCards', playerId: player.id, optional: true, prompt: 'paid' },
+        {
+            kind: 'chooseMoleCard', playerId: player.id, optional: false, prompt: 'order',
+            choices: [{ id: 'choice', cardName: 'Test', treeIndex: 0, bonusActive: true }]
+        },
         { kind: 'exchangeHandForDeck', playerId: player.id, optional: true, prompt: 'exchange' },
         { kind: 'playSaplings', playerId: player.id, optional: true, prompt: 'saplings' },
         { kind: 'takeAllMatching', playerId: player.id, eligibleTag: 'Bird', count: 1, optional: true, prompt: 'matching' },

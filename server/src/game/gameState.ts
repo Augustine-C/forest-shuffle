@@ -1,10 +1,9 @@
-import { canOccupySlot } from './placement';
-import { half, matchesSide } from '../../../shared/slots';
-import { type EnhancedCard, createEnhancedCard, getCardBonus, getCardCost, getCardEffect, isShrubCard, isTreeCard } from './cards';
+import { placeCard, previewMole, type Placement, type PlayRequest } from './playPlan';
+import { type EnhancedCard, createEnhancedCard, getCardBonus, getCardEffect, isTreeCard } from './cards';
 import { createDeck } from './deck';
-import { executeEffect, executeBonus, isSelectableEffect, drawCardsOneByOne, revealCardToClearing } from './effectsEngine';
+import { abilitiesFor, executeEffect, executeBonus, isSelectableEffect, drawCardsOneByOne, revealCardToClearing } from './effectsEngine';
 import { calculatePlayerScore } from './scoringEngine';
-import type { PendingAction, PublicAction, PublicMove, TriggeredDrawChoice } from '../../../shared/types';
+import type { PendingMoleOrder, PendingPaidCardPlays, PendingAction, PublicAction, PublicMove, TriggeredDrawChoice } from '../../../shared/types';
 import type { CardTag } from './cardDefinitions';
 import type { DeckType } from './cardDefinitions';
 
@@ -426,198 +425,78 @@ export class GameState {
         targetSlot?: 'top' | 'bottom' | 'left' | 'right',
         asSapling: boolean = false
     ) {
-        this.playCardInternal(
-            playerId,
-            cardIdNum,
-            costCardIds,
-            speciesIndex,
-            targetTreeIndex,
-            targetSlot,
-            asSapling,
-            false,
-            false
-        );
+        this.assertActionAllowed(playerId);
+        this.playCardInternal(playerId, {
+            cardId: cardIdNum, costCardIds, speciesIndex, targetTreeIndex, targetSlot, asSapling
+        });
     }
 
     private playCardInternal(
-        playerId: string,
-        cardIdNum: number,
-        costCardIds: number[],
-        speciesIndex: number,
-        targetTreeIndex: number | undefined,
-        targetSlot: 'top' | 'bottom' | 'left' | 'right' | undefined,
-        asSapling: boolean,
-        freePlay: boolean = false,
-        suppressEffectsAndBonus: boolean = false,
-        pendingPaidPlay: boolean = false
+        playerId: string, play: PlayRequest,
+        freeAction?: Extract<PendingAction, { kind: 'playFreeCard' }>
     ) {
-        if (freePlay) this.assertPendingFreePlayAllowed(playerId, cardIdNum, speciesIndex);
-        else if (pendingPaidPlay) this.assertPendingPaidPlayAllowed(playerId);
-        else this.assertActionAllowed(playerId);
-        const resolvingPendingAction = freePlay || pendingPaidPlay ? this.pendingAction : undefined;
         const player = this.players.get(playerId);
         if (!player) throw new Error('Player not found');
-
-        // 1. Find the card in hand by cardId
-        const cardIndex = player.hand.findIndex(c => c.cardId === cardIdNum);
-        if (cardIndex === -1) throw new Error('Card is not in player hand');
-        const cardToPlay = player.hand[cardIndex];
-
-        if (!Number.isInteger(speciesIndex) || !cardToPlay.species[speciesIndex]) {
-            throw new Error('Invalid card side');
+        const placement = placeCard(player, play, this.turnNumber, freeAction ? 'free' : 'normal');
+        this.publishPlacements(player, [placement]);
+        if (this.gameEnded) return;
+        if (placement.asSapling) {
+            this.finishTurn();
+            return;
         }
+        this.beginResolution(this.cardResolution(player, placement, freeAction));
+    }
 
-        // 2. Validate and Pay Cost
-        const requiredCost = asSapling || freePlay ? 0 : getCardCost(cardToPlay, speciesIndex);
-
-        if (player.hand.length - 1 < requiredCost) {
-            throw new Error(`Not enough cards! Need ${requiredCost}, have ${player.hand.length - 1}`);
+    private publishPlacements(player: Player, placements: Placement[]) {
+        for (const { card, paymentCards, placedTree, targetSlot, speciesIndex, asSapling } of placements) {
+            this.clearing.push(...paymentCards);
+            const tree = player.forest.indexOf(placedTree) + 1;
+            const paid = paymentCards.length;
+            const species = card.species[speciesIndex].name;
+            if (asSapling) this.recordMove(player.id, { kind: 'plant', tree, count: 1, paid });
+            else if (targetSlot) this.recordMove(player.id, { kind: 'place', tree, slot: targetSlot, species, paid });
+            else this.recordMove(player.id, { kind: 'plant', tree, count: 1, species, paid });
         }
-
-        // Validate cost cards provided
-        if (costCardIds.length !== requiredCost) {
-            throw new Error(`Payment must contain exactly ${requiredCost} cards`);
-        }
-
-        if (new Set(costCardIds).size !== costCardIds.length) {
-            throw new Error('Payment contains duplicate cards');
-        }
-        if (costCardIds.includes(cardIdNum)) {
-            throw new Error('The played card cannot pay for itself');
-        }
-        if (costCardIds.some(id => !player.hand.some(card => card.cardId === id))) {
-            throw new Error('Payment contains a card that is not in hand');
-        }
-
-        let targetTree: PlacedTree | undefined;
-        if (!asSapling && cardToPlay.isSplitCard) {
-            if (targetTreeIndex === undefined || targetSlot === undefined) {
-                throw new Error('Split cards require a target tree and slot');
-            }
-            if (!matchesSide(cardToPlay, targetSlot) || half(targetSlot) !== speciesIndex) {
-                throw new Error('Card orientation is incompatible with target slot');
-            }
-            if (!Number.isInteger(targetTreeIndex)) throw new Error('Invalid target tree');
-            targetTree = player.forest[targetTreeIndex];
-            if (!targetTree) throw new Error('Target tree does not exist');
-            if (!canOccupySlot(targetTree, targetSlot, cardToPlay, this.turnNumber, freePlay || pendingPaidPlay)) {
-                if (cardToPlay.species[speciesIndex].speciesData.name === 'Cuckoo') {
-                    throw new Error('Cuckoo must share a top slot with exactly one bird');
-                }
-                throw new Error('The selected card cannot share this occupied slot');
-            }
-        }
-
-        // Remove cost cards from hand and add to clearing
-        const paymentCards = costCardIds.map(cid => player.hand.find(card => card.cardId === cid)!);
-        costCardIds.forEach(cid => {
-            const idx = player.hand.findIndex(c => c.cardId === cid);
-            if (idx !== -1) {
-                const discarded = player.hand.splice(idx, 1)[0];
-                this.clearing.push(discarded);
-            }
-        });
-
-        // Remove the played card from hand (it might have shifted index)
-        const newCardIndex = player.hand.findIndex(c => c.cardId === cardIdNum);
-        player.hand.splice(newCardIndex, 1);
-
-        // 3. Place the card
-        let placedTree: PlacedTree | undefined = undefined;
-        if (asSapling) {
-            placedTree = { tree: cardToPlay, isSapling: true, treePlayedTurn: this.turnNumber };
-            player.forest.push(placedTree);
-        } else if (cardToPlay.orientation === 'Tree') {
-            placedTree = {
-                tree: cardToPlay,
-                isShrub: isShrubCard(cardToPlay),
-                treePlayedTurn: this.turnNumber
-            };
-            player.forest.push(placedTree);
-        } else if (cardToPlay.isSplitCard) {
-            // Playing a split card (hCard or vCard) on a tree
-            placedTree = targetTree;
-            const slotCards = placedTree![targetSlot!] ?? [];
-            placedTree![targetSlot!] = [
-                ...slotCards,
-                { card: cardToPlay, speciesIndex, playedTurn: this.turnNumber }
-            ];
-        } else {
-            // Playing as sapling (face down)
-            placedTree = { tree: cardToPlay, treePlayedTurn: this.turnNumber };
-            player.forest.push(placedTree);
-        }
-
-        if (asSapling) {
-            this.recordMove(playerId, { kind: 'plant', tree: player.forest.length, count: 1, paid: 0 });
-        } else if (targetTree) {
-            this.recordMove(playerId, {
-                kind: 'place', tree: player.forest.indexOf(targetTree) + 1, slot: targetSlot!,
-                species: cardToPlay.species[speciesIndex].name, paid: requiredCost
-            });
-        } else {
-            this.recordMove(playerId, {
-                kind: 'plant', tree: player.forest.length, count: 1,
-                species: cardToPlay.species[speciesIndex].name, paid: requiredCost
-            });
-        }
-
-        // 4. Execute Effect
-        if (isTreeCard(cardToPlay) && !asSapling) {
-            revealCardToClearing(this, playerId);
+        for (const { card, asSapling } of placements) {
+            if (asSapling || !isTreeCard(card)) continue;
+            revealCardToClearing(this, player.id);
             if (this.gameEnded) {
                 this.clearPendingActions();
                 return;
             }
         }
+    }
 
-        if (placedTree && !asSapling) {
-            const playedSpecies = cardToPlay.species[speciesIndex];
-            const bonusActive = requiredCost > 0 && paymentCards.every(payment =>
-                payment.species.some(species => species.treeSymbol === playedSpecies.treeSymbol)
-            );
-            const resolution: DeferredCardResolution = {
-                player,
-                card: cardToPlay,
-                speciesIndex,
-                placedTree,
-                targetSlot,
-                bonusActive,
-                resolvingPendingAction,
-                freePlay,
-                pendingPaidPlay,
-                suppressEffectsAndBonus
+    private cardResolution(
+        player: Player, placement: Placement,
+        freeAction?: Extract<PendingAction, { kind: 'playFreeCard' }>
+    ): DeferredCardResolution {
+        const { card, speciesIndex, placedTree, targetSlot, bonusActive } = placement;
+        return {
+            player, card, speciesIndex, placedTree, targetSlot, bonusActive,
+            resolvingPendingAction: freeAction,
+            freePlay: Boolean(freeAction),
+            pendingPaidPlay: false,
+            suppressEffectsAndBonus: freeAction?.suppressEffectsAndBonus ?? false
+        };
+    }
+
+    private beginResolution(resolution: DeferredCardResolution) {
+        const { player, card, speciesIndex, placedTree, targetSlot } = resolution;
+        const triggers = this.getPermanentTriggers(player, card, speciesIndex, placedTree, targetSlot);
+        if (triggers.length > 0) {
+            this.deferredCardResolution = resolution;
+            this.triggeredDrawCompletion = 'resumeCard';
+            this.pendingAction = {
+                kind: 'triggeredDraws',
+                playerId: player.id,
+                triggers,
+                optional: true,
+                prompt: 'Choose the order of permanent-effect draws'
             };
-            const triggers = this.getPermanentTriggers(player, cardToPlay, speciesIndex, placedTree, targetSlot);
-            if (triggers.length > 0) {
-                this.deferredCardResolution = resolution;
-                this.triggeredDrawCompletion = 'resumeCard';
-                this.pendingAction = {
-                    kind: 'triggeredDraws',
-                    playerId: player.id,
-                    triggers,
-                    optional: true,
-                    prompt: 'Choose the order of permanent-effect draws'
-                };
-                return;
-            }
-            this.resolveCardEffects(resolution);
             return;
         }
-
-        if (freePlay) {
-            if (this.pendingAction?.kind === 'playFreeCard' && this.pendingAction.repeatable) return;
-            this.completePendingAction();
-            return;
-        }
-        if (pendingPaidPlay) return;
-
-        // 5. Update Clearing Wipe Logic
-        if (this.clearing.length >= 10) {
-            this.clearing = [];
-        }
-
-        this.finishTurn();
+        this.resolveCardEffects(resolution);
     }
 
     resolvePendingAction(
@@ -644,6 +523,24 @@ export class GameState {
 
         const activePlayerId = Array.from(this.players.keys())[this.activePlayerIndex];
         if (activePlayerId !== playerId) throw new Error('Not your turn');
+        if (action.kind === 'playPaidCards' || action.kind === 'chooseMoleCard') {
+            if (cardIds.length || useEffect || useBonus || (decline && choiceId !== undefined)) {
+                throw new Error('Invalid Mole choice');
+            }
+            if (action.kind === 'chooseMoleCard') {
+                if (decline || !choiceId) throw new Error('Choose a card to resolve');
+                this.resolveMoleCard(action, choiceId);
+            } else if (decline && action.optional) {
+                this.completePendingAction();
+            } else if (choiceId === 'undo' && action.plans?.length) {
+                action.plans.pop();
+            } else if (choiceId === 'commit' && action.plans?.length) {
+                this.commitMole(action);
+            } else {
+                throw new Error('Choose a valid Mole plan action');
+            }
+            return;
+        }
         if (action.kind === 'chooseDrawSource') {
             if (decline) {
                 if (!action.canCancel) throw new Error('A draw cannot be cancelled after taking a card');
@@ -725,17 +622,10 @@ export class GameState {
         if (!action || action.kind !== 'playFreeCard') {
             throw new Error('There is no pending free-card action');
         }
-        this.playCardInternal(
-            playerId,
-            cardIdNum,
-            [],
-            speciesIndex,
-            targetTreeIndex,
-            targetSlot,
-            false,
-            true,
-            action.suppressEffectsAndBonus
-        );
+        this.assertPendingFreePlayAllowed(playerId, cardIdNum, speciesIndex);
+        this.playCardInternal(playerId, {
+            cardId: cardIdNum, costCardIds: [], speciesIndex, targetTreeIndex, targetSlot, asSapling: false
+        }, action);
     }
 
     playPendingPaidCard(
@@ -747,18 +637,60 @@ export class GameState {
         targetSlot?: 'top' | 'bottom' | 'left' | 'right',
         asSapling: boolean = false
     ) {
-        this.playCardInternal(
-            playerId,
-            cardIdNum,
-            costCardIds,
-            speciesIndex,
-            targetTreeIndex,
-            targetSlot,
-            asSapling,
-            false,
-            false,
-            true
-        );
+        const action = this.assertPendingPaidPlayAllowed(playerId);
+        const player = this.players.get(playerId)!;
+        const play = { cardId: cardIdNum, costCardIds, speciesIndex, targetTreeIndex, targetSlot, asSapling };
+        const plans = action.plans ?? [];
+        const { placements } = previewMole(player, [...plans, play], this.turnNumber);
+        const bonusActive = placements[plans.length].bonusActive;
+        action.plans = [...plans, { ...play, costCardIds: [...costCardIds], bonusActive }];
+    }
+
+    private commitMole(action: PendingPaidCardPlays) {
+        const player = this.players.get(action.playerId)!;
+        const plans = action.plans!;
+        // Revalidate the whole saved plan first. Replay on the actual trees to preserve
+        // references held by earlier cards in the same (possibly nested) turn.
+        previewMole(player, plans, this.turnNumber);
+        const placements = plans.map(plan => placeCard(player, plan, this.turnNumber, 'mole'));
+        this.publishPlacements(player, placements);
+        if (this.gameEnded) return;
+
+        const choices: PendingMoleOrder['choices'] = [];
+        for (const placement of placements) {
+            if (placement.asSapling) continue;
+            const { card, speciesIndex, placedTree, targetSlot, bonusActive } = placement;
+            const species = card.species[speciesIndex];
+            const { effect } = abilitiesFor(species.name);
+            if ((!effect || effect === 'passive') && !bonusActive &&
+                !this.getPermanentTriggers(player, card, speciesIndex, placedTree, targetSlot).length) continue;
+
+            const id = `mole-${++this.resolutionSequence}`;
+            this.deferredChoiceResolutions.set(id, this.cardResolution(player, placement));
+            choices.push({
+                id, cardName: species.speciesData.name, treeIndex: player.forest.indexOf(placedTree),
+                slot: targetSlot, bonusActive
+            });
+        }
+        if (choices.length) {
+            this.pendingActions.unshift({
+                kind: 'chooseMoleCard', playerId: player.id, optional: false, choices,
+                prompt: 'Choose the next card to resolve'
+            });
+        }
+        this.completePendingAction();
+    }
+
+    private resolveMoleCard(action: PendingMoleOrder, choiceId: string) {
+        const resolution = this.deferredChoiceResolutions.get(choiceId);
+        if (!resolution || !action.choices.some(choice => choice.id === choiceId)) {
+            throw new Error('That card is not available for resolution');
+        }
+        this.deferredChoiceResolutions.delete(choiceId);
+        const remaining = action.choices.filter(choice => choice.id !== choiceId);
+        if (remaining.length) this.pendingActions.unshift({ ...action, choices: remaining });
+        this.pendingAction = undefined;
+        this.beginResolution(resolution);
     }
 
     private assertActionAllowed(playerId: string) {
@@ -897,9 +829,7 @@ export class GameState {
             this.pendingAction = resolution.resolvingPendingAction;
             return;
         }
-        this.pendingAction = this.pendingActions.shift();
-        if (this.pendingAction) return;
-        this.finishTurn();
+        this.completePendingAction();
     }
 
     private resolveDeferredBonus(resolutionId: string) {
@@ -1135,6 +1065,7 @@ export class GameState {
         if (action.playerId !== playerId) throw new Error('This pending action belongs to another player');
         const activePlayerId = Array.from(this.players.keys())[this.activePlayerIndex];
         if (activePlayerId !== playerId) throw new Error('Not your turn');
+        return action;
     }
 
     private prepareInitialMulligans() {
@@ -1224,6 +1155,10 @@ export class GameState {
 
     private completePendingAction() {
         this.pendingAction = this.pendingActions.shift();
+        if (this.pendingAction?.kind === 'chooseMoleCard' && this.pendingAction.choices.length === 1) {
+            this.resolveMoleCard(this.pendingAction, this.pendingAction.choices[0].id);
+            return;
+        }
         if (this.pendingAction?.kind === 'continueCardBonus') {
             const resolutionId = this.pendingAction.resolutionId;
             this.pendingAction = undefined;

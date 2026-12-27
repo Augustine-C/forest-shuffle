@@ -1,0 +1,41 @@
+.game-board .mole-actions {
+  display: grid;
+  gap: 6px;
+  max-width: 720px;
+  min-width: 0;
+}
+.game-board .mole-actions > strong {
+  color: var(--honey);
+  font: bold 1rem/1.25 Georgia, 'Songti SC', serif;
+}
+.game-board .mole-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+.game-board .mole-actions ul {
+  margin: 0;
+  padding: 0;
+  max-height: 5.8em;
+  overflow: auto;
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+.game-board .mole-actions li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: start;
+  gap: .5em;
+  padding: .22em .7em;
+  background: #f6efd814;
+  border-radius: 9px;
+}
+.game-board .mole-actions li span { color: var(--honey); white-space: nowrap; }
+.game-board .mole-actions > div > span { font-weight: 450; }
+@media (max-width: 630px) {
+  .game-board .mole-actions > div > span { flex-basis: 100%; }
+}

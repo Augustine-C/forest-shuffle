@@ -24,6 +24,17 @@ Paths below are relative to [the server](../../server/).
 
 [effectsEngine.ts](../../server/src/game/effectsEngine.ts) handles winter cards during deck draws and reveals into the clearing. The first two winters are recorded and replaced. The third ends play immediately. Check that no follow-up choice continues after termination. [scoringEngine.ts](../../server/src/game/scoringEngine.ts) supplies the score breakdowns used in [viewer state](../shared/README.md).
 
+## Mole batches
+
+Follow [Mole in the appendix](../../help/game-rules/appendix.md). The original Mole resolves its permanent draws first.
+
+1. Reserve each card, payment and position with `playPendingPaidCard`. [playPlan.ts](../../server/src/game/playPlan.ts) checks the cumulative plan on a copy, including earlier trees, occupied slots and spent cards. [Viewer state](../shared/README.md) projects the draft for its owner. No payment, move, score or reveal is published yet.
+2. At commitment revalidate all plays, apply them on the original tree objects and publish costs and moves before revealing for trees. Resolving cards can no longer extend this batch. Discarding the draft instead passes directly to the enclosing continuation.
+3. Queue the remaining card choices ahead of the enclosing bonus. Start the last card automatically. Each chosen card gets its permanent draws, then its effect and bonus. Recheck conditional abilities at resolution time. A second Mole gets a fresh hand selection including newly drawn cards. Complete it before resuming the first.
+4. Preserve the queue and resolution IDs in snapshots. A third winter clears all outstanding work. Apply accumulated extra turns only after the entire queue finishes.
+
+Run `npm --prefix server run test:mole` for [batch regressions](../../server/src/game/testMole.ts). Check [both browser layouts](../development/automation.md) after changing the protocol.
+
 ## Printed abilities and scoring
 
 - [effectsEngine.ts](../../server/src/game/effectsEngine.ts) maps normalized card keys to typed effects and bonuses. Keep printed descriptions for display. Register passive abilities explicitly and resolve them through placement, triggers or scoring. Run `npm --prefix server run test:abilities` when updating cards.

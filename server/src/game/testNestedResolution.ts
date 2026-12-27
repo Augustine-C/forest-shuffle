@@ -34,7 +34,7 @@ assert.equal(mushroomGame.pendingAction?.kind, 'chooseCardEffectAndBonus');
 acceptAbilities(mushroomGame);
 assert.equal(mushroomGame.activePlayerIndex, 1);
 
-// Mole keeps its paid-play action alive while nested card abilities resolve.
+// A single committed card resolves automatically and returns to the original Mole.
 const moleGame = new GameState(2);
 moleGame.addPlayer('mole', 'socket-mole', 'Mole Tester', true);
 moleGame.addPlayer('other', 'socket-other', 'Other Tester');
@@ -52,9 +52,11 @@ moleGame.playCard('mole', 141, [30, 31], 1, 0, 'bottom');
 acceptAbilities(moleGame);
 assert.equal(moleGame.pendingAction?.kind, 'playPaidCards');
 moleGame.playPendingPaidCard('mole', 126, [32], 0, 0, 'top');
-acceptAbilities(moleGame);
 assert.equal(moleGame.pendingAction?.kind, 'playPaidCards');
-moleGame.resolvePendingAction('mole', [], true);
+moleGame.resolvePendingAction('mole', [], false, 'commit');
+assert.equal(moleGame.pendingAction?.kind, 'chooseCardEffectAndBonus');
+acceptAbilities(moleGame);
+assert.equal(moleGame.pendingAction, undefined);
 assert.equal(moleGame.activePlayerIndex, 0, 'the nested Jay extra turn must survive Mole resolution');
 
 // Water Vole places both saplings before their mushroom-triggered draws resolve.

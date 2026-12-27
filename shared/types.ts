@@ -117,7 +117,33 @@ export interface PendingFreeCardPlay {
     prompt: string;
 }
 
+export interface MolePlay {
+    cardId: number;
+    costCardIds: number[];
+    speciesIndex: number;
+    targetTreeIndex?: number;
+    targetSlot?: 'top' | 'bottom' | 'left' | 'right';
+    asSapling: boolean;
+    bonusActive: boolean;
+}
+
+export interface PendingMoleOrder {
+    kind: 'chooseMoleCard';
+    playerId: string;
+    optional: false;
+    prompt: string;
+    choices: {
+        id: string;
+        cardName: string;
+        treeIndex: number;
+        slot?: 'top' | 'bottom' | 'left' | 'right';
+        bonusActive: boolean;
+    }[];
+}
+
 export interface PendingPaidCardPlays {
+    /** Private to the acting player. Older saves may omit the draft. */
+    plans?: MolePlay[];
     kind: 'playPaidCards';
     playerId: string;
     optional: boolean;
@@ -202,6 +228,7 @@ export type PendingAction =
     | PendingClearingSelection
     | PendingFreeCardPlay
     | PendingPaidCardPlays
+    | PendingMoleOrder
     | PendingHandExchange
     | PendingSaplingSelection
     | PendingTakeAllMatching

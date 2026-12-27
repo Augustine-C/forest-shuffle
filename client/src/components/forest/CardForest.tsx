@@ -10,7 +10,7 @@ import './CardForest.css';
 
 type TableView = 'table' | 'overview' | number;
 
-export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, readOnly, navigation, winter }: ForestViewProps) {
+export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, plantLabel, readOnly, navigation, winter }: ForestViewProps) {
   const { t, language } = useI18n();
   const zh = language === 'zh-CN';
   const local = (name: string) => zh ? translateSpeciesName(name) : name;
@@ -207,7 +207,7 @@ export default function CardForest({ forest, selected, placement, available, onP
       </div>
     </div>
     {planting && !overview && <button className="new-tree-zone" disabled={!onPlant} onClick={onPlant}>
-      <HudIcon name="forest" />{zh ? '种植' : 'Plant'} {local(selected.species[0].name)}
+      <HudIcon name="forest" />{plantLabel ?? (zh ? '种植 ' : 'Plant ') + local(selected.species[0].name)}
     </button>}
   </section>;
 }

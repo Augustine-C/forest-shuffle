@@ -6,6 +6,7 @@ import FieldPanel from './FieldPanel';
 import CardDetails from './CardDetails';
 import { CardHelp } from './cardHelp';
 import AbilityChoice from './AbilityChoice';
+import MoleActions from './MoleActions';
 import { getCardArtwork } from './cardArtwork';
 import ForestBoard from './forest/ForestBoard';
 import { HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
@@ -116,6 +117,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const clearingPendingAction = myPendingAction?.kind === 'selectClearingCards' ? myPendingAction : undefined;
     const freePlayPendingAction = myPendingAction?.kind === 'playFreeCard' ? myPendingAction : undefined;
     const paidPlayPendingAction = myPendingAction?.kind === 'playPaidCards' ? myPendingAction : undefined;
+    const moleAction = myPendingAction?.kind === 'chooseMoleCard' ? myPendingAction : paidPlayPendingAction;
     const handExchangePendingAction = myPendingAction?.kind === 'exchangeHandForDeck' ? myPendingAction : undefined;
     const saplingPendingAction = myPendingAction?.kind === 'playSaplings' ? myPendingAction : undefined;
     const handSelectionPendingAction = handExchangePendingAction ?? saplingPendingAction;
@@ -375,7 +377,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         : { top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right' };
     const canConfirm = !locked && isMyTurn && hasEnoughPayment && !showPlacement && isViewingMyForest;
     const planting = selectedCard?.orientation === 'Tree';
-    const playLabel = freePlayPendingAction ? t('playFree')
+    const playLabel = paidPlayPendingAction ? t('moleAdd')
+        : freePlayPendingAction ? t('playFree')
         : effectiveCost ? t(planting ? 'plantPay' : 'playPay', { cost: effectiveCost })
         : planting ? (zh ? '确认种下' : 'Plant tree') : (zh ? '确认打出' : 'Play card');
     const canSwitchCard = !sapling && (showPlacement || insufficient || (!selectedPlacement && effectiveCost === 0));
@@ -480,14 +483,9 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 )}
             </div>
         )}
-        {isMyTurn && paidPlayPendingAction && !selectedCard && (
-            <div className="pending-action">
-                <strong>{zh ? '可继续出牌' : 'Play more cards'}</strong>
-                <span>{t('paidPlayHelp')}</span>
-                <button className="action-btn" onClick={() => handlePendingAction(true)}>
-                    {t('done')}
-                </button>
-            </div>
+        {isMyTurn && moleAction && !selectedCard && (
+            <MoleActions action={moleAction} player={myPlayer} choose={choiceId =>
+                send('resolve_pending_action', { roomCode, choiceId, decline: choiceId === undefined })} />
         )}
         {isMyTurn && handSelectionPendingAction && (
             <div className="pending-action">
@@ -543,13 +541,16 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         {isMyTurn && pendingAction && !myPendingAction && <span>{t('waitingPending')}</span>}
         {isMyTurn && selectedCard && isViewingMyForest && (sapling ? <>
             <strong>{zh ? '背面朝上免费种下，不算树种，也不触发能力' : 'Plant face down for free. No tree species or abilities.'}</strong>
-            <button className="action-btn primary" onClick={lesson ? resetCardSelection : handlePlayCard}>{lesson ? (zh ? '本课先选白桦' : 'Choose the birch instead') : zh ? '确认种树苗' : 'Plant sapling'}</button>
+            <button className="action-btn primary" onClick={lesson ? resetCardSelection : handlePlayCard}>
+                {lesson ? (zh ? '本课先选白桦' : 'Choose the birch instead')
+                    : paidPlayPendingAction ? t('moleSapling') : zh ? '确认种树苗' : 'Plant sapling'}
+            </button>
             <button className="action-btn" onClick={stepBack}>{zh ? '返回选牌' : 'Back to card'}</button>
         </> : <>
             {showPlacement ? <div className="slot-guide">
                 <strong>{openSlots.length ? (zh ? '选高亮位置，打出对应的半张牌' : 'Choose a highlighted spot to play that half')
                     : lesson ? (zh ? '本课先选高亮的白桦' : 'Select the highlighted birch for this lesson')
-                    : pendingAction ? (zh ? '没有合适的位置，请换一张牌' : 'No matching spot. Choose another card.')
+                    : freePlayPendingAction ? (zh ? '没有合适的位置，请换一张牌' : 'No matching spot. Choose another card.')
                     : !myPlayer.forest.length ? (zh ? '先种树，或把这张牌种成树苗' : 'Plant a tree first or use this card as a sapling')
                     : (zh ? '没有合适的位置，可改种树苗或换牌' : 'No matching spot. Plant a sapling or choose another card.')}</strong>
                 {detailed && (flat || unavailable) && openSlots.map(slot => {
@@ -563,6 +564,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                         {(detailed || !hasEnoughPayment) && <span>
                             {freePlayPendingAction?.suppressEffectsAndBonus
                                 ? zh ? '免费打出，不触发这张牌的效果或奖励' : 'Free play. This card’s effect and bonus won’t apply.'
+                                : paidPlayPendingAction && costCardIds.length && hasEnoughPayment ? t('molePayment')
                                 : paymentHint(effectiveCost, costCardIds.length, myPlayer.hand.length - 1, zh)}
                         </span>}
                         {matching && symbol && <span className="payment-bonus">
@@ -578,7 +580,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             {(selectedPlacement || costCardIds.length > 0) && <button className="action-btn" onClick={stepBack}>
                 <HudIcon name="back" />{costCardIds.length ? (zh ? '撤回 1 张' : 'Undo 1') : (zh ? '重选位置' : 'Change spot')}
             </button>}
-            {!pendingAction && !costCardIds.length && (!selectedPlacement || insufficient) && (!lesson || (lesson.chapter === 1 && showPlacement)) && <button className="action-btn" onClick={() => setSapling(true)}>{t('playSapling')}</button>}
+            {(!pendingAction || paidPlayPendingAction) && !costCardIds.length && (!selectedPlacement || insufficient) && (!lesson || (lesson.chapter === 1 && showPlacement)) && <button className="action-btn" onClick={() => setSapling(true)}>{t('playSapling')}</button>}
             <button className="action-btn subtle" onClick={resetCardSelection}>{t('cancelPlay')}</button>
         </>)}
     </>);
@@ -746,6 +748,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 placement={isViewingMyForest ? selectedPlacement : undefined}
                 available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side)} onPlace={handleSelectPlacement}
                 onPlant={canConfirm && !sapling ? handlePlayCard : undefined}
+                plantLabel={paidPlayPendingAction ? t('moleAddTree', { name: selectedName }) : undefined}
                 free={Boolean(freePlayPendingAction)} readOnly={!isViewingMyForest || !isMyTurn}
                 onFailed={() => setUnavailable(true)} />
         </section>

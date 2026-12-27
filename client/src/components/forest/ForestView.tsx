@@ -17,13 +17,14 @@ export interface ForestViewProps {
   available: (tree: PlacedTree, side: Slot) => boolean;
   onPlace: (index: number, side: Slot) => void;
   onPlant?: () => void;
+  plantLabel?: string;
   onFailed?: () => void;
   readOnly?: boolean;
   free?: boolean;
   practice?: boolean;
 }
 
-function ForestView({forest, selected, placement, available, onPlace, onPlant, onFailed, readOnly, free, practice, navigation, winter}: ForestViewProps) {
+function ForestView({forest, selected, placement, available, onPlace, onPlant, plantLabel, onFailed, readOnly, free, practice, navigation, winter}: ForestViewProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const label = (name: string) => zh ? translateSpeciesName(name) : name;
@@ -159,7 +160,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, o
     {choices && !choices.length && forest.length > 1 && <div className="glade-notice">{zh?'这棵树没有可放置的位置。':'No matching spot on this tree.'}</div>}
     <div className="markers">
       {planting && <button className="world-tag target" data-anchor={offset(plot(index,practice),[0,.8,1]).join(',')} disabled={!onPlant} onClick={onPlant}>
-        {onPlant?(zh?'在这里种植':'Plant here'):(zh?'选择手牌支付费用':'Select cards to pay')}
+        {onPlant ? plantLabel ?? (zh ? '在这里种植' : 'Plant here') : (zh ? '选择手牌支付费用' : 'Select cards to pay')}
       </button>}
       {choices && choices.map(side=>{
         const choice = selected!.species[half(side)];

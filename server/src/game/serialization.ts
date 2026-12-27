@@ -1,4 +1,5 @@
-import { GameState } from './gameState';
+import { previewMole } from './playPlan';
+import type { GameState } from './gameState';
 import { calculatePlayerScoreBreakdown } from './scoringEngine';
 import type { EnhancedCard } from './cards';
 
@@ -23,10 +24,21 @@ export function serializeGameState(game: GameState, viewerId: string) {
     ) : undefined;
     const myScoreBreakdown = finalBreakdowns?.[viewerId] ?? calculatePlayerScoreBreakdown(viewer, game);
 
+    let pendingAction = game.pendingAction;
+    let ownView = viewer;
+    if (pendingAction?.kind === 'playPaidCards') {
+        if (pendingAction.playerId === viewerId) {
+            ownView = previewMole(viewer, pendingAction.plans ?? [], game.turnNumber).preview;
+        } else {
+            const { kind, playerId, optional, prompt } = pendingAction;
+            pendingAction = { kind, playerId, optional, prompt };
+        }
+    }
+
     return {
         revision: game.revision,
         history: game.history,
-        players: Array.from(game.players.values()).map(player => ({
+        players: Array.from(game.players.values(), player => player === viewer ? ownView : player).map(player => ({
             id: player.id,
             name: player.name,
             isHost: player.isHost,
@@ -46,7 +58,7 @@ export function serializeGameState(game: GameState, viewerId: string) {
         turnNumber: game.turnNumber,
         startingPlayerId: game.startingPlayerId,
         includedDecks: game.includedDecks,
-        pendingAction: game.pendingAction,
+        pendingAction,
         finalBreakdowns,
         finalScores: finalBreakdowns ? Object.fromEntries(
             Object.entries(finalBreakdowns).map(([id, breakdown]) => [id, breakdown.total])

@@ -19,6 +19,12 @@
 
 Online sends carry the current revision and lock repeated submissions. A newer revision invalidates stale selections. Show the player what changed before they choose again. Lessons use `lesson.submit` locally. Keep both paths aligned with [engine resolution](../server/game.md).
 
+## Mole planning
+
+During `playPaidCards`, each `play_pending_paid_card` reserves a card, its payment and a position. The acting seat receives the remaining hand and a private forest preview, so later cards can attach to a planned tree. Both views use this same preview. Only the current unsubmitted selection is local.
+
+[MoleActions](../../client/src/components/MoleActions.tsx) shows the newest addition first. Send `resolve_pending_action` with `choiceId` set to `undo` or `commit` to remove that addition or play the full plan. Declining discards the plan and ends this Mole's selection. Once committed, choose the next card by its supplied ID during `chooseMoleCard`. Resolve its normal triggers and abilities before selecting again. After reconnecting, use the server's current plan or choices.
+
 ## Check a change
 
 Run `node scripts/testTurnFlow.mjs` for prompts and selection helpers. With two accounts, try a mixed draw, a split-card preview, a cancelled payment and reconnecting mid-choice. Check that the second player sees only [public information](../shared/README.md). Follow the [browser checks](README.md#browser-checks) for language and input coverage.

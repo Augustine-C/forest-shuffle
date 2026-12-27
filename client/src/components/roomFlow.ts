@@ -29,6 +29,10 @@ const roomMessages: Record<string, [string, string]> = {
   'The selected card cannot share this occupied slot': ['这里已有物种，请换一个高亮位置。', 'Spot taken. Choose another highlighted spot.'],
   'A player with 10 cards must play a card': ['手牌已满，请打出 1 张。', 'Hand full. Play a card.'],
   'Not your turn': ['还没轮到你，可以先查看手牌。', 'Wait for your turn. You can still inspect cards.'],
+  'Invalid Mole choice': ['请重新选择鼹鼠行动。', 'Choose a Mole action again.'],
+  'Choose a valid Mole plan action': ['请检查当前出牌计划，再选择操作。', 'Review the current plan and choose again.'],
+  'Choose a card to resolve': ['请选择下一张要结算的牌。', 'Choose the next card to resolve.'],
+  'That card is not available for resolution': ['这张牌无法结算，请从剩余卡牌中选择。', 'Choose one of the remaining cards to resolve.'],
   'Resolve the pending action first': ['请先完成当前选择。', 'Finish the current choice first.'],
 };
 

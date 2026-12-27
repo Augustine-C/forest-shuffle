@@ -4,7 +4,7 @@
   "description": "",
   "main": "dist/server/src/server.js",
   "scripts": {
-    "test": "npm run test:game && npm run test:integration && npm run test:validation && npm run test:scoring && npm run test:scoring-examples && npm run test:effects && npm run test:abilities && npm run test:nested && npm run test:placement && npm run test:clearing && npm run test:setup && npm run test:lessons && npm run test:multiplayer && npm run test:history && npm run test:persistence && npm run verify:data",
+    "test": "npm run test:game && npm run test:integration && npm run test:validation && npm run test:scoring && npm run test:scoring-examples && npm run test:effects && npm run test:abilities && npm run test:nested && npm run test:mole && npm run test:placement && npm run test:clearing && npm run test:setup && npm run test:lessons && npm run test:multiplayer && npm run test:history && npm run test:persistence && npm run verify:data",
     "test:game": "ts-node src/game/testGameState.ts",
     "test:integration": "ts-node src/game/testIntegration.ts",
     "test:validation": "ts-node src/game/testValidation.ts",
@@ -12,6 +12,7 @@
     "test:scoring-examples": "ts-node src/game/testScoringExamples.ts",
     "test:abilities": "ts-node src/game/testEffectCoverage.ts",
     "test:effects": "ts-node src/game/testEffects.ts",
+    "test:mole": "ts-node src/game/testMole.ts",
     "test:nested": "ts-node src/game/testNestedResolution.ts",
     "test:placement": "ts-node src/game/testPlacement.ts",
     "test:clearing": "ts-node src/game/testClearing.ts",
