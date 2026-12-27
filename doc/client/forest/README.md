@@ -17,6 +17,16 @@ In 3D, **Map** or M opens the searchable map. **Overview** fits the grove above 
 
 Each plot shows its four directions and physical vacancy count. The count opens the full list, including shared positions. Gold spots use the same `available` callback as ground and card views, including legal stacking and practice replacements. `onPlace` updates the [turn draft](../turns.md#draft-and-submit) or plays immediately in practice. Payment and confirmation stay in the dock. The planting preview adds a separate plot without changing committed totals. Practice uses its own plant button. The map stays unavailable during planting.
 
+## Drag a hand card
+
+[Card](../../../client/src/components/Card.tsx) captures the primary pointer on playable hand cards. Moving more than 9 CSS pixels starts [a drag](../../../client/src/components/forest/usePlayDrag.tsx) and cancels inspection. A stationary hold still opens details. Native image drag remains disabled. Tap and keyboard placement are independent alternatives.
+
+The [overlay](../../../client/src/components/forest/DragOverlay.tsx) tracks the pointer outside the scene. Enabled gold targets expose their direction in `data-drop` and the zero-based plot in `data-tree` on the target or its parent. Edge scrolling moves the card table vertically and the overview strip horizontally. Trees use a separate planting area. Hit-test again on release because the camera or scroll position can change during the gesture.
+
+A drag previews legal directions without changing the [turn draft](../turns.md#draft-and-submit). Recheck the card and position on release. A valid drop updates the current tree so leaving overview or switching views keeps the destination in sight. In a game the player still pays and confirms. Practice applies the play immediately. Escape, pointer cancellation, focus loss, an invalid destination or a new game snapshot discards the gesture.
+
+## Scene implementation
+
 For 3D, follow the figures from [composition.ts](../../../client/src/components/forest/composition.ts) into the [renderer](renderer.md). Opening a panel should preserve actor identity and camera position. The standalone guide uses the same models with its own camera and controls. When WebGL or a model fails, the guide and gallery show a portrait from the species artwork alongside the error.
 
 ## Verify changes

@@ -23,6 +23,7 @@ At game end, expand your score breakdown to review points. Open **Results** from
 | Zoom | Pinch, scroll, or press + or − |
 | Reset the camera | Use the circular arrow |
 | See the whole forest in 3D | Select **Overview**. Rotate or zoom, reset to fit, then tap a number to visit that tree. Select **Overview** again or press Esc to return |
+| Drag a hand card | Drag a split card onto a gold spot in 3D, the overview strip or the card table. The direction selects the species. Drag a tree to **Plant here**. Release elsewhere or press Esc to cancel. Practice places the card immediately. Games still require confirmation |
 | Play from the 3D overview | Swipe through the numbered trees. Tap an empty count to see every resident by direction. Select a hand card and choose a gold spot. Pay and confirm in a game. In practice the card takes effect immediately |
 | Find a tree or resident | Select **Map** or press M to open the searchable forest map. Use ←/→ to visit adjacent trees at ground level |
 | Show species names | Toggle the tag icon next to the viewpoint selector |

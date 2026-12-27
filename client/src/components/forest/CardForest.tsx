@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { matchesSpecies, speciesLabel } from '../../data/species';
 import { useI18n } from '../../i18n';
 import Card from '../Card';
@@ -10,11 +10,16 @@ import './CardForest.css';
 
 type TableView = 'table' | 'overview' | number;
 
-export default function CardForest({ forest, selected, placement, available, onPlace, onPlant, plantLabel, readOnly, navigation, winter }: ForestViewProps) {
+export default function CardForest({ forest, selected: draft, dragging, focusOnDrop, placement, available, onPlace, onPlant, plantLabel, readOnly, navigation, winter }: ForestViewProps) {
+  const selected = dragging ?? draft;
   const { t, language } = useI18n();
   const zh = language === 'zh-CN';
   const local = (name: string) => speciesLabel(name, zh);
   const [view, setView] = useState<TableView>('table');
+  useImperativeHandle(focusOnDrop, () => (index: number) => {
+    navigation?.visit(index);
+    if (typeof view === 'number') setView(index);
+  }, [navigation, view]);
   const [manual, setManual] = useState<number>();
   const [query, setQuery] = useState('');
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -46,16 +51,17 @@ export default function CardForest({ forest, selected, placement, available, onP
       }
     });
   }, [forest]);
-  const [lastSelection, setLastSelection] = useState(selected?.cardId);
-  if (lastSelection !== selected?.cardId) {
-    setLastSelection(selected?.cardId);
-    if (selected?.isSplitCard && typeof view === 'number' && forest[view] &&
+  const [lastSelection, setLastSelection] = useState(draft?.cardId);
+  if (lastSelection !== draft?.cardId) {
+    setLastSelection(draft?.cardId);
+    if (draft?.isSplitCard && typeof view === 'number' && forest[view] &&
         !slots.some(side => available(forest[view], side))) setView('table');
   }
   const places = selected?.isSplitCard && !readOnly
     ? forest.flatMap((tree, i) => slots.some(side => available(tree, side)) ? [i] : []) : [];
   const overview = view === 'overview' && forest.length > 0;
-  const focus = typeof view === 'number' && forest[view] ? view : undefined;
+  // An incompatible close-up temporarily exposes the other trees until release.
+  const focus = typeof view === 'number' && forest[view] && (!dragging || places.includes(view)) ? view : undefined;
   const planting = selected?.orientation === 'Tree' && !readOnly;
 
   useLayoutEffect(() => {
@@ -131,7 +137,8 @@ export default function CardForest({ forest, selected, placement, available, onP
   } as CSSProperties;
   const current = focus ?? navigation?.tree ?? 0;
   const next = places.find(i => i > current) ?? places[0];
-  const selectedId = selected?.cardId;
+  // Lifting or returning a card must not scroll away from the visible plots.
+  const selectedId = draft?.cardId;
   const target = placement?.treeIndex ?? current;
   useLayoutEffect(() => {
     if (overview || !size.height) return;
@@ -213,7 +220,7 @@ export default function CardForest({ forest, selected, placement, available, onP
                     <Card card={item.card} slot={slot} preview />
                   </div>)}
                   {items.length > 1 && <span className="shared-slot-count">×{items.length}</span>}
-                  {open && <button className="hud-place" aria-pressed={chosen} aria-label={local(name) + ' · ' + (i + 1)}
+                  {open && <button className="hud-place" data-drop={slot} aria-pressed={chosen} aria-label={local(name) + ' · ' + (i + 1)}
                     onClick={() => {
                       if (overview) changeView(i);
                       else navigation?.visit(i);

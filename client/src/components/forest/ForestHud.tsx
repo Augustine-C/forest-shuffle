@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEv
 import type { EnhancedCard } from '../../../../shared/types';
 import { useI18n } from '../../i18n';
 import Card from '../Card';
+import type { LiftCard } from './usePlayDrag';
 import './ForestHud.css';
 
 const icons = {
@@ -62,6 +63,7 @@ type HandProps = {
   payments?: number[];
   speciesIndex?: number;
   onPick?: (card: EnhancedCard) => void;
+  onLift?: LiftCard;
   canPick?: (card: EnhancedCard) => boolean;
   busy?: boolean;
   matches?: number[];
@@ -102,7 +104,7 @@ function navigateCards(event: ReactKeyboardEvent<HTMLElement>) {
   next?.focus();
 }
 
-export function HandDock({ cards, selected, payments, speciesIndex, onPick, canPick, busy, matches, goal, mode, onMode, controls, actions, trays }: HandProps) {
+export function HandDock({ cards, selected, payments, speciesIndex, onPick, onLift, canPick, busy, matches, goal, mode, onMode, controls, actions, trays }: HandProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const count = cards.length;
@@ -177,6 +179,7 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, canP
           '--angle': side * 8 + 'deg', '--rise': (1 - side * side) * 11 + 'px',
         } as CSSProperties}>
           <Card card={item} preview isSelected={chosen} isCostSelected={paid}
+            onLift={onPick && !blocked ? onLift : undefined}
             selectedSpeciesIndex={chosen ? speciesIndex : undefined}
             onClick={onPick && !blocked ? () => onPick(item) : undefined} />
           {goal === item.cardId && !selected && <span className="lesson-goal">{zh ? '选我' : 'Pick'}</span>}

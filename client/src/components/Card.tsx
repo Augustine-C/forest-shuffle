@@ -21,6 +21,7 @@ interface CardProps {
     isCostSelected?: boolean;
     selectedSpeciesIndex?: number;
     onClick?: () => void;
+    onLift?: (card: EnhancedCard, event: React.PointerEvent<HTMLDivElement>) => void;
     preview?: boolean;
     slot?: Slot;
 }
@@ -146,7 +147,7 @@ function TooltipPortal({ slot, species, cardId, deck, anchorRect, artwork, onMou
     );
 }
 
-export default function Card({ card, isSelected, isCostSelected, selectedSpeciesIndex, onClick, slot, preview }: CardProps) {
+export default function Card({ card, isSelected, isCostSelected, selectedSpeciesIndex, onClick, onLift, slot, preview }: CardProps) {
     const { language, t } = useI18n();
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
@@ -159,7 +160,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
         cardRef.current?.focus({ preventScroll: true });
         setReading(slot ? half(slot) : index);
     };
-    const press = useRef<{ x: number; y: number } | null>(null);
+    const press = useRef<{ x: number; y: number; id: number } | null>(null);
     const suppressTap = useRef(false);
     const descriptionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const descriptionLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -244,6 +245,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
         <div
             className={classNames}
             data-card-id={card.cardId}
+            data-liftable={onLift ? true : undefined}
             aria-keyshortcuts={preview ? 'i' : undefined}
             aria-description={preview && onClick ? inspectHint : undefined}
             aria-haspopup={preview && !onClick ? 'dialog' : undefined}
@@ -259,14 +261,26 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
             } : undefined}
             onPointerDown={event => {
                 suppressTap.current = false;
-                if (event.pointerType === 'mouse') clearDescriptionTimer();
+                if (event.pointerType === 'mouse') {
+                    clearDescriptionTimer();
+                    hideDescription();
+                }
+                if (onLift && event.button === 0 && event.isPrimary) {
+                    press.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                }
             }}
             onPointerMove={event => {
                 const start = press.current;
-                if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) {
+                if (start?.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) {
+                    const canLift = !suppressTap.current && (event.buttons & 1);
                     suppressTap.current = true;
                     endPress();
+                    if (canLift) onLift?.(card, event);
                 }
+            }}
+            onLostPointerCapture={event => {
+                if (event.target === event.currentTarget) endPress();
             }}
             onPointerUp={endPress}
             onPointerCancel={endPress}
@@ -313,7 +327,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                         }}
                         onPointerDown={event => {
                             if (!preview || event.pointerType === 'mouse' || !event.isPrimary) return;
-                            press.current = { x: event.clientX, y: event.clientY };
+                            press.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
                             describe(idx, event.currentTarget, true);
                         }}
                     >

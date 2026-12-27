@@ -3,6 +3,7 @@ import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 import { cardCatalog } from '../../data/cardCatalog';
 import { LanguageSwitcher, useI18n } from '../../i18n';
 import ForestBoard from './ForestBoard';
+import { usePlayDrag } from './usePlayDrag';
 import { HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './ForestHud';
 import { half, matchesSide, slots, type Slot } from './composition';
 
@@ -45,20 +46,23 @@ export default function Practice({ preview, onExit }: { preview: boolean; onExit
   const [failed, setFailed] = useState(false);
   const [flat, setFlat] = useState(cardsFirst);
   const [mode, setMode] = useState<HandMode>(initialHand);
-  const finish = () => {
-    setCards(cards.filter(item => item !== selected));
+  const drag = usePlayDrag(cards);
+  const previewCard = drag.card ?? selected;
+  const finish = (played: EnhancedCard) => {
+    setCards(cards.filter(item => item !== played));
     select(undefined);
   };
-  const add = (index: number, side: Slot) => {
-    if (!selected || !matchesSide(selected, side)) return;
+  const add = (index: number, side: Slot, played = selected) => {
+    if (!played || !forest[index] || !matchesSide(played, side)) return;
+    if (drag.card) drag.focus.current?.(index);
     setForest(forest.map((tree, i) => i === index
-      ? { ...tree, [side]: [{ card: selected, speciesIndex: half(side) }] } : tree));
-    finish();
+      ? { ...tree, [side]: [{ card: played, speciesIndex: half(side) }] } : tree));
+    finish(played);
   };
-  const plant = () => {
-    if (selected?.orientation !== 'Tree') return;
-    setForest([...forest, { tree: selected, isShrub: selected.species[0].speciesData.tags.includes('Shrub') }]);
-    finish();
+  const plant = (played = selected) => {
+    if (played?.orientation !== 'Tree') return;
+    setForest([...forest, { tree: played, isShrub: played.species[0].speciesData.tags.includes('Shrub') }]);
+    finish(played);
   };
   const reset = () => {
     select(undefined);
@@ -88,18 +92,21 @@ export default function Practice({ preview, onExit }: { preview: boolean; onExit
           <div className="hud-popover">
             <strong>{zh ? '自由放置' : 'Free play'}</strong>
             <p>{zh ? '点「全景」查看每棵树的居民和空位。选手牌后点金色位置放置，点编号进入林间。「地图」可按物种找树。双击模型查看特写。按 H 隐藏或显示界面。' : 'Choose Overview to see each tree’s residents and empty spots. Pick a card and tap a gold spot to play. Tap a number to visit that tree. Search Map for a resident. Double-click for a close-up. Press H to hide or show the controls.'}</p>
-            <p>{zh ? '选择手牌，然后在森林里种树或放置物种。可以替换已有物种。练习不计费用或得分。'
-              : 'Pick a card, then plant a tree or place a species in the forest. You can replace a species at any spot. No costs or scoring.'}</p>
+            <p>{zh ? '也可以直接拖动手牌到金色位置或种植区，松手放置。可以替换已有物种。练习不计费用或得分。'
+              : 'You can also drag a hand card to a gold spot or the planting area. You can replace a species at any spot. No costs or scoring.'}</p>
             <LanguageSwitcher />
           </div>
         </details>
       </div>
     </HudHeader>
     <section className="hud-scene">
-      <ForestBoard flat={failed || flat} forest={forest} selected={selected} available={(_, side) => !!selected && matchesSide(selected, side)}
-        practice free onPlace={add} onPlant={plant} onFailed={() => setFailed(true)} />
+      <ForestBoard flat={failed || flat} forest={forest} selected={selected}
+        focusOnDrop={drag.focus} dragging={drag.card?.isSplitCard ? drag.card : undefined}
+        available={(_, side) => !!previewCard && matchesSide(previewCard, side)}
+        practice free onPlace={(i, side) => add(i, side)} onPlant={() => plant()} onFailed={() => setFailed(true)} />
     </section>
-    <HandDock cards={cards.slice(0, 7)} selected={selected} mode={mode} onMode={setMode}
+    {drag.overlay((item, spot) => spot ? add(spot.treeIndex, spot.slot, item) : plant(item), true)}
+    <HandDock onLift={drag.start} cards={cards.slice(0, 7)} selected={selected} mode={mode} onMode={setMode}
       onPick={item => select(item === selected ? undefined : item)}
       controls={cards.length > 7 && <button className="hud-accent" onClick={next}>
         <HudIcon name="next" />{zh ? '换一手' : 'Next hand'}

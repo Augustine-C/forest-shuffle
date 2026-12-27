@@ -2,7 +2,7 @@ import { getCardArtwork } from '../cardArtwork';
 import ForestMap from './ForestMap';
 import OverviewPlots from './OverviewPlots';
 import { InspectionArt } from '../CardDetails';
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 import { translateCardText, speciesLabel } from '../../data/cardTranslations.zh-CN';
 import { useI18n } from '../../i18n';
@@ -15,6 +15,8 @@ export interface ForestViewProps {
   navigation?: Navigation;
   winter?: number;
   selected?: EnhancedCard;
+  dragging?: EnhancedCard;
+  focusOnDrop?: React.Ref<(index: number) => void>;
   placement?: { treeIndex: number; slot: Slot } | null;
   available: (tree: PlacedTree, side: Slot) => boolean;
   onPlace: (index: number, side: Slot, pointerTime?: number) => void;
@@ -26,7 +28,8 @@ export interface ForestViewProps {
   practice?: boolean;
 }
 
-function ForestView({forest, selected, placement, available, onPlace, onPlant, plantLabel, onFailed, readOnly, free, practice, navigation, winter}: ForestViewProps) {
+function ForestView({forest, selected: draft, dragging, focusOnDrop, placement, available, onPlace, onPlant, plantLabel, onFailed, readOnly, free, practice, navigation, winter}: ForestViewProps) {
+  const selected = dragging ?? draft;
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const label = (name: string) => speciesLabel(name, zh);
@@ -34,12 +37,13 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
   const mapTrigger = useRef<HTMLButtonElement>(null);
   const overviewRow = useRef<HTMLDivElement>(null);
   const overviewTrigger = useRef<HTMLButtonElement>(null);
+  const open = (tree: PlacedTree) => slots.some(side => available(tree, side));
   const [focus, setFocus] = useState(() => {
     const initial = placement?.treeIndex ?? navigation?.tree ?? 0;
-    const open = (tree: PlacedTree) => slots.some(side => available(tree, side));
     if (selected?.isSplitCard && forest[initial] && !open(forest[initial])) return Math.max(0, forest.findIndex(open));
     return initial;
   });
+  useImperativeHandle(focusOnDrop, () => setFocus, []);
   const [detail, setDetail] = useState<string>();
   const [localMode,setLocalMode] = useState<Exclude<ViewMode,'close'>>('forest');
   const mode = navigation?.mode ?? localMode;
@@ -72,11 +76,16 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
     setCard(selected?.cardId);
     inspect();
     setMap(false);
-    const eligible = selected?.isSplitCard && ((tree:PlacedTree)=>slots.some(s=>available(tree,s)));
-    if (eligible && forest.length && (!forest[focus] || !eligible(forest[focus]))) setFocus(Math.max(0,forest.findIndex(eligible)));
+    if (selected?.isSplitCard && !dragging && forest.length && (!forest[focus] || !open(forest[focus]))) {
+      const next = forest.findIndex(open);
+      if (next >= 0) setFocus(next);
+    }
   }
-  const current = Math.min(Math.max(0,forest.length-1),focus);
-  useLayoutEffect(() => visit?.(current), [current, visit]);
+  // Preview an available destination without changing the bookmark on cancellation.
+  const at = Math.min(Math.max(0, forest.length - 1), focus);
+  const candidate = dragging && !overview && forest[at] && !open(forest[at]) ? forest.findIndex(open) : -1;
+  const current = candidate < 0 ? at : candidate;
+  useLayoutEffect(() => visit?.(at), [at, visit]);
   const index = planting ? forest.length : current;
   const tree = forest[index];
   // Browsing other plots must not move or hide a pending payment preview.
@@ -195,7 +204,8 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
     {overview && <div className="overview-summary" role="status">
       <strong>{zh ? `${forest.length} 棵树 · ${residents} 个居民`
         : `${forest.length} ${forest.length === 1 ? 'tree' : 'trees'} · ${residents} ${residents === 1 ? 'resident' : 'residents'}`}</strong>
-      <span>{selected?.isSplitCard
+      <span>{dragging ? (zh ? '拖到下方金色位置' : 'Drop on a gold spot below')
+        : selected?.isSplitCard
         ? zh ? '点树定位 · 点金色位置选位' : 'Find a tree · Pick a gold spot'
         : planting ? title : zh ? '点树进入林间' : 'Pick a tree to visit'}</span>
     </div>}
@@ -240,7 +250,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
         const anchor = preview
           ? offset(preview.at, [0, heightOf(preview) + .12, 0])
           : offset(plot(index,practice),[...anchors[side]]);
-        return <button key={side} className={'world-tag target'+(chosen?' chosen':'')} data-slot={side}
+        return <button key={side} className={'world-tag target'+(chosen?' chosen':'')} data-slot={side} data-tree={index} data-drop={side}
           data-anchor={anchor.join(',')} aria-pressed={chosen} onClick={()=>onPlace(index,side)}>
           <small>{chosen?'✓':'+'} {directions[side]} {!free && ' · '+t('cost')+' '+choice.speciesData.cost}</small>
           {label(choice.name)}

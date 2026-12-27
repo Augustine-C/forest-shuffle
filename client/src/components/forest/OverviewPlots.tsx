@@ -95,7 +95,7 @@ export default function OverviewPlots({
             const description = [heading, directions[side], current, candidate && action + ' ' + name(candidate.name), cost]
               .filter(Boolean).join(' · ');
             return <button className="overview-slot" key={side} data-slot={side} data-filled={occupied}
-              disabled={!candidate} title={description} aria-label={description} aria-pressed={candidate && chosen}
+              data-drop={candidate && side} disabled={!candidate} title={description} aria-label={description} aria-pressed={candidate && chosen}
               onClick={event => onPlace(i, side, event.detail ? event.timeStamp : undefined)}>
               <b>{chosen ? '✓' : arrows[side]}</b>
               <span>{candidate ? name(candidate.name) : current}

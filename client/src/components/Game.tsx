@@ -9,6 +9,7 @@ import AbilityChoice from './AbilityChoice';
 import MoleActions from './MoleActions';
 import { getCardArtwork } from './cardArtwork';
 import ForestBoard from './forest/ForestBoard';
+import { usePlayDrag } from './forest/usePlayDrag';
 import { HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
 import { slots, half, matchesSide, type Slot as ForestSlot } from './forest/composition';
 import type {
@@ -225,6 +226,15 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         return () => window.removeEventListener('keydown', onKey);
     }, []);
 
+    const previewPlay = (card: EnhancedCard, placement: SelectedPlacement | null = null, time?: number) => {
+        setViewedForestPlayerId(playerId);
+        setSelectedCardId(card.cardId);
+        setSelectedSpeciesIndex(placement ? half(placement.slot) : 0);
+        setSelectedPlacement(placement);
+        setCostCardIds([]);
+        setConfirmationGuard(time);
+    };
+
     const handleCardClick = (card: EnhancedCard) => {
         if (!isMyTurn || locked) return;
         setClearingCardIds([]);
@@ -246,11 +256,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             if (!sapling && !hasEnoughPayment) setCostCardIds(prev => [...prev, card.cardId]);
         } else {
             // Until a slot is chosen, another card replaces the preview without paying.
-            setViewedForestPlayerId(playerId);
-            setSelectedCardId(card.cardId);
-            setSelectedSpeciesIndex(0);
-            setSelectedPlacement(null);
-            setCostCardIds([]);
+            previewPlay(card);
         }
     };
 
@@ -356,6 +362,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         handSelectionPendingAction || freePlayPendingAction || paidPlayPendingAction || !gameState.pendingAction
     );
 
+    const drag = usePlayDrag(canClickHand && !handSelectionPendingAction && !sapling ? gameState : undefined);
+
     if (!myPlayer) return <div>{language === 'zh-CN' ? '错误：游戏状态中找不到该玩家' : 'Error: Player not found in game state'}</div>;
 
     const scoreDetails = (scoreBreakdown: SerializedGameState['myScoreBreakdown'], total: number) => <>
@@ -416,6 +424,20 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         if (!freePlayPendingAction) return true;
         if (!card.isSplitCard) return eligibleSpecies(card.species[0], freePlayPendingAction);
         return myPlayer.forest.some(tree => slots.some(slot => canPlaceInSlot(tree, slot, card)));
+    };
+    // While paying, other hand cards are payment choices, never new plays.
+    const canDrag = canClickHand && !handSelectionPendingAction && !sapling && (!selectedCard || canSwitchCard);
+    const noSpot = drag.card?.isSplitCard && !myPlayer.forest.some(tree =>
+        slots.some(side => canPlaceInSlot(tree, side, drag.card)));
+    const drop = (card: EnhancedCard, placement: SelectedPlacement | undefined, time: number) => {
+        if (!canDrag || !canPick(card) || !myPlayer.hand.includes(card)) return;
+        if (placement) {
+            const tree = myPlayer.forest[placement.treeIndex];
+            if (!tree || !canPlaceInSlot(tree, placement.slot, card)) return;
+            drag.focus.current?.(placement.treeIndex);
+        } else if (card.orientation !== 'Tree') return;
+        setClearingCardIds([]);
+        previewPlay(card, placement, time);
     };
     const freeCards = freePlayPendingAction && !selectedCard ? myPlayer.hand.filter(canPick).map(card => card.cardId) : undefined;
     const freeChoice = !!freeCards?.length;
@@ -793,15 +815,18 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             : <TurnFeedback state={gameState} playerId={myPlayer.id} />}
         <section className="hud-scene">
             <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
+                focusOnDrop={drag.focus} dragging={drag.card?.isSplitCard ? drag.card : undefined}
                 selected={isViewingMyForest && !sapling ? selectedCard : undefined}
-                placement={isViewingMyForest ? selectedPlacement : undefined}
-                available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side)} onPlace={handleSelectPlacement}
-                onPlant={canConfirm && !sapling ? handlePlayCard : undefined}
+                placement={isViewingMyForest && !drag.card ? selectedPlacement : undefined}
+                available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side, drag.card)} onPlace={handleSelectPlacement}
+                onPlant={canConfirm && !sapling && confirmationGuard === undefined ? handlePlayCard : undefined}
                 plantLabel={paidPlayPendingAction ? t('moleAddTree', { name: selectedName }) : undefined}
                 free={Boolean(freePlayPendingAction)} readOnly={locked || !isViewingMyForest || !isMyTurn}
                 onFailed={() => setUnavailable(true)} />
         </section>
-        <HandDock cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
+        {drag.overlay(drop, !!freePlayPendingAction, noSpot)}
+        <HandDock onLift={canDrag ? drag.start : undefined}
+            cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
             goal={lesson?.goal}
             matches={enoughMatches && allMatch && !hasEnoughPayment ? matching : freeCards}
             speciesIndex={showPlacement || sapling ? undefined : selectedSpeciesIndex}

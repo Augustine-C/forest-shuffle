@@ -12,9 +12,9 @@ export function turnHint(handSize: number, clearingSize: number, zh: boolean) {
   const limit = handSize === 9 ? (zh ? '手牌 9/10 · ' : 'Hand 9/10 · ') : '';
   if (zh) {
     const source = clearingSize ? '牌库或空地' : '牌库';
-    return limit + (handSize ? '打出 1 张手牌，或' : '') + '从' + source + '抽 ' + count + ' 张';
+    return limit + (handSize ? '点选或拖动 1 张手牌，或' : '') + '从' + source + '抽 ' + count + ' 张';
   }
-  return limit + (handSize ? 'Play one card or draw ' : 'Draw ') + count + ' from the ' + (clearingSize ? 'deck or clearing' : 'deck');
+  return limit + (handSize ? 'Tap or drag a card to play, or draw ' : 'Draw ') + count + ' from the ' + (clearingSize ? 'deck or clearing' : 'deck');
 }
 
 export function bonusPayments(hand: EnhancedCard[], selected: EnhancedCard, side: number) {
