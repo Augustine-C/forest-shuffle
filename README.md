@@ -41,7 +41,7 @@ Choose **Field guide** from a model's details or open [the guide directly](http:
 
 Playing, building and testing the game require only the files in ordinary Git. The client ships with 188 painted GLBs (94 full and 94 lightweight), 14 map images and the corresponding habitat data. To skip downloading the Blender sources when Git LFS is installed, prefix your clone command with `GIT_LFS_SKIP_SMUDGE=1`.
 
-Each species has an editable source in [assets/atelier](assets/atelier). The `trees/` directory includes shrubs and the sapling, `plants/` includes fungi, and `animals/` includes insects. Git LFS tracks these files, PSD, EXR and HDR files, and any source textures under `assets/textures/`. The archived sources under `assets/blender/` are excluded from exports and builds.
+Each species has an editable source in [assets/atelier](assets/atelier). The `trees/` directory includes shrubs and the sapling, `plants/` includes fungi, and `animals/` includes insects. Git LFS tracks these files, PSD, EXR and HDR files, and any source textures under `assets/textures/`.
 
 ### Practice forest and model export
 
