@@ -203,10 +203,10 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       frameView();
       if (!view.overview && home) {
         yaw = home.yaw;
-        if (!moved && home.aspect === camera.aspect) ({ pitch, radius } = home);
+        if (home.index === view.index && home.mode === view.mode && home.aspect === camera.aspect) ({ pitch, radius } = home);
         home = undefined;
       }
-    } else if (moved || !initialized) {
+    } else if ((moved && !view.overview) || !initialized) {
       if (old.mode!=='close' && view.mode==='close') prior = {yaw,pitch,radius,aim:aim.clone()};
       if (old.mode==='close' && view.mode!=='close' && prior && old.index===view.index) {
         ({yaw,pitch,radius} = prior);

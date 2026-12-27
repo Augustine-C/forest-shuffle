@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 const load = createRequire(import.meta.url);
@@ -16,7 +16,7 @@ test.use({
 });
 test.describe.configure({ timeout: process.env.CI ? 240_000 : 90_000 });
 
-test('the map and 3D overview navigate the same forest without playing a card', async ({
+test('the map and overview preserve navigation and allow direct practice placement', async ({
   page, hasTouch,
 }, testInfo) => {
   const activate = (button: Locator) => hasTouch ? button.tap() : button.click();
@@ -44,6 +44,12 @@ test('the map and 3D overview navigate the same forest without playing a card', 
   await expect(page.locator('.glade')).toHaveAttribute('data-overview', 'true');
   await expect(page.locator('.overview-summary')).toContainText('5 trees · 11 residents');
   await expect(markers).toHaveCount(5);
+  await expect(page.locator('.overview-slot')).toHaveCount(20);
+  const deer = page.locator('.overview-plot[data-tree="0"] .overview-slot[data-slot="left"]');
+  await expect(deer).toHaveAccessibleName(/Red Deer/);
+  await expect(deer).toBeDisabled();
+  const empty = page.locator('.overview-plot[data-tree="1"] .overview-slot[data-slot="left"]');
+  await expect(empty).toHaveAccessibleName(/Empty/);
   // Reject ground-level markers clamped against the screen edge and centers hidden by the HUD.
   await expect.poll(() => markers.evaluateAll(buttons => buttons.filter(button => {
     const box = button.getBoundingClientRect();
@@ -70,11 +76,40 @@ test('the map and 3D overview navigate the same forest without playing a card', 
   await expect(markers).toHaveCount(0);
   await expect(split).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.world-tag.target')).toHaveCount(2);
+
+  await activate(split);
+  await activate(overview);
+  await activate(split);
+  await expect(empty).toHaveAccessibleName(/European Hare/);
+  await expect(empty).toBeEnabled();
+  await expect(page.locator('.overview-slot[data-slot="top"]:enabled')).toHaveCount(0);
+  if (hasTouch) {
+    await expect(empty).toBeInViewport({ ratio: .95 });
+    await activate(page.getByRole('button', { name: 'Previous plots' }));
+    await expect(deer).toBeInViewport({ ratio: .95 });
+    await activate(page.getByRole('button', { name: 'Next plots' }));
+    await expect(empty).toBeInViewport({ ratio: .95 });
+  }
+  await activate(empty);
+  await expect(overview).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.overview-summary')).toContainText('5 trees · 12 residents');
+  await expect(empty).toHaveAccessibleName(/European Hare/);
+  await expect(empty).toBeDisabled();
+  await expect(split).toHaveCount(0);
+
+  if (hasTouch) {
+    await page.setViewportSize({ width: 721, height: 390 });
+    await activate(page.locator('.my-hand').getByRole('button', { name: 'Beech', exact: true }));
+    await expect(page.locator('.overview-new')).toBeInViewport();
+    await expect(page.locator('.overview-marker:visible')).toHaveCount(5, { timeout: 15_000 });
+    await expect(page.locator('.overview-summary')).toContainText('5 trees');
+    await activate(page.getByRole('button', { name: 'Plant here' }));
+    await expect(page.locator('.overview-plot[data-tree="5"]')).toBeInViewport();
+    await expect(page.locator('.overview-summary')).toContainText('6 trees');
+  }
 });
 
-test('long tree names leave the landscape controls usable during a split play', async ({
-  page, server, hasTouch,
-}) => {
+async function createRoom(page: Page) {
   const game = new GameState(2);
   const memberships = new Map<string, string>();
   for (const name of ['Hazel', 'Rowan']) {
@@ -88,12 +123,23 @@ test('long tree names leave the landscape controls usable during a split play', 
   game.startingPlayerId = 'Rowan';
   const player = game.players.get('Rowan')!;
   player.hand = [72, 35, 24, 45].map(id => createEnhancedCard(id)!);
+  game.deck = [23, 25, 26, 27].map(id => createEnhancedCard(id)!);
+  const now = new Date().toISOString();
+  return {
+    roomCode: 'GROV', status: 'PLAYING' as const, game, memberships, createdAt: now, updatedAt: now,
+  };
+}
+
+test('long tree names leave the landscape controls usable during a split play', async ({
+  page, server, hasTouch,
+}) => {
+  const room = await createRoom(page);
+  const player = room.game.players.get('Rowan')!;
   player.forest = [56, ...Array.from({ length: 18 }, (_, i) => i + 1)]
     .map(id => ({ tree: createEnhancedCard(id)! }));
-  const now = new Date().toISOString();
-  server.persistence.saveGame({
-    roomCode: 'GROV', status: 'PLAYING', game, memberships, createdAt: now, updatedAt: now,
-  });
+  player.forest[0].left = [70, 71].map(id => ({ card: createEnhancedCard(id)!, speciesIndex: 0 }));
+  player.forest[0].right = [{ card: createEnhancedCard(76)!, speciesIndex: 1 }];
+  server.persistence.saveGame(room);
   await page.setViewportSize(hasTouch ? { width: 721, height: 390 } : { width: 851, height: 410 });
   await page.goto('/');
   await page.getByRole('button', { name: /^GROV/ }).click();
@@ -105,10 +151,78 @@ test('long tree names leave the landscape controls usable during a split play', 
   const tools = (await page.locator('.glade-tools').boundingBox())!;
   const nav = (await page.locator('.tree-nav').boundingBox())!;
   expect(nav.x - tools.x - tools.width).toBeGreaterThanOrEqual(4);
-  await page.getByRole('button', { name: '3D overview' }).click();
+  const overview = page.getByRole('button', { name: '3D overview' });
+  await overview.click();
   await expect(page.locator('.overview-marker:visible')).toHaveCount(19, { timeout: 15_000 });
+  const first = page.locator('.overview-plot[data-tree="0"]');
+  await expect(first.locator('[data-slot="left"]')).toBeEnabled();
+  await expect(first.locator('[data-slot="right"]')).toBeDisabled();
+  await first.locator('.overview-count').click();
+  await expect(page.getByRole('dialog')).toContainText('European Hare, European Hare');
+  await expect(page.getByRole('dialog')).toContainText('Roe Deer');
+  await page.keyboard.press('Escape');
+  await expect(overview).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.overview-marker').last().click();
   await expect(page.locator('.tree-jump small')).toHaveText('#19');
   await expect(split).toHaveAttribute('aria-pressed', 'true');
   expect(server.persistence.loadGame('GROV')!.game.revision).toBe(0);
+
+  // The right half costs two cards. Choosing a slot and paying only edit the draft.
+  await overview.click();
+  const fox = page.locator('.overview-plot[data-tree="18"] .overview-slot[data-slot="right"]');
+  await expect(fox).toHaveAccessibleName(/Red Fox/);
+  const activate = (button: Locator) => hasTouch ? button.tap() : button.click();
+  await activate(fox);
+  await expect(fox).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.hud-price')).toContainText('Red Fox · #19 Right');
+  const hand = page.getByRole('region', { name: 'My Hand (4)' });
+  await activate(hand.getByRole('button', { name: 'Beech', exact: true }));
+  await activate(hand.getByRole('button', { name: 'Birch', exact: true }));
+  await expect(overview).toHaveAttribute('aria-pressed', 'true');
+  expect(server.persistence.loadGame('GROV')!.game.revision).toBe(0);
+  await activate(page.getByRole('button', { name: 'Pay 2 & play', exact: true }));
+  await expect.poll(() => server.persistence.loadGame('GROV')!.game.revision).toBe(1);
+  const saved = server.persistence.loadGame('GROV')!.game;
+  expect(saved.players.get('Rowan')!.forest[18].right).toMatchObject([{ card: { cardId: 72 }, speciesIndex: 1 }]);
+  expect(saved.clearing.map(card => card.cardId)).toEqual([35, 24]);
+});
+
+test('an overview draft explains when another tab advances the turn', async ({ page, server }) => {
+  const room = await createRoom(page);
+  room.game.players.get('Rowan')!.forest = [56, 1, 2, 3, 4].map(id => ({ tree: createEnhancedCard(id)! }));
+  room.game.clearing = [29, 30, 32, 85].map(id => createEnhancedCard(id)!);
+  await page.setViewportSize({ width: 320, height: 568 });
+  server.persistence.saveGame(room);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^GROV/ }).click();
+  await page.getByRole('button', { name: '3D overview' }).click();
+  const split = page.getByRole('button', { name: 'European Hare / Red Fox', exact: true });
+  await split.click();
+  await page.locator('.overview-slot[data-slot="right"]').first().click();
+  await expect(page.locator('.hud-price')).toContainText('Red Fox');
+  for (const size of [{ width: 320, height: 568 }, { width: 520, height: 360 }]) {
+    await page.setViewportSize(size);
+    await expect(page.locator('.hud-clearing')).toBeVisible();
+    await expect(page.locator('.overview-marker:visible')).toHaveCount(5, { timeout: 15_000 });
+    const tools = (await page.locator('.glade-tools').boundingBox())!;
+    const strip = (await page.locator('.overview-strip').boundingBox())!;
+    expect(strip.y).toBeGreaterThan(tools.y + tools.height);
+  }
+  for (const name of ['Beech', 'Birch']) {
+    await page.locator('.my-hand').getByRole('button', { name, exact: true }).click();
+  }
+  await expect(page.getByRole('button', { name: 'Pay 2 & play', exact: true })).toBeInViewport({ ratio: .9 });
+  const other = await page.context().newPage();
+  await other.setViewportSize({ width: 390, height: 844 });
+  try {
+    await other.goto('/');
+    await other.getByRole('button', { name: /^GROV/ }).click();
+    await other.getByRole('button', { name: /^Draw 1 from deck/ }).click();
+    await expect(page.getByText(/The board changed/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.glade')).toHaveAttribute('data-overview', 'true');
+    await expect(page.locator('.overview-slot:enabled')).toHaveCount(0);
+    await expect(page.locator('.hud-price')).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
 });

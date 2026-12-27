@@ -62,13 +62,13 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const locked = request === gameState || !connected;
     const keyboardSubmit = useRef(false);
     const focusConfirmation = useRef(false);
-    const [matchTap, setMatchTap] = useState<number>();
+    const [confirmationGuard, setConfirmationGuard] = useState<number>();
     useEffect(() => {
-        if (matchTap === undefined) return;
-        // On narrow screens Confirm can appear under the same finger as Select matches.
-        const timer = window.setTimeout(() => setMatchTap(undefined), 400);
+        if (confirmationGuard === undefined) return;
+        // On narrow screens Confirm can appear under the same finger as the slot or payment suggestion.
+        const timer = window.setTimeout(() => setConfirmationGuard(undefined), 400);
         return () => window.clearTimeout(timer);
-    }, [matchTap]);
+    }, [confirmationGuard]);
     const board = useRef<HTMLElement>(null);
     useEffect(() => {
         // The busy dock is inert and loses focus during the round trip. On
@@ -291,8 +291,9 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         });
     };
 
-    const handleSelectPlacement = (treeIndex: number, slot: ForestSlot) => {
+    const handleSelectPlacement = (treeIndex: number, slot: ForestSlot, pointerTime?: number) => {
         if (!selectedCard || locked || sapling) return;
+        setConfirmationGuard(pointerTime);
         const speciesIndex = half(slot);
         if (speciesIndex !== selectedSpeciesIndex) setCostCardIds([]);
         setSelectedSpeciesIndex(speciesIndex);
@@ -603,7 +604,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                     {effectiveCost > 0 && <span className="step-count">{t('cost')} {costCardIds.length}/{effectiveCost}</span>}
                     {suggestion && <button className="action-btn" key="suggest" onClick={event => {
                         focusConfirmation.current = event.detail === 0;
-                        setMatchTap(event.detail === 0 ? undefined : event.timeStamp);
+                        setConfirmationGuard(event.detail === 0 ? undefined : event.timeStamp);
                         setCostCardIds(suggestion);
                     }}>
                         {zh ? '选齐匹配牌' : 'Select matches'}
@@ -615,7 +616,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                                 node.focus();
                             }
                         }}
-                        disabled={!canConfirm || matchTap !== undefined} onClick={handlePlayCard}>
+                        disabled={!canConfirm || confirmationGuard !== undefined} onClick={handlePlayCard}>
                         {playLabel}
                     </button>}
                 </>}
@@ -788,7 +789,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         {reading && <CardDetails card={reading.card} side={reading.side} close={() => setReading(undefined)} />}
         {journal && <Journal state={gameState} playerId={myPlayer.id} close={() => setJournal(false)} />}
         {submitting && <div className="turn-submitting" role="status">{zh ? '正在提交…' : 'Submitting…'}</div>}
-        {syncHint ? <div className="turn-feedback" role="status">{syncHint}</div>
+        {syncHint ? <div className="turn-feedback sync-hint" role="status">{syncHint}</div>
             : <TurnFeedback state={gameState} playerId={myPlayer.id} />}
         <section className="hud-scene">
             <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
@@ -797,7 +798,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side)} onPlace={handleSelectPlacement}
                 onPlant={canConfirm && !sapling ? handlePlayCard : undefined}
                 plantLabel={paidPlayPendingAction ? t('moleAddTree', { name: selectedName }) : undefined}
-                free={Boolean(freePlayPendingAction)} readOnly={!isViewingMyForest || !isMyTurn}
+                free={Boolean(freePlayPendingAction)} readOnly={locked || !isViewingMyForest || !isMyTurn}
                 onFailed={() => setUnavailable(true)} />
         </section>
         <HandDock cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}

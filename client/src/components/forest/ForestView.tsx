@@ -1,5 +1,6 @@
 import { getCardArtwork } from '../cardArtwork';
 import ForestMap from './ForestMap';
+import OverviewPlots from './OverviewPlots';
 import { InspectionArt } from '../CardDetails';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
@@ -16,7 +17,7 @@ export interface ForestViewProps {
   selected?: EnhancedCard;
   placement?: { treeIndex: number; slot: Slot } | null;
   available: (tree: PlacedTree, side: Slot) => boolean;
-  onPlace: (index: number, side: Slot) => void;
+  onPlace: (index: number, side: Slot, pointerTime?: number) => void;
   onPlant?: () => void;
   plantLabel?: string;
   onFailed?: () => void;
@@ -31,6 +32,7 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
   const label = (name: string) => speciesLabel(name, zh);
   const visit = navigation?.visit;
   const mapTrigger = useRef<HTMLButtonElement>(null);
+  const overviewRow = useRef<HTMLDivElement>(null);
   const overviewTrigger = useRef<HTMLButtonElement>(null);
   const [focus, setFocus] = useState(() => {
     const initial = placement?.treeIndex ?? navigation?.tree ?? 0;
@@ -62,13 +64,14 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
   }
   if (previous !== forest.length) {
     setPrevious(forest.length);
-    travel(forest.length>previous?forest.length-1:0);
+    const next = forest.length > previous ? forest.length - 1 : 0;
+    if (overview && forest.length) setFocus(next);
+    else travel(next);
   }
   if (selected?.cardId!==card) {
     setCard(selected?.cardId);
     inspect();
     setMap(false);
-    setOverview(false);
     const eligible = selected?.isSplitCard && ((tree:PlacedTree)=>slots.some(s=>available(tree,s)));
     if (eligible && forest.length && (!forest[focus] || !eligible(forest[focus]))) setFocus(Math.max(0,forest.findIndex(eligible)));
   }
@@ -76,9 +79,11 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
   useLayoutEffect(() => visit?.(current), [current, visit]);
   const index = planting ? forest.length : current;
   const tree = forest[index];
-  const previewSlot = placement?.treeIndex === index ? placement.slot : undefined;
-  const figures = useMemo(() => compose(forest, index, selected, previewSlot, available, practice),
-    [forest, index, selected, previewSlot, available, practice]);
+  // Browsing other plots must not move or hide a pending payment preview.
+  const previewIndex = overview && placement ? placement.treeIndex : index;
+  const previewSlot = placement?.treeIndex === previewIndex ? placement.slot : undefined;
+  const figures = useMemo(() => compose(forest, previewIndex, selected, previewSlot, available, practice),
+    [forest, previewIndex, selected, previewSlot, available, practice]);
   const trees = figures.filter(f=>!f.slot);
   const places = trees.flatMap((tree, i) => tree.eligible ? [i] : []);
   const next = places.find(i => i > index) ?? places[0];
@@ -100,7 +105,11 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
   }
   const pick = (figure?: Figure, zoom=false) => {
     if (planting || figure?.treeIndex===undefined || figure.ghost) return inspect();
-    if (overview) return enterTree(figure.treeIndex);
+    if (overview) {
+      if (!selected?.isSplitCard) return enterTree(figure.treeIndex);
+      overviewRow.current?.children[figure.treeIndex]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+      return setFocus(figure.treeIndex);
+    }
     setFocus(figure.treeIndex);
     if (selected) return;
     inspect(figure.id,zoom);
@@ -150,11 +159,11 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
   const anchors = {left:[-2.1,1.13,1],right:[2.1,1.13,1],top:[0,2.92,1.46],bottom:[0,.42,2.18]} as const;
   return <Scene camera={navigation?.camera} suspended={map && mapButton} figures={figures} view={{index,winter,overview,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
     <div className="glade-tools" data-scenic={scenic}>
-      {mapButton && <>
-        <button ref={mapTrigger} title={mapTitle + ' (M)'} aria-label={mapTitle} aria-keyshortcuts="M" aria-haspopup="dialog" onClick={toggleMap}>
+      {(mapButton || overview) && <>
+        {mapButton && <button ref={mapTrigger} title={mapTitle + ' (M)'} aria-label={mapTitle} aria-keyshortcuts="M" aria-haspopup="dialog" onClick={toggleMap}>
           <svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/></svg>
           <span>{zh?'地图':'Map'}</span>
-        </button>
+        </button>}
         <button ref={overviewTrigger} title={overviewTitle} aria-label={overviewTitle} aria-pressed={overview} onClick={toggleOverview}>
           <svg viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
           <span>{zh?'全景':'Overview'}</span>
@@ -177,12 +186,18 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
         </button>
       </div>}
     </div>
+    {overview && <OverviewPlots row={overviewRow} forest={forest} trees={trees} index={index} visit={enterTree}
+      selected={selected} available={available} placement={placement} readOnly={readOnly} practice={practice} free={free}
+      onPlant={onPlant} onPlace={(i, side, pointerTime) => {
+        setFocus(i);
+        onPlace(i, side, pointerTime);
+      }} />}
     {overview && <div className="overview-summary" role="status">
-      <strong>{zh ? `${trees.length} 棵树 · ${residents} 个居民`
-        : `${trees.length} ${trees.length === 1 ? 'tree' : 'trees'} · ${residents} ${residents === 1 ? 'resident' : 'residents'}`}</strong>
+      <strong>{zh ? `${forest.length} 棵树 · ${residents} 个居民`
+        : `${forest.length} ${forest.length === 1 ? 'tree' : 'trees'} · ${residents} ${residents === 1 ? 'resident' : 'residents'}`}</strong>
       <span>{selected?.isSplitCard
-        ? zh ? '金色表示可放置' : 'Gold marks open spots'
-        : zh ? '点树进入林间' : 'Pick a tree to visit'}</span>
+        ? zh ? '点树定位 · 点金色位置选位' : 'Find a tree · Pick a gold spot'
+        : planting ? title : zh ? '点树进入林间' : 'Pick a tree to visit'}</span>
     </div>}
     {!overview && title && <nav className="tree-nav" aria-label={t('trees')}>
       {!planting && forest.length>1 && <button onClick={()=>step(-1)} aria-label={zh?'上一棵':'Previous tree'}>‹</button>}
@@ -199,16 +214,23 @@ function ForestView({forest, selected, placement, available, onPlace, onPlant, p
     {choices && !choices.length && forest.length > 1 && <div className="glade-notice">{zh?'这棵树没有可放置的位置。':'No matching spot on this tree.'}</div>}
     <div className="markers" data-dense={overview && trees.length > 10}>
       {overview && trees.map((host,i) => {
-        const name = label(host.title ?? host.name);
+        if (host.ghost) return <span key={host.id} className="overview-seed" aria-hidden="true"
+          data-anchor={offset(host.at,[0,1,0]).join(',')}>+</span>;
+        const plotTree = forest[i];
+        const name = plotTree.isSapling ? t('sapling') : label(host.title ?? host.name);
         const title = (zh ? `前往第 ${i+1} 棵树 · ${name}` : `Visit tree ${i+1} · ${name}`) +
-          (host.eligible ? zh ? ' · 可放置' : ' · Available' : '');
+          (!readOnly && host.eligible ? zh ? ' · 可放置' : ' · Available' : '');
         return <button className="overview-marker" key={host.id} data-tree={i} title={title} aria-label={title}
           data-anchor={offset(host.at, [0, heightOf(host) * .08, 0]).join(',')}
-          aria-current={i === index} data-eligible={host.eligible} onClick={()=>enterTree(i)}>
-          <span>{i+1}</span>
+          disabled={planting} aria-current={i === index} data-eligible={!readOnly && host.eligible} onClick={()=>enterTree(i)}>
+          <span>{i+1}
+            {slots.map(side => <i key={side} aria-hidden="true" data-side={side}
+              data-filled={!!plotTree[side]?.length}
+              data-open={!!selected?.isSplitCard && !readOnly && available(plotTree, side)} />)}
+          </span>
         </button>;
       })}
-      {planting && <button className="world-tag target" data-anchor={offset(plot(index,practice),[0,.8,1]).join(',')} disabled={!onPlant} onClick={onPlant}>
+      {planting && !overview && <button className="world-tag target" data-anchor={offset(plot(index,practice),[0,.8,1]).join(',')} disabled={!onPlant} onClick={onPlant}>
         {onPlant ? plantLabel ?? (zh ? '在这里种植' : 'Plant here') : (zh ? '选择手牌支付费用' : 'Select cards to pay')}
       </button>}
       {choices && choices.map(side=>{

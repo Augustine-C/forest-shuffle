@@ -371,11 +371,6 @@ body:has(.grove-map) .details-tooltip { display:none; }
   .tree-nav .tree-jump small {display:inline;}
 }
 
-/* Keep the existing draft in place while the whole canvas frames the forest. */
-.forest-hud:has(.glade[data-overview=true]) .hud-dock {visibility:hidden;}
-.forest-hud .glade[data-overview=true] .markers {
-  inset:calc(var(--hud-top) + 54px) 0 calc(58px + env(safe-area-inset-bottom));
-}
 .glade[data-overview=true] .camera-tools {
   top:var(--hud-top);
   flex-direction:row;
@@ -389,7 +384,7 @@ body:has(.grove-map) .details-tooltip { display:none; }
 }
 .overview-summary {
   left:50%;
-  bottom:calc(12px + env(safe-area-inset-bottom));
+  top:var(--hud-top);
   transform:translateX(-50%);
   width:max-content;
   max-width:94%;
@@ -438,6 +433,9 @@ body:has(.grove-map) .details-tooltip { display:none; }
 .overview-marker[data-eligible=true] span {background:var(--honey);color:var(--ink);}
 .overview-marker:is(:hover,:focus-visible) span {background:var(--cream);color:var(--ink);}
 .overview-marker:focus-visible {outline:3px solid var(--honey);outline-offset:2px;}
-@media(max-width:420px) {
-  .overview-summary {font-size:12px;padding:8px 12px;}
+@media(max-width:890px) {
+  .overview-summary span {display:none;}
+}
+@media(max-width:650px) {
+  .overview-summary {clip-path:inset(50%);}
 }

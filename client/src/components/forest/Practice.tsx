@@ -87,7 +87,7 @@ export default function Practice({ preview, onExit }: { preview: boolean; onExit
           <summary aria-label={zh ? '练习说明' : 'Practice guide'}>?</summary>
           <div className="hud-popover">
             <strong>{zh ? '自由放置' : 'Free play'}</strong>
-            <p>{zh ? '点「全景」俯瞰森林，点树或编号进入林间。「地图」可按物种找树。双击模型查看特写。按 H 隐藏或显示界面。' : 'Choose Overview to see the whole forest. Tap a tree or its number to visit it. Search Map for a resident. Double-click for a close-up. Press H to hide or show the controls.'}</p>
+            <p>{zh ? '点「全景」查看每棵树的居民和空位。选手牌后点金色位置放置，点编号进入林间。「地图」可按物种找树。双击模型查看特写。按 H 隐藏或显示界面。' : 'Choose Overview to see each tree’s residents and empty spots. Pick a card and tap a gold spot to play. Tap a number to visit that tree. Search Map for a resident. Double-click for a close-up. Press H to hide or show the controls.'}</p>
             <p>{zh ? '选择手牌，然后在森林里种树或放置物种。可以替换已有物种。练习不计费用或得分。'
               : 'Pick a card, then plant a tree or place a species in the forest. You can replace a species at any spot. No costs or scoring.'}</p>
             <LanguageSwitcher />
