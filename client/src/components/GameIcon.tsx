@@ -9,6 +9,7 @@ interface GameIconProps {
 export default function GameIcon({ name, label, className = '' }: GameIconProps) {
   return (
     <img
+      draggable={false}
       className={`game-icon ${className}`.trim()}
       src={`${import.meta.env.BASE_URL}game-icons/${name}.png`}
       alt={label ?? ''}

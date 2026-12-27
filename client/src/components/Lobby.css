@@ -58,6 +58,7 @@
   font: 700 1.78rem/1.05 ui-monospace, monospace;
   color: var(--gold);
   letter-spacing: .14em;
+  -webkit-user-select: all;
   user-select: all;
 }
 .room-code-card button { width: 44px; height: 44px; border-radius: 11px; color: var(--gold); background: #ffd9811a; }

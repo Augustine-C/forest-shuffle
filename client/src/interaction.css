@@ -1,0 +1,18 @@
+/* Both application roots render floating UI directly under body. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input, textarea, [contenteditable]:not([contenteditable="false"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+img, a[href] {
+  -webkit-user-drag: none;
+}
+
+img, canvas {
+  -webkit-touch-callout: none;
+}

@@ -260,7 +260,10 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                     inspect(half?.previousElementSibling ? 1 : 0);
                 }
             } : undefined}
-            onPointerDown={() => { suppressTap.current = false; }}
+            onPointerDown={event => {
+                suppressTap.current = false;
+                if (event.pointerType === 'mouse') clearDescriptionTimer();
+            }}
             onPointerMove={event => {
                 const start = press.current;
                 if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) {
@@ -302,7 +305,7 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                         key={idx}
                         className={`species-half ${forceSelectedIdx === idx ? 'species-selected' : ''}`}
                         onPointerEnter={event => {
-                            if (event.pointerType === 'mouse' && matchMedia('(any-hover: hover)').matches) {
+                            if (event.pointerType === 'mouse' && !event.buttons && matchMedia('(any-hover: hover)').matches) {
                                 describe(idx, event.currentTarget);
                             }
                         }}

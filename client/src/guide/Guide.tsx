@@ -83,7 +83,7 @@ export default function Guide() {
   return <>
     <header>
       <a href="/">← {zh ? '返回游戏' : 'Back to game'}</a>
-      <span><img alt="" src="/grove.svg" />Forest Shuffle</span>
+      <span><img alt="" src="/grove.svg" draggable={false} />Forest Shuffle</span>
       <button className="browse" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? (zh ? '关闭' : 'Close') : (zh ? '浏览物种' : 'Species')}</button>
       <LanguageSwitcher />
     </header>
