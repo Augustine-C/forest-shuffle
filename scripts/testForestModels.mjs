@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { checkLandscape, checkMotionBounds, checkPicking } from '../client/test/forestGeometry.mjs';
+import { checkActor, checkPaint } from '../client/test/forestActors.mjs';
 import species from '../server/src/game/data/speciesData.json' with { type: 'json' };
 import atelier from '../client/src/data/atelier.json' with { type: 'json' };
 import flora from './forest/flora.json' with { type: 'json' };
@@ -170,20 +171,23 @@ async function checkModel(key, variant) {
     assert(Math.abs(bounds.max.y - atelier[key].height) < tolerance, 'Height differs from habitat metadata');
     checkMotionBounds(asset, mesh);
     checkPicking(asset, mesh);
-    return index.count / 3;
+    return { triangles:index.count / 3, asset };
   } catch (error) {
     throw new Error(file + ' failed validation', { cause: error });
   }
 }
 
 checkLandscape();
+await checkPaint();
 let full = 0, lite = 0;
 for (const key of names) {
   const main = await checkModel(key, '');
   const mobile = await checkModel(key, '.lite');
-  assert(mobile < main, key + ' lightweight mesh was not simplified');
-  full += main;
-  lite += mobile;
+  assert(mobile.triangles < main.triangles, key + ' lightweight mesh was not simplified');
+  assert.deepEqual(mobile.asset.parser.json.materials, main.asset.parser.json.materials, key + ' material differs by tier');
+  if (key === 'RedFox' || key === 'Beech') checkActor(key, main.asset, mobile.asset);
+  full += main.triangles;
+  lite += mobile.triangles;
 }
 console.log(`Decoded ${files.length} GLBs for ${names.length} guide entries. ${full} full and ${lite} lightweight triangles.`);
 

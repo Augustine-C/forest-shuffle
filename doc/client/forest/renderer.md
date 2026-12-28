@@ -5,7 +5,7 @@
 ## Visibility and picking
 
 - `visibility.ts` fades an intervening tree and all its residents together along the camera-to-focus segment. Protect the active plot and keep early-loading animals hidden until their support is visible. Check branches and attached residents throughout a full orbit.
-- Keep picking consistent with visibility, preview status and close-up cutaway depth. `picking.ts` caches geometry bounds, transforms rays for rigid bone batches and handles blended joints separately. Preserve the nearest visible hit and the animated culling bounds in `motionBounds.ts`.
+- Keep picking consistent with visibility, preview status and close-up cutaway depth. `picking.ts` caches two levels of bounds over contiguous rigid triangles and transforms each ray once per bone. Triangles with mixed influences still use the current animated vertices. Preserve the nearest visible hit and the animated culling bounds in `motionBounds.ts`.
 - Avoid rebuilding the scene, reskinning every triangle or reloading models when opening a description. Measure repeated clicks and hover on a populated forest if this path changes. Keep drag, pinch, click and double-tap distinct.
 
 ## 3D overview
@@ -17,8 +17,9 @@
 
 ## Rendering cost and lifecycle
 
-- `Scene.tsx` loads `renderer.ts` lazily. Reuse actors across updates, ignore stale asynchronous loads and invalidate frames on visible changes. Respect suspension and reduced motion. On abort, cancel frames, detach listeners and observers, and release per-view GPU resources.
-- `models.ts` caches Meshopt-decoded GLBs by URL. Clone skeletons and isolate mutable materials and animation state. Keep shared geometry alive when releasing one actor. Check both the game and field guide after changing `paint.ts` or model loading.
+- `Scene.tsx` loads `renderer.ts` lazily. Mount the controls during preparation so the camera can measure them. Keep targets hidden until projected, and show the loading notice until the first frame. Respect suspension and reduced motion. On abort, cancel frames, detach listeners and observers, and release per-view GPU resources.
+- `models.ts` caches Meshopt-decoded GLBs by URL. Each actor owns its material and reuses it across full and lite rigs of the same species. Both tiers must have one skinned mesh and matching materials. Dispose of the old rig on replacement and keep shared geometry alive.
+- A resting rig reuses its bone texture until the figure or pose changes. Only clear its dirty flag when Three updates the skeleton, since the rig might be culled for several frames. Keep the final update when an animation stops. Foot contacts follow placement, visibility, arrivals and reactions. Idle bone motion leaves the contact positions fixed.
 - Use full models on the active desktop plot and lite models for nearby plots and mobile play. Preserve mobile pixel-ratio and shadow limits and the desktop-only `lens.ts` pass. Follow [asset management](../../assets/README.md) for distributed models and map crowns.
 - Keep `terrain.ts` as the common height field for ground, rocks and plants. Maintain level plot centers and clear sightlines to small animals. Use seeded placement and instance batches in `landscape.ts` and `woodland.ts`. Update bounds after changing instances and include understory and canopies in distant culling.
 - [Foliage culling](../../../client/src/components/forest/foliage.ts) snapshots the complete seeded grass layout after placement. Compact matrices and colors together on camera updates. Only cull non-casters this way because offscreen rocks and models can still cast visible shadows. Keep the brush texture and distant branches deterministic.
@@ -26,7 +27,9 @@
 
 ## Materials and lighting
 
-Blender supplies the silhouettes, UVs and vertex colors. The game and field guide share surface brushwork in `paint.ts`. Check both paths after upgrading Three.js, including the single-joint shortcut in the skinning shader. The game draws the sky at the far plane after opaque scenery. On desktop `lens.ts` multisamples the scene and adds contact shading and depth of field. Mobile uses smaller shadows, skips this pass and multisamples the canvas directly.
+Blender supplies the silhouettes, UVs and vertex colors. The game and field guide share surface brushwork in `paint.ts`. Both await `preparePaint()` from [paintMaps.ts](../../../client/src/components/forest/paintMaps.ts). One worker bakes the two deterministic textures while models load. If the worker fails or times out, the same functions run locally. Check both views after changing the brushwork or upgrading Three.js.
+
+Keep species differences such as leaf margins and coat strokes in uniforms when they can share a shader. The game precompiles the first scene against its actual color target. On desktop `lens.ts` multisamples the scene and adds contact shading and depth of field. Mobile uses smaller shadows, skips this pass and multisamples the canvas directly. Keep the single-joint skinning shortcut and the sky pass after opaque scenery.
 
 Use the [view checks](README.md#verify-changes) to reproduce camera, picking and performance issues. Compare against the [recorded measurement method](../../assets/reviews/README.md) using the same scene and device settings.
 
@@ -34,4 +37,6 @@ Use the [view checks](README.md#verify-changes) to reproduce camera, picking and
 
 After `npm run build`, run `node client/test/forestPerformance.mjs` from the root. The [probe](../../../client/test/forestPerformance.mjs) serves the local production build over loopback. It uses installed Chrome on macOS and Playwright Chromium elsewhere. Pass an absolute path to a previous client build to report the baseline without enforcing the new cache checks.
 
-The probe rotates the five-tree practice scene for 54 steps per camera in reduced motion at device pixel ratio 1. It reports mean triangles and draw calls per input, shadow draws, extra draws after stopping and frame interval percentiles in milliseconds. Record the reported GPU. Frame intervals include display scheduling, and the touch viewport still runs on the same computer. Verify animation, placement and winter separately.
+The probe rotates the five-tree practice scene for 54 steps per camera in reduced motion at device pixel ratio 1. It reports mean triangles, draws, shadow draws and bone uploads per input, extra draws after stopping and frame interval percentiles in milliseconds. It then restores motion and alternates between two trees eight times. The first bone upload time is relative to navigation. The last six switches check for redundant program links.
+
+Record the reported GPU. Frame intervals include display scheduling, and the touch viewport still runs on the same computer. Verify placement, winter, animation transitions and worker fallback separately.

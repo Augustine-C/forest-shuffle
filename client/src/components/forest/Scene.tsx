@@ -22,7 +22,8 @@ export default function Scene({ figures, cover = false, suspended = false, child
   const canvas = useRef<HTMLCanvasElement>(null);
   const tooltip = useRef<HTMLSpanElement>(null);
   const renderer = useRef<Awaited<ReturnType<typeof createRenderer>>>(undefined);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [status, setStatus] = useState<'loading' | 'preparing' | 'ready' | 'failed'>('loading');
+  const mounted = status === 'preparing' || status === 'ready';
 
   const pick = useEffectEvent((figure?: Figure, close?:boolean) => onPick?.(figure,close));
   const hover = useEffectEvent((title?:string,x=0,y=0) => {
@@ -46,11 +47,12 @@ export default function Scene({ figures, cover = false, suspended = false, child
       controller.abort();
     };
     element.addEventListener('webglcontextlost', fail, {signal});
-    import('./renderer').then(({createRenderer}) => createRenderer(element, cover, signal, (figure, close) => pick(figure,close), fail, (title,x,y)=>hover(title,x,y), camera))
+    import('./renderer').then(({createRenderer}) => createRenderer(element, cover, signal,
+      (figure, close) => pick(figure,close), fail, (title,x,y)=>hover(title,x,y), camera, () => setStatus('ready')))
       .then(view => {
         if (!view || signal.aborted) return;
         renderer.current = view;
-        setStatus('ready');
+        setStatus('preparing');
       }).catch(error=>{console.error(error);fail();});
     return () => {
       controller.abort();
@@ -59,10 +61,10 @@ export default function Scene({ figures, cover = false, suspended = false, child
   }, [cover, camera]);
 
   useEffect(() => {
-    if (status !== 'ready') return;
+    if (!mounted) return;
     renderer.current?.suspend(suspended);
     if (!suspended) renderer.current?.setFigures(figures,view);
-  }, [figures, status, view, suspended]);
+  }, [figures, mounted, view, suspended]);
 
   useEffect(() => {
     if (cover) return;
@@ -87,10 +89,10 @@ export default function Scene({ figures, cover = false, suspended = false, child
 
   return <div data-scene={status} data-overview={view?.overview} className={cover ? 'glade glade-cover' : 'glade'}>
     <canvas ref={canvas} aria-label={zh ? '拖动旋转森林' : 'Drag to rotate the forest'} />
-    {!cover && status !== 'ready' && <span className="glade-notice">{status === 'loading'
+    {!cover && status !== 'ready' && <span className="glade-notice">{status !== 'failed'
       ? zh ? '正在加载森林…' : 'Growing the forest…'
       : zh ? '无法加载 3D 场景' : '3D view unavailable'}</span>}
-    {status === 'ready' && <>
+    {mounted && <>
       {children}
       {!cover && <span className="hover-name" ref={tooltip} hidden />}
       <div className="camera-tools">

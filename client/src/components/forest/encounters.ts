@@ -88,8 +88,14 @@ export function encounters() {
         point([focus.x+x,y,focus.z+z],'#e7f6ff',size,size*1.2,size*.76,wave);
       }
     }
-    bits.instanceMatrix.needsUpdate = ripples.instanceMatrix.needsUpdate = true;
-    if (bits.instanceColor) bits.instanceColor.needsUpdate=true;
+    // A zero instance count still causes Three to upload the entire buffer.
+    bits.visible = bits.count > 0;
+    ripples.visible = ripples.count > 0;
+    if (bits.visible) {
+      bits.instanceMatrix.needsUpdate = true;
+      if (bits.instanceColor) bits.instanceColor.needsUpdate = true;
+    }
+    if (ripples.visible) ripples.instanceMatrix.needsUpdate = true;
   }
   return {group,draw,dispose(){
     for (const effect of [bits,ripples]) {

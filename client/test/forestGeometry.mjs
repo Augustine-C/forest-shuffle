@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { AnimationMixer, DoubleSide, Raycaster, Vector3 } from 'three';
+import {
+  AnimationMixer, Bone, BufferGeometry, DoubleSide, Float32BufferAttribute, Raycaster,
+  Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3,
+} from 'three';
 import { setMotionBounds } from '../src/components/forest/motionBounds.ts';
 import { createPicker } from '../src/components/forest/picking.ts';
 import { relief, landform } from '../src/components/forest/terrain.ts';
@@ -27,6 +30,40 @@ export function checkMotionBounds(asset, mesh) {
     }
     mixer.stopAllAction();
   }
+}
+
+// A full group of shared vertices, then a partial group split by a blended
+// face. All three of its first bone indices are identical despite the motion.
+{
+  const geometry = new BufferGeometry();
+  const triangles = [[-4, 0], [0, 0], [1, 0], [2, -2]];
+  const positions = triangles.flatMap(([x, z]) => [x - .5, 0, z, x + .5, 0, z, x, 1, z]);
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('skinIndex', new Uint16BufferAttribute(Array(12).fill([0, 1, 0, 0]).flat(), 4));
+  const weights = triangles.flatMap(([x]) => Array(3).fill(x === 1 ? [.5, .5, 0, 0] : [1, 0, 0, 0]).flat());
+  geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+  geometry.setIndex([...Array(512).fill([0, 1, 2]).flat(), 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  const mesh = new SkinnedMesh(geometry);
+  const root = new Bone(), joint = new Bone();
+  root.add(joint);
+  mesh.add(root);
+  mesh.bind(new Skeleton([root, joint]));
+  const pick = createPicker(mesh);
+  const at = (x, near = 0) => pick(new Raycaster(new Vector3(x, .25, 2), new Vector3(0, 0, -1)).ray, near);
+  joint.position.x = 2;
+  mesh.updateMatrixWorld(true);
+  assert.equal(at(-4), 2);
+  assert.equal(at(0), 2);
+  assert.equal(at(1), Infinity);
+  assert.equal(at(2), 2);
+  assert.equal(at(2, 2.01), 4);
+  joint.position.x = 4;
+  mesh.updateMatrixWorld(true);
+  assert.equal(at(2), 4);
+  assert.equal(at(3), 2);
+  mesh.skeleton.dispose();
+  mesh.material.dispose();
+  geometry.dispose();
 }
 
 // Compare against the full animated mesh, including hits behind the portrait

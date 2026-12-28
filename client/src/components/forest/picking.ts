@@ -1,13 +1,18 @@
 import { Box3, Matrix4, Ray, Sphere, Vector3, type BufferGeometry, type SkinnedMesh } from 'three';
 
-interface Batch {
-  start: number;
-  end: number;
-  bounds: Box3;
+// Each batch records the original index range [start,end) and the two
+// corners of its bind-pose box. One outer box covers 16 consecutive batches.
+const batchSize = 32 * 3;
+const stride = 8;
+const groupSize = 16 * stride;
+
+interface BoneBatches {
+  groups: Box3[];
+  ranges: number[];
 }
 
 interface PickIndex {
-  rigid: Map<number, Batch[]>;
+  rigid: Map<number, BoneBatches>;
   joints: number[];
 }
 
@@ -18,27 +23,44 @@ const cache = new WeakMap<BufferGeometry, PickIndex>();
 function buildIndex(geometry: BufferGeometry): PickIndex {
   const { position, skinIndex, skinWeight } = geometry.attributes;
   const indices = geometry.index!.array;
-  const rigid = new Map<number, Batch[]>();
+  const rigid = new Map<number, BoneBatches>();
   const joints: number[] = [];
-  const point = new Vector3();
-  let batch: Batch | undefined;
-  let previous = -1;
-  for (let i = 0; i < indices.length; i += 3) {
-    const a = indices[i], b = indices[i + 1], c = indices[i + 2];
-    const bone = skinIndex.getX(a);
-    if (bone !== skinIndex.getX(b) || bone !== skinIndex.getX(c) ||
-        skinWeight.getX(a) !== 1 || skinWeight.getX(b) !== 1 || skinWeight.getX(c) !== 1) {
-      joints.push(i);
+  const point = new Vector3(), box = new Box3();
+  // Read each vertex's normalized weight once, even when many faces share
+  // it. A negative entry always takes the fully skinned path.
+  const bones = new Int32Array(position.count);
+  for (let i = 0; i < bones.length; i++) bones[i] = skinWeight.getX(i) === 1 ? skinIndex.getX(i) : -1;
+  const seen = new Uint32Array(position.count);
+  let start = 0;
+  while (start < indices.length) {
+    const bone = bones[indices[start]];
+    if (bone < 0 || bone !== bones[indices[start+1]] || bone !== bones[indices[start+2]]) {
+      joints.push(start);
+      start += 3;
       continue;
     }
-    if (!batch || previous !== bone || batch.end !== i || i - batch.start >= 48 * 3) {
-      batch = { start: i, end: i, bounds: new Box3() };
-      if (!rigid.has(bone)) rigid.set(bone, []);
-      rigid.get(bone)!.push(batch);
-      previous = bone;
+    const limit = Math.min(indices.length, start + batchSize);
+    let end = start + 3;
+    while (end < limit && bones[indices[end]] === bone &&
+        bones[indices[end+1]] === bone && bones[indices[end+2]] === bone) end += 3;
+    box.makeEmpty();
+    for (let i = start; i < end; i++) {
+      const vertex = indices[i];
+      // The exclusive end is unique to this batch and never zero.
+      if (seen[vertex] === end) continue;
+      seen[vertex] = end;
+      box.expandByPoint(point.fromBufferAttribute(position, vertex));
     }
-    batch.end += 3;
-    for (let j = i; j < i + 3; j++) batch.bounds.expandByPoint(point.fromBufferAttribute(position, indices[j]));
+    let batches = rigid.get(bone);
+    if (!batches) {
+      batches = { groups: [], ranges: [] };
+      rigid.set(bone, batches);
+    }
+    const { groups, ranges } = batches;
+    if (ranges.length % groupSize === 0) groups.push(new Box3());
+    groups[groups.length - 1].union(box);
+    ranges.push(start, end, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+    start = end;
   }
   return { rigid, joints };
 }
@@ -49,7 +71,7 @@ export function createPicker(mesh: SkinnedMesh) {
   cache.set(geometry, index);
   const indices = geometry.index!.array;
   const position = geometry.attributes.position;
-  const sphere = new Sphere(), localRay = new Ray();
+  const sphere = new Sphere(), localRay = new Ray(), bounds = new Box3();
   const transform = new Matrix4(), inverse = new Matrix4();
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), point = new Vector3();
 
@@ -60,20 +82,26 @@ export function createPicker(mesh: SkinnedMesh) {
       return Infinity;
     }
     let nearest = Infinity;
-    for (const [bone, batches] of index.rigid) {
+    for (const [bone, { groups, ranges }] of index.rigid) {
       // In attached skins the mesh world matrix cancels bindMatrixInverse.
       // Moving one ray into bone space avoids reskinning every triangle.
       transform.multiplyMatrices(skeleton.bones[bone].matrixWorld, skeleton.boneInverses[bone]).multiply(mesh.bindMatrix);
       localRay.copy(ray).applyMatrix4(inverse.copy(transform).invert());
-      for (const batch of batches) {
-        if (!localRay.intersectsBox(batch.bounds)) continue;
-        for (let i = batch.start; i < batch.end; i += 3) {
-          a.fromBufferAttribute(position, indices[i]);
-          b.fromBufferAttribute(position, indices[i + 1]);
-          c.fromBufferAttribute(position, indices[i + 2]);
-          if (!localRay.intersectTriangle(a, b, c, false, point)) continue;
-          const distance = point.applyMatrix4(transform).distanceTo(ray.origin);
-          if (distance >= near && distance < nearest) nearest = distance;
+      for (let group = 0; group < groups.length; group++) {
+        if (!localRay.intersectsBox(groups[group])) continue;
+        const limit = Math.min(ranges.length, (group + 1) * groupSize);
+        for (let k = group * groupSize; k < limit; k += stride) {
+          bounds.min.fromArray(ranges, k + 2);
+          bounds.max.fromArray(ranges, k + 5);
+          if (!localRay.intersectsBox(bounds)) continue;
+          for (let i = ranges[k]; i < ranges[k + 1]; i += 3) {
+            a.fromBufferAttribute(position, indices[i]);
+            b.fromBufferAttribute(position, indices[i + 1]);
+            c.fromBufferAttribute(position, indices[i + 2]);
+            if (!localRay.intersectTriangle(a, b, c, false, point)) continue;
+            const distance = point.applyMatrix4(transform).distanceTo(ray.origin);
+            if (distance >= near && distance < nearest) nearest = distance;
+          }
         }
       }
     }

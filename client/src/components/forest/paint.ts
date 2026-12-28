@@ -1,15 +1,15 @@
 import {
-  DoubleSide, MeshLambertMaterial, type MeshStandardMaterial, type WebGLProgramParametersWithUniforms,
+  DoubleSide, MeshLambertMaterial, Vector4, type MeshStandardMaterial, type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { paintedAir, sunDirection, texture } from './surfaces';
-import { brushMap } from './brush';
+import { paintedAir, sunDirection } from './surfaces.ts';
+import { brushMap, grainMap } from './paintMaps.ts';
 import atelier from '../../data/atelier.json' with { type: 'json' };
 
 // Grass and woodland use world coordinates. Animal markings use
 // gltfpack's 14-bit bind positions, before skinning, so they never swim.
 function pigment(shader: WebGLProgramParametersWithUniforms) {
-  shader.uniforms.grainMap = {value: texture};
-  shader.uniforms.brushMap = {value: brushMap()};
+  shader.uniforms.grainMap = {value: grainMap};
+  shader.uniforms.brushMap = {value: brushMap};
   shader.uniforms.sunAxis = {value: sunDirection.clone().normalize()};
   const coords = 'varying vec3 pWorld; varying vec3 pRest;\n';
   shader.vertexShader = coords + shader.vertexShader.replace('#include <project_vertex>', `
@@ -37,7 +37,7 @@ function pigment(shader: WebGLProgramParametersWithUniforms) {
 
 // The UV outline sits just inside each curved blade. Asymmetric lobes break
 // up the profile. Pressure and dry pigment change the edge of the brush.
-const leafMargin = (key:string) => `
+const leafMargin = `
   float t = clamp(panel.x,0.,1.);
   float shoulder = sqrt(max(0.,4.*t*(1.-t)));
   // Stagger the bays on either side of the rib. Maple has deeper
@@ -47,9 +47,9 @@ const leafMargin = (key:string) => `
   float lobeA = 1.-smoothstep(.0,.046+.076*form.z,abs(phase-(.38+.29*form.x)));
   float lobeB = 1.-smoothstep(.0,.034+.05*form.x,abs(phase-(.708+.13*form.y)));
   float cut = (.034+.22*form.y)*lobeA+(.019+.196*form.z)*lobeB;
-  ${key==='Sycamore' ? 'cut = .36*lobeA+.29*lobeB+.088*abs(sin(14.*phase));'
-    : key==='Oak' ? 'cut = .32*lobeA+.24*lobeB+.08*abs(sin(15.*phase));'
-    : key==='Birch' || key==='Linden' ? 'cut = cut*.4+.095*fract(9.*phase)+.18*t*t;' : ''}
+  if (leafStyle == 1) cut = .36*lobeA+.29*lobeB+.088*abs(sin(14.*phase));
+  else if (leafStyle == 2) cut = .32*lobeA+.24*lobeB+.08*abs(sin(15.*phase));
+  else if (leafStyle == 3) cut = cut*.4+.095*fract(9.*phase)+.18*t*t;
   float contour = arch*(1.-cut+.085*dry.r+.047*stroke.g);
   float margin = contour*.42-fan;
   float pixel = clamp(fwidth(margin),.001,.071);
@@ -71,8 +71,7 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
   const bird = material.name === 'Plumage';
   material.roughness = 1;
   // Compile once per paint treatment, even in a forest of many species.
-  const treatment = scalloped ? (['Sycamore','Oak','Linden','Birch'].includes(key) ? key : 'canopy')
-    : tree ? 'floor' : bird ? 'feathers' : key==='RedFox' ? 'fox' : 'body';
+  const treatment = scalloped ? 'canopy' : tree ? 'floor' : 'body';
   material.customProgramCacheKey = () => 'atelier-' + treatment;
   material.onBeforeCompile = shader => {
     pigment(shader);
@@ -98,6 +97,16 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
         '#include <begin_vertex>', '#include <begin_vertex>\npanel = uv;');
       shader.uniforms.frost = frost;
       shader.fragmentShader = 'varying vec2 panel; uniform float frost;\n' + shader.fragmentShader;
+      if (scalloped) {
+        const style = key==='Sycamore' ? 1 : key==='Oak' ? 2 : key==='Birch' || key==='Linden' ? 3 : 0;
+        shader.uniforms.leafStyle = { value:style };
+        shader.fragmentShader = 'uniform int leafStyle;\n' + shader.fragmentShader;
+      }
+    } else {
+      // Sweep, bend and brush scale vary per coat, without another program.
+      const stroke = bird ? new Vector4(.58,.17,.81,1.27) : new Vector4(key==='RedFox' ? .34 : .27,.36,1.34,1.67);
+      shader.uniforms.coatStroke = { value:stroke };
+      shader.fragmentShader = 'uniform vec4 coatStroke;\n' + shader.fragmentShader;
     }
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
@@ -130,10 +139,10 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
         uvPaint = mix(uvPaint,wash*vec2(.27,.245)+p.xz*1.62+form.xy,mapped);
       ` : `
         // Change the sweep angle gradually over the shoulder and rump.
-        float sweep = ${bird ? '.58' : key==='RedFox' ? '.34' : '.27'};
-        float bend = ${bird ? '.17' : '.36'} * sin(p.x*5.2+p.z*1.9);
+        float sweep = coatStroke.x;
+        float bend = coatStroke.y * sin(p.x*5.2+p.z*1.9);
         vec2 uvPaint = vec2(p.x+.32*p.z,p.y-sweep*p.x+.43*p.z+.15*bend);
-        uvPaint *= ${bird ? 'vec2(.81,1.27)' : 'vec2(1.34,1.67)'};
+        uvPaint *= coatStroke.zw;
       `}
       vec4 stroke = texture2D(brushMap,uvPaint)-.5;
       vec3 dry = texture2D(brushMap,uvPaint*2.38+.2).rgb-.5;
@@ -152,7 +161,7 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
         daub = mix(daub,.22*stroke.r+.125*dry.r+.14*(glaze-.5)+.14*stroke.a
           +.128*(lobe-.5)-rib*.47,mapped);
         diffuseColor.rgb *= 1.+vec3(.25,.028,-.21)*(glaze-.5)*mapped;
-        ${scalloped ? leafMargin(key) : ''}
+        ${scalloped ? leafMargin : ''}
       ` : ''}
       diffuseColor.rgb *= 1.+daub + vec3(.24,.06,-.29)*stroke.g*strength;
     `).replace('#include <lights_fragment_end>', `
@@ -168,7 +177,7 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
         float warm = smoothstep(.096,.52,albedo.r);
         vec3 sunwash = mix(vec3(.82,.99,.97),vec3(1.1,.94,.69),warm);
         albedo *= mix(vec3(1.),sunwash,leaf);
-        ${key==='Sycamore' ? 'albedo *= mix(vec3(1.),vec3(1.27,1.19,1.),mapped);' : ''}
+        if (leafStyle == 1) albedo *= mix(vec3(1.),vec3(1.27,1.19,1.),mapped);
       ` : ''}
       vec3 incident = reflectedLight.directDiffuse / max(vec3(.002),albedo);
       float power = dot(incident,vec3(.34,.5,.16));

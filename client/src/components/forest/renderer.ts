@@ -8,6 +8,7 @@ import { portraitLens } from './lens';
 import { landscape } from './landscape';
 import { install, model, opacity, pose, release, type Actor } from './models';
 import { skydome, sunDirection } from './surfaces';
+import { preparePaint } from './paintMaps';
 import { figureVisibility, updateHabitats } from './visibility';
 import { fitOverview, overviewLight } from './overview';
 import { woodland } from './woodland';
@@ -28,13 +29,14 @@ function sameLayout(a: Figure[] | undefined, b: Figure[]) {
 
 export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal: AbortSignal,
   pick: (figure?: Figure, close?:boolean) => void, fail: () => void,
-  hover:(title?:string,x?:number,y?:number)=>void, bookmark?: { current?: CameraBookmark }) {
+  hover:(title?:string,x?:number,y?:number)=>void, bookmark?: { current?: CameraBookmark }, firstFrame?: () => void) {
   if (signal.aborted) return;
   const mobile = matchMedia('(pointer:coarse), (max-width:700px)').matches;
   // Desktop already multisamples the lens target. The final pass covers
   // the screen with one triangle, so a second MSAA buffer has no edges to fix.
   const context = canvas.getContext('webgl2', { alpha: true, antialias: mobile });
   if (!context) throw new Error('WebGL 2 unavailable');
+  const paint = preparePaint();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let motion = !reduced.matches;
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: mobile });
@@ -84,7 +86,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   let layoutFigures: Figure[] | undefined;
   let view: View = {index:0,mode:'forest'};
   let suspended = false;
-  let initialized = false, frame = 0, last = 0, dirty = true;
+  let initialized = false, prepared = false, frame = 0, last = 0, dirty = true;
   let yaw = 0, pitch = 0, radius = 1;
   let heading = 0, elevation = 0, range = 1;
   const aim = new Vector3(), focus = new Vector3();
@@ -98,7 +100,22 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   const host = canvas.parentElement!;
   function invalidate() {
     dirty = true;
-    if (!frame && !suspended && !signal.aborted) frame = requestAnimationFrame(render);
+    if (prepared && !frame && !suspended && !signal.aborted) frame = requestAnimationFrame(render);
+  }
+
+  // Fetch and decode the first models during the paint bake, then link
+  // the available materials together before the first draw reads uniforms.
+  async function prepareScene() {
+    await paint;
+    if (signal.aborted) return;
+    if (mobile) await renderer.compileAsync(scene,camera);
+    else {
+      lens = portraitLens(renderer,camera);
+      await lens.compile(scene);
+    }
+    if (signal.aborted) return;
+    prepared = true;
+    invalidate();
   }
 
   function frameView(reset = false) {
@@ -257,6 +274,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       range = radius;
       elevation = pitch;
       initialized = true;
+      prepareScene().catch(fail);
     }
     invalidate();
   }
@@ -488,15 +506,16 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       actor.visual.visible = alpha > 0;
       opacity(actor,alpha);
     }
+    // Placement, visibility and arrival/reaction changes also move foot
+    // contacts. Idle clips move bones only, leaving the footprints fixed.
+    if (renderer.shadowMap.needsUpdate) ground.contacts(actors.values());
     if (animated && time-lastShadow >= 1000/31) renderer.shadowMap.needsUpdate = true;
     if (renderer.shadowMap.needsUpdate) lastShadow = time;
-    ground.contacts(actors.values());
     effects.group.visible = motion && !view.overview;
     if (effects.group.visible && !cover) effects.draw(actors,view.index,now,focus, frost.value);
-    if (!mobile) {
-      lens ??= portraitLens(renderer,camera);
-      lens.render(scene,range,view.mode==='close');
-    } else renderer.render(scene,camera);
+    if (lens) lens.render(scene,range,view.mode==='close');
+    else renderer.render(scene,camera);
+    if (!last) firstFrame?.();
     last = time;
     // A settled overview, empty plot or reduced-motion scene sleeps until
     // input, a layout change or an asset arrival. Snow still needs frames.

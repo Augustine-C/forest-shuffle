@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { model } from '../components/forest/models';
+import { preparePaint } from '../components/forest/paintMaps';
 import { heightOf } from '../components/forest/composition';
 
 export const views = ['Portrait', 'Front', 'Side', 'Back', 'Above'] as const;
@@ -100,7 +101,7 @@ export function studio(canvas: HTMLCanvasElement, onDrag: () => void) {
     current = name;
     clear();
     invalidate();
-    const asset = await model(name, false);
+    const [asset] = await Promise.all([model(name, false), preparePaint()]);
     if (id !== request) return;
     subject = asset.scene;
     const y = heightOf({ name, id: name, at: [0,0,0], size: 1 }) / 2;

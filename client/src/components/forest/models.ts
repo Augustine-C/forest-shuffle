@@ -1,14 +1,14 @@
 import {
-  AnimationMixer, BackSide, DoubleSide, Group, LoopOnce, Mesh, MeshStandardMaterial, SkinnedMesh,
+  AnimationMixer, BackSide, DoubleSide, Group, LoopOnce, Mesh, MeshStandardMaterial, Skeleton, SkinnedMesh,
   type Object3D, type AnimationClip, type AnimationAction
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createPicker } from './picking';
-import { setMotionBounds } from './motionBounds';
-import { paintSurface } from './paint';
-import { keyOf, type Figure } from './composition';
+import { createPicker } from './picking.ts';
+import { setMotionBounds } from './motionBounds.ts';
+import { paintSurface } from './paint.ts';
+import { keyOf, type Figure } from './composition.ts';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<string, Promise<{scene: Group; animations: AnimationClip[]}>>();
@@ -39,10 +39,26 @@ export function model(name: string, lite: boolean) {
   return result;
 }
 
+// Three asks every visible skeleton for a palette every frame, even with
+// its mixer stopped. Leave the flag set until a camera or shadow pass
+// actually draws the rig, since it may be outside both frusta for a while.
+class ActorRig extends Skeleton {
+  dirty = true;
+
+  override update() {
+    if (!this.dirty) return;
+    super.update();
+    this.dirty = false;
+  }
+}
+
 export interface Actor {
   root: Group;
   figure: Figure;
   visual?: Object3D;
+  rig?: ActorRig;
+  paint?: { key: string; material: MeshStandardMaterial };
+  resting?: Figure;
   pick?: ReturnType<typeof createPicker>;
   mixer?: AnimationMixer;
   actions?: Record<string,AnimationAction>;
@@ -56,12 +72,11 @@ export interface Actor {
   cutaway: { value: number };
 }
 
-export function release(actor: Actor) {
+function detach(actor: Actor) {
   actor.mixer?.stopAllAction();
-  actor.visual?.traverse(part => {
-    if (part instanceof SkinnedMesh) part.skeleton.dispose();
-    if (part instanceof Mesh) part.material.dispose();
-  });
+  actor.rig?.dispose();
+  actor.rig = undefined;
+  actor.resting = undefined;
   actor.visual?.removeFromParent();
   actor.visual = undefined;
   actor.pick = undefined;
@@ -70,16 +85,31 @@ export function release(actor: Actor) {
   actor.active = undefined;
 }
 
+export function release(actor: Actor) {
+  detach(actor);
+  actor.paint?.material.dispose();
+  actor.paint = undefined;
+}
+
 export function install(actor: Actor, asset: Awaited<ReturnType<typeof model>>, frost: { value: number }, interactive: boolean) {
-  release(actor);
+  const key = keyOf(actor.figure.name);
+  // Each tier has one rig with the same painted material. Retaining it
+  // across a tier change also keeps its linked WebGL program alive.
+  if (actor.paint?.key === key) detach(actor);
+  else release(actor);
   const visual = clone(asset.scene);
   visual.traverse(part => {
-    if (!(part instanceof Mesh)) return;
-    if (interactive && part instanceof SkinnedMesh) actor.pick = createPicker(part);
-    const original = part.material;
-    part.material = original.clone();
-    // Per-actor uniforms must never leak into the cached guide model.
-    paintSurface(part.material, keyOf(actor.figure.name), frost, actor.cutaway);
+    if (!(part instanceof SkinnedMesh)) return;
+    const { bones, boneInverses } = part.skeleton;
+    part.skeleton = actor.rig = new ActorRig(bones,boneInverses);
+    if (interactive) actor.pick = createPicker(part);
+    if (!actor.paint) {
+      // Per-actor uniforms must never leak into the cached guide model.
+      const material: MeshStandardMaterial = part.material.clone();
+      paintSurface(material,key,frost,actor.cutaway);
+      actor.paint = { key, material };
+    }
+    part.material = actor.paint.material;
   });
   actor.visual = visual;
   actor.root.add(visual);
@@ -90,25 +120,32 @@ export function install(actor: Actor, asset: Awaited<ReturnType<typeof model>>, 
 }
 
 export function opacity(actor: Actor, alpha: number) {
-  if (actor.alpha === alpha) return;
+  if (!actor.paint) return;
+  const { material } = actor.paint;
+  const ghost = !!actor.figure.ghost;
+  if (actor.alpha === alpha && material.transparent === ghost) return;
   actor.alpha = alpha;
-  actor.visual?.traverse(obj => {
-    if (!(obj instanceof Mesh)) return;
-    const material: MeshStandardMaterial = obj.material;
-    material.transparent = !!actor.figure.ghost;
-    material.opacity = alpha;
-    material.depthWrite = !material.transparent;
-    material.emissive.set(actor.figure.ghost ? '#764d0a' : '#000000');
-  });
+  if (material.transparent !== ghost) material.needsUpdate = true;
+  material.transparent = ghost;
+  material.opacity = alpha;
+  material.depthWrite = !ghost;
+  material.emissive.set(ghost ? '#764d0a' : '#000000');
 }
 
 export function pose(actor: Actor, now: number, dt: number, moving: boolean) {
   const { root, figure: f, actions, phase } = actor;
+  const resting = !moving || f.ghost;
+  if (resting && actor.resting === f) {
+    actor.start = actor.reaction = undefined;
+    return;
+  }
+  actor.resting = resting ? f : undefined;
+  if (actor.rig) actor.rig.dirty = true;
   root.position.set(...f.at);
   root.rotation.set(0,f.angle ?? 0,0);
   root.scale.setScalar(f.size);
   if (!actions) return;
-  if (!moving || f.ghost) {
+  if (resting) {
     // A paused arrival must not strand a tree at seedling scale or a bird
     // halfway through its approach when the player leaves the active tree.
     if (actor.active) {

@@ -16,6 +16,31 @@ test.use({
 });
 test.describe.configure({ timeout: process.env.CI ? 240_000 : 90_000 });
 
+test('placement waits for projection and recovers when the paint worker fails', async ({ page }) => {
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/paint.worker-*.js', async route => {
+    await gate;
+    await route.fulfill({ contentType:'text/javascript', body:'throw Error("worker unavailable")' });
+  });
+  const targets = page.locator('.world-tag.target');
+  try {
+    await page.goto('/?practice=1', { waitUntil:'domcontentloaded' });
+    await expect(page.locator('.glade[data-scene=preparing]')).toBeVisible({ timeout:30_000 });
+    await page.getByRole('button', { name:'Next tree', exact:true }).click();
+    await page.getByRole('button', { name:'Fan hand' }).click();
+    await page.getByRole('button', { name:'European Hare / Red Fox', exact:true }).click();
+    await expect(targets).toHaveCount(2);
+    await expect(page.getByText('Growing the forest…')).toBeVisible();
+    await expect(page.locator('.world-tag.target:visible')).toHaveCount(0);
+  } finally {
+    resume();
+  }
+  await expect(page.locator('.glade[data-scene=ready]')).toBeVisible({ timeout:30_000 });
+  await expect(page.locator('.world-tag.target[style*="translate"]:visible')).toHaveCount(2);
+  await expect(page.getByText('Growing the forest…')).toHaveCount(0);
+});
+
 test('the map and overview preserve navigation and allow direct practice placement', async ({
   page, hasTouch,
 }, testInfo) => {

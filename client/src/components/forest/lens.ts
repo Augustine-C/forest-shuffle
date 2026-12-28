@@ -97,6 +97,15 @@ export function portraitLens(renderer: WebGLRenderer, camera: PerspectiveCamera)
   });
   const quad = new FullScreenQuad(glass);
   return {
+    compile(scene:Scene) {
+      // Link against the same linear color target used by the scene pass.
+      renderer.setRenderTarget(target);
+      try {
+        return renderer.compileAsync(scene,camera);
+      } finally {
+        renderer.setRenderTarget(null);
+      }
+    },
     render(scene:Scene, distance:number, close:boolean) {
       uniforms.closeUp.value=close?1:0;
       target.setSize(renderer.domElement.width,renderer.domElement.height);

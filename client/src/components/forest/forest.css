@@ -8,6 +8,7 @@
 .glade canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .glade canvas:active { cursor: grabbing; }
 .glade-notice { position: absolute; inset: 45% 0 auto; text-align: center; color: #234b37; pointer-events: none; }
+.glade[data-scene=preparing] .glade-notice ~ .glade-notice { display:none; }
 .glade button, .forest-entry button, .forest-play button { cursor: pointer; font: inherit; }
 .camera-tools {
   display: flex;
@@ -108,6 +109,8 @@
 .forest-play .camera-tools button {font-size:20px;}
 .forest-play .camera-tools button:nth-child(even) {border-bottom:1px solid #fffa; border-radius:0;}
 .markers {position:absolute;inset:calc(var(--hud-top,76px) + 52px) 0 calc(var(--hud-bottom,200px) + 64px);pointer-events:none;}
+/* Reserve space for measuring badges, but never offer a hit target at (0,0). */
+.glade .markers [data-anchor]:not([style]) {visibility:hidden;}
 .glade .world-tag {
   top:0;
   left:0;
@@ -398,7 +401,6 @@ body:has(.grove-map) .details-tooltip { display:none; }
 .overview-summary strong {color:var(--honey);font-weight:650;}
 .overview-summary span {border-left:var(--mist);padding-left:10px;}
 /* Keep crowns legible without shrinking the touch target to the badge. */
-.glade .overview-marker:not([style]) {visibility:hidden;}
 .glade .overview-marker {
   --badge:clamp(24px,3.4vmin,30px);
   position:absolute;
