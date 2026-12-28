@@ -106,7 +106,7 @@ export default function WinterResults({ lesson, state, viewer, roomCode, connect
   };
   const back = lesson?.home ?? (zh ? '返回首页' : 'Home');
   const tied = winners.length > 1;
-  const nameFor = (seat: Player) => lesson ? (zh ? '我的森林' : 'My forest') : seat.name;
+  const nameFor = (seat: Player) => lesson && seat.id === viewer ? (zh ? '我的森林' : 'My forest') : seat.name;
   return <main className="winter-results" lang={language} data-counting={counting}>
     {journal && <Journal state={state} playerId={viewer} close={() => setJournal(false)} />}
     <div className="winter-landscape" aria-hidden="true" />
@@ -152,7 +152,8 @@ export default function WinterResults({ lesson, state, viewer, roomCode, connect
         <div className="winter-rematch">
           {lesson ? <>
             <button onClick={lesson.courses}>{zh ? '课程目录' : 'Lessons'}</button>
-            <button onClick={lesson.freePlay}>{zh ? '自由摆放' : 'Free play'}</button>
+            {lesson.guide ? <button onClick={lesson.replay}>{zh ? '重玩教学' : 'Replay match'}</button> :
+            <button onClick={lesson.freePlay}>{zh ? '自由摆放' : 'Free play'}</button>}
           </> : <>
           <button disabled={!connected || counting} onClick={onRematch}><HudIcon name="reset" />{zh ? '新建房间再玩' : 'Create another room'}</button>
           <small>{zh ? '用新房间码邀请好友入座' : 'Share the new code to invite friends'}</small>
@@ -176,7 +177,7 @@ export default function WinterResults({ lesson, state, viewer, roomCode, connect
                 : player.forest.length + (player.forest.length === 1 ? ' tree' : ' trees') + ' · ' + residents + (residents === 1 ? ' resident' : ' residents')}</small>
             </span>
           </button>
-          {!lesson && !!state.history?.length && <button className="winter-log" onClick={() => setJournal(true)}>
+          {(!lesson || lesson.guide) && !!state.history?.length && <button className="winter-log" onClick={() => setJournal(true)}>
             <HudIcon name="journal" />{zh ? '回合记录' : 'Turn history'}
           </button>}
           <div key={player.id} className="winter-details">{scoreDetails(details, score)}</div>

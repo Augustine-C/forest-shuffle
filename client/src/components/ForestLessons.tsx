@@ -8,6 +8,7 @@ import { HudIcon } from './forest/ForestHud';
 import Game from './Game';
 import RulesPage, { type RulesContext } from './RulesPage';
 import './ForestLessons.css';
+import { useTutorial, type Guide } from './TutorialRun';
 
 const chapters = [1, 2, 3] as const;
 const lessons = (zh: boolean) => ({
@@ -33,7 +34,8 @@ interface Props {
 }
 
 export interface LessonControls {
-  chapter: Chapter;
+  chapter?: Chapter;
+  guide?: Guide;
   home: string;
   hint: ReactNode;
   goal?: number;
@@ -50,6 +52,7 @@ export default function ForestLessons({ accountId, onExit, onPractice }: Props) 
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const text = lessons(zh);
+  const tutorial = useTutorial(accountId);
   const storageKey = 'forest-shuffle:lessons:v1:' + (accountId || 'guest');
   const [progress, setProgress] = useState(() => readProgress(storageKey));
   const [chapter, setChapter] = useState<Chapter>();
@@ -69,6 +72,7 @@ export default function ForestLessons({ accountId, onExit, onPractice }: Props) 
   };
   const courses = () => { setChapter(undefined); setGame(undefined); };
   const home = accountId ? (zh ? '返回首页' : 'Home') : (zh ? '返回登录' : 'Sign in');
+  if (tutorial.screen) return tutorial.screen;
   if (!chapter || !game || !state) {
     const current = progress.current ?? chapters.find(id => !progress.finished.includes(id)) ?? 1;
     return <main className="learn-forest" lang={language}>
@@ -81,10 +85,11 @@ export default function ForestLessons({ accountId, onExit, onPractice }: Props) 
         <h1>{zh ? '林间初课' : 'Forest lessons'}</h1>
         <p>{zh ? '从一棵白桦开始，亲手建起你的第一片森林。' : 'Grow your first forest, one tree at a time.'}</p>
       </section>
+      {tutorial.entry}
       <div className="learn-options">
         <section className="learn-lessons">
           <header>
-            <h2>{zh ? '跟着学一局' : 'Learn by playing'}</h2>
+            <h2>{zh ? '专项练习' : 'Short lessons'}</h2>
             <small>{zh ? '已完成' : 'Completed'} {progress.finished.length} / 3</small>
           </header>
           {chapters.map(id => <button className="learn-chapter" data-lesson={id} key={id} onClick={() => enter(id)}>

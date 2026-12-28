@@ -1,0 +1,178 @@
+#root:has(.prologue) { max-width: none; padding: 0; }
+.prologue {
+  --gold: #ffdc8c;
+  --glass: #0c302afa;
+  --line: 1px solid #ffe9ac59;
+  --inset: max(4vw, 50% - 545px);
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: max(18px,env(safe-area-inset-top)) var(--inset) max(24px,env(safe-area-inset-bottom));
+  background: linear-gradient(#102d24b0,#08251eef), url('../assets/lobby-glade.jpg') center / cover;
+  color: #fff9e8;
+}
+.prologue :where(header, nav, button, small, .pro-winter, .pro-choice) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.prologue header { justify-content: space-between; margin-bottom: 18px; }
+.prologue .hud-icon { width: 20px; height: 20px; flex-shrink: 0; }
+.prologue button {
+  padding: 6px 14px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 620;
+  color: inherit;
+  border-radius: 28px;
+  background: var(--glass);
+  border: var(--line);
+  cursor: pointer;
+}
+.prologue button:focus-visible { outline: 3px solid white; outline-offset: 2px; }
+.prologue :is(.pro-go, button[aria-pressed=true]) { color: #153728; background: var(--gold); }
+.prologue section {
+  display: grid;
+  grid-template-columns: 54% 1fr;
+  align-items: center;
+  margin: auto 0;
+  border: var(--line);
+  border-radius: 30px;
+  background: var(--glass);
+  box-shadow: 0 25px 70px #001d175c;
+}
+.pro-copy { padding: clamp(24px,4vw,60px); }
+.pro-copy small { color: var(--gold); justify-content: start; font-weight: 700; letter-spacing: .06em; }
+.pro-copy h1 { font: bold clamp(2rem,3.7vw,3.2rem)/1.13 Georgia, 'Songti SC', serif; margin: 20px 0; }
+.pro-copy p { font-size: clamp(1rem,1.3vw,1.2rem); line-height: 1.75; margin: 0; }
+.pro-copy nav { justify-content: start; gap: 12px; margin-top: 34px; }
+.pro-copy .pro-go { padding: 10px 25px; min-height: 48px; }
+.pro-demo {
+  container-type: size;
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  height: clamp(428px,68svh,595px);
+  overflow: hidden;
+  border-radius: 29px;
+  background: linear-gradient(#11281930,#0b1e199e), url('../assets/moss-table.jpg') center/cover;
+  font-size: clamp(.84rem,1.25vw,1rem);
+}
+.pro-demo .glade, .pro-meadow { position: absolute; inset: 0; }
+.pro-demo .glade .camera-tools { right: 8px; top: 10px; }
+.pro-meadow { background: url('../assets/habitat-forest.jpg') center/cover; }
+.pro-demo p {
+  text-align: center;
+  max-width: 95%;
+  min-height: 3.1em;
+  margin: 10px 0 0;
+  text-wrap: balance;
+  text-shadow: 0 1px 3px #001;
+}
+.pro-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 300/466;
+  border-radius: 6%;
+  box-shadow: 0 3px 12px #071a1766;
+}
+.pro-plant { position: relative; width: min(27cqw,21cqh); }
+.pro-plant > .pro-art { position: relative; }
+.pro-plant > div { position: absolute; inset: 0; }
+[data-tuck=left] { --shift: -50% 0; }
+[data-tuck=right] { --shift: 50% 0; }
+[data-tuck=top] { --shift: 0 -50%; }
+[data-tuck=bottom] { --shift: 0 50%; }
+.pro-plant [data-tuck] { translate: var(--shift); animation: pro-slide .56s ease-out; }
+@keyframes pro-slide { from { translate: 0; opacity: 0; } }
+.pro-demo [data-slot] { position: absolute; font-size: .9em; padding: 5px 9px; }
+.pro-demo [data-slot=left] { left: 2%; top: 67%; max-width: 35%; }
+.pro-demo [data-slot=right] { right: 2%; top: 67%; max-width: 35%; }
+.pro-demo [data-slot=top] { top: 3%; }
+.pro-demo [data-slot=bottom] { bottom: 3%; }
+.pro-preview { position: absolute; inset: 0 0 36%; display: grid; place-items: center; }
+.pro-preview .pro-plant { width: min(24cqw,18cqh); }
+.pro-preview .glade + .pro-plant {
+  position: absolute;
+  width: min(11cqw,10cqh);
+  bottom: 15%;
+  left: 9%;
+  pointer-events: none;
+}
+.pro-picker { position: absolute; inset: 64% 0 0; display: grid; grid-template-columns: repeat(3,auto); place-content: center; gap: 3px 4cqw; }
+.pro-picker > div { position: relative; width: min(20cqw,18cqh); }
+.pro-picker strong { grid-column: 1/-1; text-align: center; }
+.pro-picker button {
+  position: absolute;
+  background: #09251959;
+  border: none;
+  padding: 0;
+  min-height: 0;
+  border-radius: 5px;
+  text-shadow: 0 0 3px #002;
+  font-size: 1.4em;
+}
+.pro-picker button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--gold); background: transparent; color: var(--gold); }
+.pro-preview .camera-tools { flex-direction: row; }
+.pro-preview .camera-tools button { min-height: 34px; width: 34px; height: 34px; }
+.pro-picker [data-half=left] { inset: 0 50% 0 0; }
+.pro-picker [data-half=right] { inset: 0 0 0 50%; }
+.pro-picker [data-half=top] { inset: 0 0 50% 0; }
+.pro-picker [data-half=bottom] { inset: 50% 0 0 0; }
+.pro-demo[data-scene-index="3"] { grid-template-columns: auto auto; justify-content: center; column-gap: 5cqw; }
+.pro-demo[data-scene-index="3"] p { grid-column: 1/-1; width: 90cqw; }
+.pro-face { position: relative; width: min(54cqw,43cqh); }
+.pro-face i {
+  position: absolute;
+  width: 19%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 3px solid #fff08b;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #684209, 0 0 14px 4px gold;
+  transition: top .25s, left .25s;
+}
+.pro-labels { display: grid; gap: 6px; }
+.pro-labels button { font-size: .93em; padding: 4px 9px; justify-content: start; }
+.pro-board { display: grid; width: 92%; grid-template-columns: 1fr 1.4fr 1fr; gap: 6px; }
+.pro-board button { border-radius: 15px; padding: 6px; flex-direction: column; height: 21cqh; }
+.pro-board button:last-child { grid-column: 1/-1; }
+.pro-board button:nth-child(5) { background-image: linear-gradient(#00251dc4,#00251d88), url('../assets/habitat-forest.jpg'); background-size: cover; color: white; }
+.pro-board button:nth-child(5)[aria-pressed=true] { outline: 3px solid var(--gold); }
+.pro-choice { width: 100%; }
+.pro-choice button { flex-direction: column; border-radius: 16px; width: 40%; padding: 12px 3px; }
+.pro-choice button > span { width: min(23cqw,21cqh); display: grid; }
+.pro-choice button .pro-art { grid-area: 1/1; }
+.pro-choice .pro-art + .pro-art { rotate: 10deg; translate: 10% -4%; }
+.pro-winter { margin-top: 4cqh; padding: 12px 18px; background: #143945; max-width: 94%; border-radius: 17px; }
+@media (max-width: 790px) and (orientation: portrait), (max-width: 630px) {
+  .prologue { --inset: 3vw; padding-top: max(8px,env(safe-area-inset-top)); }
+  .prologue header { margin-bottom: 9px; font-size: .83rem; gap: 3px; }
+  .prologue header button { padding-inline: 8px; }
+  .prologue section { grid-template-columns: 1fr; }
+  .pro-demo { height: clamp(330px,48svh,495px); }
+  .pro-copy { padding: 18px; }
+  .pro-copy h1 { font-size: 1.8rem; margin: 8px 0; }
+  .pro-copy p { line-height: 1.45; }
+  .pro-copy nav { margin-top: 14px; justify-content: end; }
+  .pro-copy nav button { padding-inline: 12px; }
+}
+@media (min-width: 631px) and (max-height: 510px) {
+  .prologue { --inset: max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)); padding-block: 5px; }
+  .prologue header { font-size: .8rem; margin-bottom: 4px; }
+  .prologue header button { min-height: 36px; }
+  .pro-demo { height: max(314px,calc(100svh - 58px)); font-size: .8rem; }
+  .pro-copy { padding: 14px; }
+  .pro-copy h1 { font-size: 1.6rem; margin: 8px 0; }
+  .pro-copy p { font-size: .93rem; line-height: 1.44; }
+  .pro-copy nav { margin-top: 10px; }
+  .pro-copy nav button { font-size: .9rem; padding-inline: 12px; }
+  .pro-labels { gap: 2px; }
+  .pro-labels button { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pro-plant [data-tuck] { animation: none; }
+  .pro-face i { transition: none; }
+}
