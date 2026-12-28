@@ -28,10 +28,11 @@ async function register(page: Page, name: string) {
   await expect(page.getByRole('button', { name: 'Create room' })).toBeEnabled();
 }
 
-test('two players join, resume between draws and pass the turn', async ({ browser, page: host, baseURL, server }) => {
-  const guest = await browser.newPage({ baseURL });
+test('two players join, resume between draws and pass the turn', async ({ browser, page: host, baseURL, server, hasTouch }) => {
+  const guest = await browser.newPage({ baseURL, viewport: host.viewportSize() });
   try {
     await Promise.all([register(host, 'Oak'), register(guest, 'Pine')]);
+    const originalTitle = await host.title();
     await host.getByRole('button', { name: 'Create room' }).click();
     const code = await host.locator('.room-code-card strong').innerText();
     await guest.getByLabel('Four-character room code').fill(code);
@@ -51,12 +52,31 @@ test('two players join, resume between draws and pass the turn', async ({ browse
     }
 
     const draw = host.getByRole('button', { name: /^Draw 1 from deck/ });
+    const notice = host.locator('.turn-notice');
+    await expect(draw).toBeEnabled();
+    // An opening mulligan may have just passed control back to the host.
+    await expect(notice).toBeHidden();
     await draw.click();
     await expect(host.getByText('Draw 2/2', { exact: true })).toBeVisible();
+    expect(await notice.isVisible()).toBe(false);
     await host.reload();
     await host.getByRole('button', { name: new RegExp('^' + code + '.*Your turn') }).click();
     await expect(host.getByText('Draw 2/2', { exact: true })).toBeVisible();
+    const activeTitle = 'Your turn · ' + code + ' · ' + originalTitle;
+    await expect(host).toHaveTitle(activeTitle);
+    expect(await notice.isVisible()).toBe(false);
     await draw.click();
+    await Promise.all([
+      expect(notice.filter({ hasText: 'Pine is playing' })).toBeVisible(),
+      expect(guest.locator('.turn-notice').filter({ hasText: 'Your turn' })).toBeVisible(),
+    ]);
+    await expect(host).toHaveTitle(originalTitle);
+    await expect(guest).toHaveTitle(activeTitle);
+    const waiting = host.locator(hasTouch ? '.turn-seat' : '.hud-turn');
+    await expect(waiting).toBeVisible();
+    await expect(waiting).toHaveText(hasTouch ? 'Pine' : 'Pine is playing');
+    await expect(guest.locator('.hud-turn.active')).toBeVisible();
+    await expect(guest.locator('.hud-turn.active')).toHaveText('Your turn');
     await expect(host.getByRole('navigation', { name: 'My Hand (8)' })).toBeVisible();
     await expect(guest.getByRole('button', { name: /^Draw 1 from deck/ })).toBeEnabled();
   } finally {

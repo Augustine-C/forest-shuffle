@@ -23,7 +23,7 @@ import type {
 import { LanguageSwitcher, useI18n } from '../i18n';
 import { translateCardTag, speciesLabel, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
 import GameIcon from './GameIcon';
-import TurnFeedback, { Journal } from './TurnFeedback';
+import TurnFeedback, { Journal, TurnNotice } from './TurnFeedback';
 import type { TurnEvent, TurnPayload } from '../../../server/src/game/lessons';
 import type { LessonControls } from './ForestLessons';
 import type { RulesContext } from './RulesPage';
@@ -723,6 +723,9 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     </>;
 
     const turnLabel = isMyTurn ? t('yourTurn') : t('waitingFor', { name: activePlayer?.name ?? '' });
+    const turnNumber = gameState.turnNumber + 1;
+    const turnStage = pendingAction?.kind === 'initialMulligan' ? (zh ? '起手换牌' : 'Opening hand')
+        : zh ? `第 ${turnNumber} 回合` : `Turn ${turnNumber}`;
     const historyLabel = zh ? '回合记录' : 'Turn history';
     const titles = {
         cave: t('myCave', { count: myPlayer.cave.length }),
@@ -751,10 +754,12 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 {lesson ? <button className="learn-index" onClick={lesson.courses}>
                     <HudIcon name="back" />{guide ? (zh ? '教学 ' : 'Act ') + guide.step.act + '/5' : (zh ? '课程 ' : 'Lessons ') + lesson.chapter + '/3'}
                 </button> : <button className="journal-button" aria-haspopup="dialog"
-                    title={historyLabel} aria-label={turnLabel + ' · ' + historyLabel} onClick={() => setJournal(true)}>
-                    <span role="status" key={activePlayer?.id} className={'hud-turn' + (isMyTurn ? ' active' : '')}>
+                    data-mine={isMyTurn} title={turnStage + ' · ' + turnLabel + ' · ' + historyLabel} aria-label={turnLabel + ' · ' + historyLabel} onClick={() => setJournal(true)}>
+                    <span className="hud-wide turn-stage">{turnStage}</span>
+                    <span className={'hud-turn' + (isMyTurn ? ' active' : '')}>
                         {turnLabel}
                     </span>
+                    {!isMyTurn && <span className="turn-seat" aria-hidden="true">{activePlayer?.name}</span>}
                     <HudIcon name="journal" />
                 </button>}
                 <button className="live-score" aria-haspopup="dialog" onClick={() => setPanel('score')}
@@ -781,6 +786,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 </button>
             </div>
         </HudHeader>
+        {!lesson && connected && <TurnNotice key={roomCode} state={gameState} playerId={myPlayer.id}
+            stage={turnStage} label={turnLabel} />}
         {panel && <FieldPanel kind={panel === 'cave' ? 'my-cave' : 'field-' + panel}
             title={titles[panel]} onClose={close}>
             {panel === 'score' && <>

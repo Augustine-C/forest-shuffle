@@ -130,7 +130,11 @@
 }
 .forest-hud .hud-cluster { min-width: 0; }
 .forest-hud .hud-cluster + .hud-cluster { flex-shrink: 0; }
-.hud-turn {
+@media (max-width: 960px) {
+  .game-board .hud-top .hud-wide { display: none; }
+}
+.turn-seat { display: none; }
+.hud-turn, .turn-seat {
   padding-inline: .68rem;
   min-width: 0;
   white-space: nowrap;
@@ -140,17 +144,51 @@
   font-weight: 700;
   max-width: 27vw;
 }
-.hud-turn.active { color: var(--honey); }
-.hud-turn.active::before {
-  content: '';
-  display: inline-block;
-  vertical-align: .1rem;
-  margin-right: .45rem;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 0 4px #ffd98124;
+.game-board .hud-top .journal-button[data-mine=true] {
+  background: var(--honey);
+  color: var(--pine);
+  box-shadow: inset 0 0 0 1px #fff4ce80;
+}
+.game-board .hud-top .journal-button[data-mine=true]:hover { background: #ffe8ad; }
+.turn-stage {
+  margin-left: .7rem;
+  padding-right: .65rem;
+  border-right: 1px solid currentColor;
+  font-size: .78rem;
+  opacity: .84;
+}
+.turn-notice {
+  position: absolute;
+  z-index: 9;
+  top: var(--hud-top);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: max-content;
+  max-width: 92vw;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  border-radius: 24px;
+  background: var(--pine);
+  color: var(--ivory);
+  border: var(--stroke);
+  box-shadow: var(--shadow);
+  font: 600 .85rem/1.25 system-ui, sans-serif;
+  white-space: nowrap;
+}
+.turn-notice[data-mine=true] {
+  background: linear-gradient(105deg, #fff0bd, var(--honey));
+  color: var(--pine);
+}
+.turn-notice strong {
+  font-size: 1.04rem;
+  border-left: 1px solid currentColor;
+  padding-left: .55rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .hud-winter { display: inline-flex; align-items: center; gap: .4rem; color: #e1f5ff; padding-inline: .58rem; }
 .forest-hud .hud-top .live-score { background: #ffffff14; gap: .42rem; }
@@ -408,7 +446,10 @@
   .forest-hud :is(.hud-top,.hud-dock) { font-size: .79rem; }
   .forest-hud .hud-top :is(button, summary), .forest-hud .hud-strip button { padding-inline: .35rem; gap: .26rem; }
   .forest-hud .hud-top .hud-turn, .forest-hud .hud-top .hud-winter { font-size: .74rem; padding-inline: .3rem; gap: .22rem; }
-  .hud-turn.active::before { display: none; }
+  .turn-notice strong { font-size: .94rem; }
+  .journal-button[data-mine=false] .hud-turn { display: none; }
+  .journal-button .turn-seat { display: block; padding-inline: .3rem; font-size: .74rem; }
+  .turn-seat::before { content: '▸'; color: var(--honey); margin-right: .25rem; }
   .forest-hud .hud-actions { gap: .36rem; font-size: .75rem; }
   .forest-hud .hud-dock .hud-actions { margin-bottom: 21px; padding: .34rem .45rem; gap: .32rem; }
   .forest-hud .hud-actions button.action-btn { padding: .34rem .48rem; min-height: 31px; }
@@ -507,12 +548,16 @@
   .turn-feedback:not(.sync-hint) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .game-board .hud-turn.active { animation: turn-start .7s ease-out; }
+  .turn-notice { animation: turn-start 2.6s ease both; }
   .game-board .hud-fan .card, .game-board .hud-clearing .card { animation: hand-entry .24s ease-out; }
   .game-board .turn-feedback { animation: move-feedback 3.2s ease both; }
   .game-board .hud-dock[aria-busy=true] { animation: waiting-server .25s .3s ease forwards; }
   .game-board .hud-actions :is(.hud-price, .step-count, .turn-hint, strong) { animation: hand-entry .16s ease-out; }
-  @keyframes turn-start { from { color: white; text-shadow: 0 0 12px #ffe683; } }
+  @keyframes turn-start {
+    0% { opacity: 0; translate: 0 -6px; }
+    8%, 88% { opacity: 1; translate: 0; }
+    100% { opacity: 0; }
+  }
   @keyframes hand-entry { from { opacity: .15; translate: 0 6px; } }
   @keyframes waiting-server { to { opacity: .65; } }
   @keyframes move-feedback {

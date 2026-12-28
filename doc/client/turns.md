@@ -8,6 +8,12 @@
 
 Invites preserve the browser origin and port. On loopback, replace the hostname with the authenticated server's LAN suggestion. When no single address is available, share the room code. A failed sign-out keeps the current view and offers retry. A successful logout or a `session_closed` event clears local seat data. A failed initial session check can be retried without losing the invitation.
 
+## Turn indicators
+
+The online journal button shows the acting seat and highlights your turn in gold. Wide screens also show the opening phase or the one-based turn number used in history. The browser title identifies your active room while connected.
+
+[TurnNotice](../../client/src/components/TurnFeedback.tsx) compares the active seat, opening mulligan phase and turn number between live snapshots. A same-seat increment indicates an extra turn. The non-interactive status appears for 2.6 seconds even with reduced motion. Keep it mounted between actions but unmount during restoration so a resumed snapshot establishes a new baseline. Revisions alone must never retrigger it.
+
 ## Draft and submit
 
 [Game.tsx](../../client/src/components/Game.tsx) owns the draft. [turnFlow.ts](../../client/src/components/turnFlow.ts) computes hints, bonus matches and public feedback. Required choices temporarily reveal the hand or clearing while preserving the player's layout preference.

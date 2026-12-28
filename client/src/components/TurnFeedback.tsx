@@ -3,9 +3,42 @@ import type { PublicMove, SerializedGameState } from '../../../shared/types';
 import { speciesLabel } from '../data/cardTranslations.zh-CN';
 import { useI18n } from '../i18n';
 import { latestAction } from './turnFlow';
+import { HudIcon } from './forest/ForestHud';
 import FieldPanel from './FieldPanel';
 
 type Props = { state: SerializedGameState; playerId: string };
+
+// A revision can be just one draw or a resolved ability. Only a change of
+// seat, opening phase or turn number starts a new announcement.
+export function TurnNotice({ state, playerId, stage, label }: Props & { stage: string; label: string }) {
+  const zh = useI18n().language === 'zh-CN';
+  const { id: seat, name } = state.players[state.activePlayerIndex];
+  const turn = state.turnNumber;
+  const opening = state.pendingAction?.kind === 'initialMulligan';
+  const [previous, setPrevious] = useState({ seat, turn, opening });
+  const [notice, setNotice] = useState<'normal' | 'extra'>();
+  if (previous.seat !== seat || previous.turn !== turn || previous.opening !== opening) {
+    setPrevious({ seat, turn, opening });
+    setNotice(previous.seat === seat && turn === previous.turn + 1 ? 'extra' : 'normal');
+  }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(undefined), 2600);
+    return () => window.clearTimeout(timer);
+  }, [notice, previous]);
+
+  const mine = seat === playerId;
+  const title = notice !== 'extra' ? label : mine ? (zh ? '你的额外回合' : 'Your extra turn')
+    : zh ? name + ' 的额外回合'
+      : name + ' takes an extra turn';
+  return <div role="status" aria-atomic="true">
+    {notice && <div className="turn-notice" data-mine={mine} key={turn + ':' + seat + ':' + opening}>
+      <HudIcon name={notice === 'extra' ? 'reset' : mine ? 'forest' : 'players'} />
+      <span>{stage}</span>
+      <strong>{title}</strong>
+    </div>}
+  </div>;
+}
 
 function Entry({ move, state, playerId }: Props & { move: PublicMove }) {
   const { language, t } = useI18n();

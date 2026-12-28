@@ -74,6 +74,12 @@ test('matching a bonus edits the preview and waits for confirmation before payme
   await expect(turn).toHaveText('Your turn');
   expect(await turn.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(button('Pay 2 & plant')).toBeEnabled();
+  if (!hasTouch) {
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 768, height: 1024 });
+    expect(await turn.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.setViewportSize(viewport);
+  }
   await page.screenshot({ path: testInfo.outputPath('payment.png') });
   expect(server.persistence.loadGame('OAKS')!.game.revision).toBe(0);
   try {
@@ -90,6 +96,8 @@ test('matching a bonus edits the preview and waits for confirmation before payme
   }
   const bonus = button('Use bonus');
   await expect(bonus).toBeEnabled();
+  const notice = page.locator('.turn-notice');
+  expect(await notice.isVisible()).toBe(false);
   if (!hasTouch) {
     await expect(bonus).toBeFocused();
     await page.keyboard.down('Enter');
@@ -97,6 +105,8 @@ test('matching a bonus edits the preview and waits for confirmation before payme
     await expect(bonus).toBeEnabled();
   }
   await pick(bonus);
+  await expect(notice.filter({ hasText: 'Your extra turn' })).toBeVisible();
+  await expect(turn).toHaveText('Your turn');
   await expect(page.getByRole('button', { name: /^Draw 1 from deck/ })).toBeEnabled();
   const saved = server.persistence.loadGame('OAKS')!.game;
   expect(saved.clearing.map(card => card.cardId)).toEqual([11, 12, 23]);
