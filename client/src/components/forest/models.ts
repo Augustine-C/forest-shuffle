@@ -6,6 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createPicker } from './picking.ts';
+import { canopyOrder } from './canopy.ts';
 import { setMotionBounds } from './motionBounds.ts';
 import { paintSurface } from './paint.ts';
 import { keyOf, type Figure } from './composition.ts';
@@ -60,6 +61,7 @@ export interface Actor {
   paint?: { key: string; material: MeshStandardMaterial };
   resting?: Figure;
   pick?: ReturnType<typeof createPicker>;
+  orderCrown?: ReturnType<typeof canopyOrder>;
   mixer?: AnimationMixer;
   actions?: Record<string,AnimationAction>;
   start?: number;
@@ -80,6 +82,7 @@ function detach(actor: Actor) {
   actor.visual?.removeFromParent();
   actor.visual = undefined;
   actor.pick = undefined;
+  actor.orderCrown = undefined;
   actor.mixer = undefined;
   actor.actions = undefined;
   actor.active = undefined;
@@ -103,6 +106,7 @@ export function install(actor: Actor, asset: Awaited<ReturnType<typeof model>>, 
     const { bones, boneInverses } = part.skeleton;
     part.skeleton = actor.rig = new ActorRig(bones,boneInverses);
     if (interactive) actor.pick = createPicker(part);
+    if (interactive && !actor.figure.slot && part.material.name === 'Leaf') actor.orderCrown = canopyOrder(part);
     if (!actor.paint) {
       // Per-actor uniforms must never leak into the cached guide model.
       const material: MeshStandardMaterial = part.material.clone();

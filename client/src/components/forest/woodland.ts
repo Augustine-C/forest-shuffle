@@ -1,5 +1,6 @@
 import { Box3, Color, Frustum, Group, InstancedMesh, Matrix4, Vector3, type Camera } from 'three';
 import { treeline } from './treeline';
+import { canopyOrder } from './canopy';
 import { paintedGrove } from './paint';
 import { seed } from './seed';
 import { plot, type Figure } from './composition';
@@ -26,17 +27,18 @@ export function woodland(height: Elevation) {
     mesh.renderOrder = 1;
     mesh.frustumCulled = false;
     group.add(mesh);
-    return { mesh, trees: [] as Tree[], visible: [] as Tree[] };
+    return { mesh, geometry, orderCrown:canopyOrder(mesh), trees: [] as Tree[], visible: [] as Tree[] };
   });
   const frustum = new Frustum(), projection = new Matrix4();
   let placement = '';
-  function update(radius:number, camera: Camera, elevation: number) {
-    aerial.value = elevation;
+  function update(radius:number, camera: Camera, flight: number, pitch: number) {
+    aerial.value = flight;
     // At altitude the approach to the lens is clear. Keep the outer woodland
     // framing the playable glade even when the eye is far above the ground.
-    const gap = Math.max(10.7, Math.ceil(radius*(1-elevation)+11*elevation)+1.7);
+    const gap = Math.max(10.7, Math.ceil(radius*(1-flight)+11*flight)+1.7);
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    for (const {mesh,trees,visible} of batches) {
+    for (const {mesh,trees,visible,orderCrown} of batches) {
+      orderCrown(pitch);
       let changed = false, n = 0;
       for (const tree of trees) {
         if (tree.distance<gap || !frustum.intersectsBox(tree.bounds)) continue;
@@ -77,8 +79,8 @@ export function woodland(height: Elevation) {
     }
   }
   return {group,layout,update,dispose(){
-    for (const {mesh} of batches) {
-      mesh.geometry.dispose();
+    for (const {mesh,geometry} of batches) {
+      geometry.dispose();
       mesh.dispose();
     }
     ink.dispose();

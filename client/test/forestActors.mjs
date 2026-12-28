@@ -23,6 +23,8 @@ export function checkActor(name, full, lite) {
   const actor = create(), other = create();
   install(actor,full,frost,true);
   install(other,full,frost,true);
+  const order = actor.orderCrown;
+  assert.equal(!!order,name === 'Beech');
   const { rig, paint:{ material } } = actor;
   assert.notEqual(material,other.paint.material);
   assert.notEqual(rig,other.rig);
@@ -52,6 +54,7 @@ export function checkActor(name, full, lite) {
   assert.notDeepEqual(rig.boneMatrices,initial);
 
   install(actor,lite,frost,true);
+  if (order) assert(actor.orderCrown && actor.orderCrown !== order);
   assert.equal(rig.boneTexture,null);
   assert.notEqual(actor.rig,rig);
   assert.equal(actor.paint.material,material);
@@ -64,6 +67,7 @@ export function checkActor(name, full, lite) {
   opacity(actor,0);
   assert(!material.transparent && material.depthWrite);
   release(actor);
+  assert.equal(actor.orderCrown,undefined);
   release(other);
   assert.equal(disposed,1);
   assert.equal(actor.root.children.length,0);

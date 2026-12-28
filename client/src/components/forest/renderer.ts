@@ -454,7 +454,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       camera.updateMatrixWorld();
       fog.near = Math.max(6,range-.72);
       fog.far = fog.near+25 - frost.value * 6 + aerial*spread;
-      background.update(range,camera,aerial);
+      background.update(range,camera,aerial,elevation);
       ground.update(camera);
       ground.aerial.value = aerial;
       lightTarget.copy(lightCenter).lerp(focus,1-aerial);
@@ -497,6 +497,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       pose(actor,now,dt,moving);
       actor.cutaway.value = f.treeIndex === view.index && f !== subject ? cutaway : 0;
       const alpha = cover ? 1 : figureVisibility(f, visibility);
+      if (alpha > 0) actor.orderCrown?.(f.ghost ? 0 : elevation);
       // The depth pass uses the entire caster until its habitat disappears.
       // Keep arrivals and reactions in lockstep. Slow idle sway can share a
       // shadow across consecutive frames without throttling the camera.

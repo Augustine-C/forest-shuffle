@@ -170,14 +170,14 @@ async function checkModel(key, variant) {
     assert(Math.abs(bounds.min.y) < tolerance, 'Base is off the ground');
     assert(Math.abs(bounds.max.y - atelier[key].height) < tolerance, 'Height differs from habitat metadata');
     checkMotionBounds(asset, mesh);
-    checkPicking(asset, mesh);
+    await checkPicking(asset, mesh, !!atelier[key].perch);
     return { triangles:index.count / 3, asset };
   } catch (error) {
     throw new Error(file + ' failed validation', { cause: error });
   }
 }
 
-checkLandscape();
+await checkLandscape();
 await checkPaint();
 let full = 0, lite = 0;
 for (const key of names) {

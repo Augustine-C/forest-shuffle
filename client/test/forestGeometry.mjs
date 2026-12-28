@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {
-  AnimationMixer, Bone, BufferGeometry, DoubleSide, Float32BufferAttribute, Raycaster,
+  AnimationMixer, Bone, BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, Raycaster,
   Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { setMotionBounds } from '../src/components/forest/motionBounds.ts';
 import { createPicker } from '../src/components/forest/picking.ts';
+import { canopyOrder } from '../src/components/forest/canopy.ts';
 import { relief, landform } from '../src/components/forest/terrain.ts';
 import { patch } from '../src/components/forest/undergrowth.ts';
 import { treeline } from '../src/components/forest/treeline.ts';
@@ -66,10 +67,57 @@ export function checkMotionBounds(asset, mesh) {
   geometry.dispose();
 }
 
+// Encode each directed triangle without losing duplicates or winding.
+function faces(geometry) {
+  const n = geometry.attributes.position.count;
+  assert(Number.isSafeInteger(n**3));
+  const at = i => geometry.index?.array[i] ?? i;
+  const count = geometry.index?.count ?? n;
+  const keys = new Float64Array(count/3);
+  for (let i=0;i<count;i+=3) keys[i/3] = (at(i)*n + at(i+1))*n + at(i+2);
+  return keys;
+}
+
+async function checkCanopy(mesh) {
+  const original = mesh.geometry;
+  assert.equal(original.groups.length,0);
+  assert.deepEqual(original.morphAttributes,{});
+  const before = faces(original);
+  const update = canopyOrder(mesh);
+  update(1.05);
+  assert.equal(mesh.geometry,original,'Retain the source while the index is pending');
+  await new Promise(resolve => setTimeout(resolve,0));
+  update(.35);
+  assert.equal(mesh.geometry,original);
+  update(.51);
+  const top = mesh.geometry;
+  assert.notEqual(top,original);
+  for (const [key,attr] of Object.entries(original.attributes)) assert.equal(top.attributes[key],attr);
+  const size = original.index ? 128*3 : 3;
+  const height = start => {
+    let sum = 0;
+    for (let i=start;i<start+size;i++) sum += top.attributes.position.getY(top.index.getX(i));
+    return sum/size;
+  };
+  assert(height(0)>height(top.index.count-size),'Draw higher clusters before lower clusters');
+  assert.deepEqual(faces(original),before);
+  const after = faces(top);
+  assert.notDeepEqual(after,before);
+  assert.deepEqual(after.sort(),before.sort());
+  update(.35);
+  assert.equal(mesh.geometry,top);
+  update(.18);
+  assert.equal(mesh.geometry,original);
+  canopyOrder(mesh)(1.05);
+  assert.equal(mesh.geometry,top,'Reuse the prepared index');
+  return update;
+}
+
 // Compare against the full animated mesh, including hits behind the portrait
 // cutaway and triangles connecting different bones. Run on both model tiers.
-export function checkPicking(asset, mesh) {
+export async function checkPicking(asset, mesh, tree) {
   const pick = createPicker(mesh);
+  const update = tree && await checkCanopy(mesh);
   const mixer = new AnimationMixer(asset.scene);
   const clip = asset.animations.find(c => c.name === 'react');
   mixer.clipAction(clip).play();
@@ -99,9 +147,10 @@ export function checkPicking(asset, mesh) {
   }
   raycaster.ray.direction.negate();
   assert.equal(pick(raycaster.ray, 0), Infinity);
+  if (tree) update(0);
 }
 
-export function checkLandscape() {
+export async function checkLandscape() {
   for (let variant=0;variant<4;variant++) {
     const shape = treeline(variant);
     const { position, normal, margin, color } = shape.attributes;
@@ -116,7 +165,13 @@ export function checkLandscape() {
     assert.equal(margin.array.filter(v=>v < 0).length,264*3);
     shape.computeBoundingBox();
     assert(shape.boundingBox.min.y < -.05 && shape.boundingBox.max.y > .8);
+    const mesh = new Mesh(shape);
+    await checkCanopy(mesh);
+    let disposed = 0;
+    mesh.geometry.addEventListener('dispose',() => disposed++);
     shape.dispose();
+    assert.equal(disposed,1);
+    mesh.material.dispose();
   }
   const plots = Array.from({length:19},(_,i)=>plot(i,true));
   const height = relief(plots);
