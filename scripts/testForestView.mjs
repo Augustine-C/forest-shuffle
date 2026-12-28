@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import '../client/test/foliage.mjs';
 import { cardLayout, plotRatio } from '../client/src/components/forest/cardLayout.ts';
 import { figureVisibility, updateHabitats } from '../client/src/components/forest/visibility.ts';
 import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };

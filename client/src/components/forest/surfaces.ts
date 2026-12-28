@@ -86,6 +86,7 @@ export function skydome() {
       void main() {
         look = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        gl_Position.z = gl_Position.w;
       }`,
     fragmentShader:atmosphere+paintedAir+`
       varying vec3 look;

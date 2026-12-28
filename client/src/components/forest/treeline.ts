@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three';
-import { seed } from './landscape';
+import { seed } from './seed.ts';
 
 // A distant silhouette is a flared trunk, a few forks and broad planes of
 // foliage. Instancing these avoids a screen of tiny backlit twigs at eye level.
@@ -8,6 +8,7 @@ export function treeline(variant: number) {
   const edges: number[] = [];
   const random = seed(1091 + variant*223);
   const color = new Color();
+  const prev = new Vector3(), next = new Vector3();
   function face(a:Vector3,b:Vector3,c:Vector3,value:number, foliage = false) {
     const k = value*(.94+random()*.12);
     // The tip of each painted leaf group can break into smaller dabs.
@@ -40,6 +41,25 @@ export function treeline(variant: number) {
       const a = i*2*Math.PI/11, size = r*(.66+random()*.48);
       return c.clone().add(new Vector3(Math.cos(a)*size,(random()-.5)*h*.7,Math.sin(a)*size));
     });
+    // Preserve the bends that define the silhouette. Each small spray is
+    // repeated hundreds of times in the grove, so trim its flattest corners.
+    const sides = r > .15 ? 9 : r > .09 ? 6 : 5;
+    while (edge.length > sides) {
+      let smallest = Infinity, remove = 0;
+      for (let i=0;i<edge.length;i++) {
+        prev.subVectors(edge[(i+edge.length-1)%edge.length],edge[i]);
+        next.subVectors(edge[(i+1)%edge.length],edge[i]);
+        const area = prev.cross(next).lengthSq();
+        if (area < smallest) {
+          smallest = area;
+          remove = i;
+        }
+      }
+      edge.splice(remove,1);
+      // Advance the two omitted face tints to keep every later branch in place.
+      random();
+      random();
+    }
     edge.forEach((p,i)=>{
       const q = edge[(i+1)%edge.length];
       face(top,q,p,1,true);

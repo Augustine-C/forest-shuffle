@@ -3,17 +3,12 @@ import {
 } from 'three';
 import { landform, relief } from './terrain';
 import { patch } from './undergrowth';
+import { foliageCulling } from './foliage';
 import { outcrop } from './outcrop';
 import { paintedBank, paintedGround, paintedGrass } from './paint';
 import type { Actor } from './models';
 import { footprints, plot, type Figure } from './composition';
-
-export function seed(value: number) {
-  return () => {
-    value = (Math.imul(value,1664525)+1013904223)>>>0;
-    return value/4294967296;
-  };
-}
+import { seed } from './seed';
 
 export function landscape(frost: { value: number }, mobile: boolean) {
   const group = new Group();
@@ -26,6 +21,7 @@ export function landscape(frost: { value: number }, mobile: boolean) {
     new InstancedMesh(patch(kind,seed(id)),plants,256);
   const fern = cover('fern',819), flowers = cover('meadow',113), litter = cover('litter',440);
   const foliage = [fern,flowers,litter];
+  const plantsInView = foliageCulling(foliage);
   for (const m of foliage) {
     m.receiveShadow = true;
     group.add(m);
@@ -180,8 +176,9 @@ export function landscape(frost: { value: number }, mobile: boolean) {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
       m.computeBoundingSphere();
     }
+    plantsInView.capture();
   }
-  return { group, layout, height, contacts, aerial, dispose() {
+  return { group, layout, update: plantsInView.update, height, contacts, aerial, dispose() {
     shadows.geometry.dispose(); shadows.dispose(); shade.dispose();
     floor.material.dispose(); floor.geometry.dispose(); plants.dispose();
     for (const m of batches) {

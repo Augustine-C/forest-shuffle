@@ -24,10 +24,14 @@ export function brushMap() {
     for (let x=-Math.floor(l); x<=l; x++) {
       const u = x/l;
       const taper = Math.sqrt(1-u*u)*(.91+.16*u);
-      for (let y=-bound; y<=bound; y++) {
-        const v = (y-x*slant)/w-arc*(u*u-.36);
-        const edge = taper-Math.abs(v)+.055*Math.sin(v*17+x*.1)
-          + .06*Math.sin(u*7+cy) + .033*Math.cos(u*15+cx);
+      const skew = x*slant, bend = arc*(u*u-.36);
+      const wave = .06*Math.sin(u*7+cy), tooth = .033*Math.cos(u*15+cx);
+      // The three edge ripples can widen a stroke by at most .148.
+      const start = Math.max(-bound,Math.ceil(skew+w*(bend-taper-.15)));
+      const end = Math.min(bound,Math.floor(skew+w*(bend+taper+.15)));
+      for (let y=start; y<=end; y++) {
+        const v = (y-skew)/w-bend;
+        const edge = taper-Math.abs(v)+.055*Math.sin(v*17+x*.1)+wave+tooth;
         if (edge<0) continue;
         const brush = .5 + .32*Math.sin(v*22+cx) + .18*Math.cos(v*43+cy);
         const a = Math.min(1,edge*12)*flow*(.82+.18*brush);

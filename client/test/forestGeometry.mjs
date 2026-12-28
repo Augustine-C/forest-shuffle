@@ -4,6 +4,7 @@ import { setMotionBounds } from '../src/components/forest/motionBounds.ts';
 import { createPicker } from '../src/components/forest/picking.ts';
 import { relief, landform } from '../src/components/forest/terrain.ts';
 import { patch } from '../src/components/forest/undergrowth.ts';
+import { treeline } from '../src/components/forest/treeline.ts';
 import { outcrop } from '../src/components/forest/outcrop.ts';
 import { plot } from '../src/components/forest/composition.ts';
 
@@ -64,6 +65,22 @@ export function checkPicking(asset, mesh) {
 }
 
 export function checkLandscape() {
+  for (let variant=0;variant<4;variant++) {
+    const shape = treeline(variant);
+    const { position, normal, margin, color } = shape.attributes;
+    assert(position.count/3 < 1800, 'Keep distant silhouettes within their instancing budget');
+    assert.equal(position.count,margin.count);
+    assert.equal(position.count,color.count);
+    assert(normal.array.every(Number.isFinite));
+    const repeat = treeline(variant);
+    assert.deepEqual(position.array,repeat.attributes.position.array);
+    repeat.dispose();
+    // The forked trunk, high crown and low understory must all survive.
+    assert.equal(margin.array.filter(v=>v < 0).length,264*3);
+    shape.computeBoundingBox();
+    assert(shape.boundingBox.min.y < -.05 && shape.boundingBox.max.y > .8);
+    shape.dispose();
+  }
   const plots = Array.from({length:19},(_,i)=>plot(i,true));
   const height = relief(plots);
   for (const [x,,z] of plots) {

@@ -9,32 +9,47 @@ import { landscape } from './landscape';
 import { install, model, opacity, pose, release, type Actor } from './models';
 import { skydome, sunDirection } from './surfaces';
 import { figureVisibility, updateHabitats } from './visibility';
-import { fitOverview } from './overview';
+import { fitOverview, overviewLight } from './overview';
 import { woodland } from './woodland';
 
 const {clamp} = MathUtils;
 const distance = (a: Figure['at'], b: Figure['at']) => Math.hypot(a[0]-b[0],a[2]-b[2]);
 
+// A change in slot eligibility (for example, lifting a hand card) can
+// recompose the figures without moving any geometry or changing a shadow.
+function sameLayout(a: Figure[] | undefined, b: Figure[]) {
+  return a === b || (a?.length === b.length && a.every((f,i) => {
+    const g = b[i];
+    return f.id === g.id && f.name === g.name && f.treeIndex === g.treeIndex && f.slot === g.slot &&
+      f.size === g.size && f.angle === g.angle && f.ghost === g.ghost && f.ground === g.ground &&
+      f.floating === g.floating && f.at.every((value,axis) => value === g.at[axis]);
+  }));
+}
+
 export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal: AbortSignal,
   pick: (figure?: Figure, close?:boolean) => void, fail: () => void,
   hover:(title?:string,x?:number,y?:number)=>void, bookmark?: { current?: CameraBookmark }) {
   if (signal.aborted) return;
-  const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
-  if (!context) throw new Error('WebGL 2 unavailable');
   const mobile = matchMedia('(pointer:coarse), (max-width:700px)').matches;
+  // Desktop already multisamples the lens target. The final pass covers
+  // the screen with one triangle, so a second MSAA buffer has no edges to fix.
+  const context = canvas.getContext('webgl2', { alpha: true, antialias: mobile });
+  if (!context) throw new Error('WebGL 2 unavailable');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let motion = !reduced.matches;
-  const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
+  const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: mobile });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.2 : 1.8));
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene();
   const camera = new PerspectiveCamera(cover?36:48, 1, .035, 58);
   const fog = new Fog(new Color('#b4c6b8'), 7, 34);
   scene.fog = fog;
   const dome = skydome();
-  // The high camera can see beyond the sky sphere. Paint it before the terrain.
-  dome.renderOrder = -1;
+  // Shade sky only where opaque scenery left the far plane exposed.
+  dome.renderOrder = 2;
   scene.add(dome);
   const sky = new HemisphereLight(0xe3edff, 0xc1b699, 1.62);
   const sun = new DirectionalLight(0xffe4b5, 4.15);
@@ -60,6 +75,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   reduced.addEventListener('change', () => {
     motion = !reduced.matches;
     effects.group.visible = motion;
+    renderer.shadowMap.needsUpdate = true;
     invalidate();
   }, { signal });
   scene.add(sky, edge, sun, sun.target, ground.group, background.group);
@@ -74,6 +90,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   const aim = new Vector3(), focus = new Vector3();
   let prior: {yaw:number;pitch:number;radius:number;aim:Vector3}|undefined;
   let overviewScale = 1, aerial = 0, spread = 8;
+  const lightCenter = new Vector3(), lightTarget = new Vector3();
+  let lightExtent = 8, lastShadow = -Infinity;
   let home: CameraBookmark | undefined;
   let alignOverview = false;
   const departing = new Set<Actor>();
@@ -139,6 +157,14 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     const moved = next.index!==view.index || next.mode!==view.mode || next.subject!==view.subject;
     const old = view;
     const switching = !!next.overview !== !!old.overview;
+    const rebuild = switching || (!next.overview && old.index !== next.index) || !sameLayout(layoutFigures,figures);
+    if (!rebuild && !moved && old.winter === next.winter && !dirty) {
+      // The hand, legal targets or description changed. Update pick metadata
+      // and new markers. ResizeObserver will wake the camera if the dock moves.
+      for (const figure of figures) actors.get(figure.id)!.figure = figure;
+      projectLabels();
+      return;
+    }
     if (switching && next.overview) {
       home = currentCamera();
       if (old.mode === 'close' && prior) {
@@ -184,6 +210,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
         if (signal.aborted || actors.get(figure.id)!==actor || actor.requested!==key) return;
         install(actor,asset,frost,!cover);
         actor.loaded = key;
+        renderer.shadowMap.needsUpdate = true;
         invalidate();
       }).catch(error=>{ if (!signal.aborted && actors.get(figure.id) === actor && actor.requested === key) { console.error(error); fail(); } });
     }
@@ -191,12 +218,18 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     const layer = host.querySelector('.markers');
     if (layer) labels.observe(layer);
     // Opening a description changes the UI, not the terrain or vegetation.
-    if (figures !== layoutFigures || old.index !== view.index || switching) {
+    if (rebuild) {
       // The spiral grows around plot zero. Center the wider terrain on it
       // even when the player entered the overview from an outer ring.
       const origin = view.overview ? 0 : view.index;
       ground.layout(figures,origin,view.overview);
       background.layout(figures,origin);
+      if (view.overview) {
+        const light = overviewLight(figures);
+        lightCenter.set(...light.center);
+        lightExtent = light.extent;
+      }
+      renderer.shadowMap.needsUpdate = true;
       layoutFigures = figures;
     }
     if (switching) {
@@ -250,43 +283,46 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   resize();
   function projectLabels() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    const reserved: {el:HTMLElement;x:number;y:number;w:number;h:number}[] = [];
-    host.querySelectorAll<HTMLElement>('[data-anchor]').forEach(el => {
-      const parent = el.offsetParent;
-      if (!(parent instanceof HTMLElement)) return;
+    const parent = host.querySelector<HTMLElement>('.markers');
+    if (!parent) return;
+    // Read all badge sizes before touching styles. Interleaving writes and
+    // measurements used to trigger a layout pass per tree during an orbit.
+    const {offsetLeft,offsetTop,clientWidth,clientHeight} = parent;
+    const reserved: {el:HTMLElement;x:number;y:number;w:number;h:number;visible:boolean}[] = [];
+    parent.querySelectorAll<HTMLElement>('[data-anchor]').forEach(el => {
       const [x,y,z] = el.dataset.anchor!.split(',').map(Number);
       const p = new Vector3(x,y,z).project(camera);
       const a = el.offsetWidth/2, b = el.offsetHeight/2;
       if (view.overview) {
         // A number belongs to its actual plot, even while orbiting. Never
         // clamp offscreen trees into misleading stacks along the screen edge.
-        const left = (p.x+1)*w/2 - parent.offsetLeft - a;
-        const top = (1-p.y)*h/2 - parent.offsetTop - b;
-        const visible = aerial > .55 && Math.abs(p.z) <= 1 && left >= 0 && top >= 0 &&
-          left + a*2 <= parent.clientWidth && top + b*2 <= parent.clientHeight;
-        el.style.visibility = visible ? '' : 'hidden';
-        el.style.transform = 'translate('+Math.round(left)+'px,'+Math.round(top)+'px)';
+        const cx = (p.x+1)*w/2 - offsetLeft, cy = (1-p.y)*h/2 - offsetTop;
+        const visible = aerial > .55 && Math.abs(p.z) <= 1 && cx >= a && cy >= b &&
+          cx+a <= clientWidth && cy+b <= clientHeight;
+        reserved.push({el,x:cx,y:cy,w:a,h:b,visible});
         return;
       }
-      const right = Math.min(parent.clientWidth-8,w-(w<=650 || h<=510 ? 8 : 68))-a;
+      const right = Math.min(clientWidth-8,w-(w<=650 || h<=510 ? 8 : 68))-a;
       let left = clamp((p.x+1)*w/2, a+6,right);
-      const min = parent.offsetTop+b, max = min+parent.clientHeight-2*b;
-      let top = clamp((1-p.y)*h/2 - (el.classList.contains('chosen') ? b : 0),min,max);
+      const min = b, max = clientHeight-b;
+      let top = clamp((1-p.y)*h/2 - offsetTop - (el.classList.contains('chosen') ? b : 0),min,max);
       for (const r of reserved) {
         if(Math.abs(left-r.x)<a+r.w+4 && Math.abs(top-r.y)<b+r.h+6) {
           if (r.y+b+r.h+6 <= max) top = r.y+b+r.h+6;
           else if (r.y-b-r.h-6 >= min) top = r.y-b-r.h-6;
           else {
             // On short phones two vertical placement choices must share a row.
-            r.el.style.transform = 'translate(6px,'+Math.round(r.y-r.h-parent.offsetTop)+'px)';
             r.x = 6+r.w;
             left = right;
           }
         }
       }
-      reserved.push({el,x:left,y:top,w:a,h:b});
-      el.style.transform = 'translate('+Math.round(left-a)+'px,'+Math.round(top-b-parent.offsetTop)+'px)';
+      reserved.push({el,x:left,y:top,w:a,h:b,visible:true});
     });
+    for (const r of reserved) {
+      r.el.style.visibility = r.visible ? '' : 'hidden';
+      r.el.style.transform = 'translate('+Math.round(r.x-r.w)+'px,'+Math.round(r.y-r.h)+'px)';
+    }
   }
 
   // The marker layer already excludes the toolbars and safe-area insets.
@@ -338,7 +374,9 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     // flurries. Returning to a saved game starts at its settled weather.
     const gap = season - frost.value;
     if (gap) {
-      frost.value += motion && Math.abs(gap) > .001 ? gap * (1 - Math.exp(-(time-last) * .0026)) : gap;
+      // A sleeping forest can go minutes between frames. Ease from the
+      // last visible season using the same bounded step as the camera.
+      frost.value += motion && Math.abs(gap) > .001 ? gap * (1 - Math.exp(-dt*2.6)) : gap;
       dirty = true;
     }
     if (dirty || gliding) {
@@ -354,6 +392,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       if (aerial <= .12 && departing.size) {
         for (const actor of departing) unload(actor);
         departing.clear();
+        renderer.shadowMap.needsUpdate = true;
       }
       camera.position.set(Math.sin(heading)*range*Math.cos(elevation),range*Math.sin(elevation),
         Math.cos(heading)*range*Math.cos(elevation)).add(focus);
@@ -398,14 +437,19 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       fog.near = Math.max(6,range-.72);
       fog.far = fog.near+25 - frost.value * 6 + aerial*spread;
       background.update(range,camera,aerial);
+      ground.update(camera);
       ground.aerial.value = aerial;
-      sun.target.position.copy(focus);
-      const extent = 8 + (spread-8)*aerial;
+      lightTarget.copy(lightCenter).lerp(focus,1-aerial);
+      const extent = 8 + (lightExtent-8)*aerial;
+      if (!sun.target.position.equals(lightTarget) || sun.shadow.camera.right !== extent) {
+        renderer.shadowMap.needsUpdate = true;
+      }
+      sun.target.position.copy(lightTarget);
       if (sun.shadow.camera.right !== extent) {
         Object.assign(sun.shadow.camera, { left:-extent, right:extent, top:extent, bottom:-extent, far:extent*4 });
         sun.shadow.camera.updateProjectionMatrix();
       }
-      sun.position.copy(sunDirection).multiplyScalar(extent/8).add(focus);
+      sun.position.copy(sunDirection).multiplyScalar(extent/8).add(lightTarget);
       dome.position.copy(camera.position);
       if (!cover) updateHabitats(visibility, actors.values(), view.index, camera.position, focus, aerial > .48);
       projectLabels();
@@ -416,6 +460,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     const subject = view.mode === 'close' && view.subject ? actors.get(view.subject)?.figure : undefined;
     const cutaway = subject ? Math.max(0, camera.position.distanceTo(focus) - subject.size * .4) : 0;
     const now = time/1000;
+    let animated = false;
     for(const actor of actors.values()) {
       if (!actor.root.visible || !actor.visual) continue;
       const f = actor.figure;
@@ -429,12 +474,22 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
           }
         }
       }
-      pose(actor,now,dt,motion && !view.overview && (cover || f.treeIndex===view.index || (actor.reaction??-10)>now-1.6));
+      const moving = motion && !view.overview && (cover || f.treeIndex===view.index || (actor.reaction??-10)>now-1.6);
+      const previous = actor.active;
+      pose(actor,now,dt,moving);
       actor.cutaway.value = f.treeIndex === view.index && f !== subject ? cutaway : 0;
       const alpha = cover ? 1 : figureVisibility(f, visibility);
+      // The depth pass uses the entire caster until its habitat disappears.
+      // Keep arrivals and reactions in lockstep. Slow idle sway can share a
+      // shadow across consecutive frames without throttling the camera.
+      if (actor.visual.visible !== (alpha > 0) || previous !== actor.active ||
+          (actor.active && actor.active !== 'idle')) renderer.shadowMap.needsUpdate = true;
+      if (moving && !f.ghost) animated = true;
       actor.visual.visible = alpha > 0;
       opacity(actor,alpha);
     }
+    if (animated && time-lastShadow >= 1000/31) renderer.shadowMap.needsUpdate = true;
+    if (renderer.shadowMap.needsUpdate) lastShadow = time;
     ground.contacts(actors.values());
     effects.group.visible = motion && !view.overview;
     if (effects.group.visible && !cover) effects.draw(actors,view.index,now,focus, frost.value);
@@ -443,8 +498,11 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       lens.render(scene,range,view.mode==='close');
     } else renderer.render(scene,camera);
     last = time;
-    // Let a settled overview sleep until input, a layout change or an asset arrival.
-    if (gliding || (motion && (!view.overview || season !== frost.value))) frame=requestAnimationFrame(render);
+    // A settled overview, empty plot or reduced-motion scene sleeps until
+    // input, a layout change or an asset arrival. Snow still needs frames.
+    if (motion && (gliding || animated || season !== frost.value || (!cover && !view.overview && frost.value > .5))) {
+      frame=requestAnimationFrame(render);
+    }
   }
 
   function zoom(delta:number) {
@@ -547,6 +605,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   });
   return {setFigures,zoom,orbit,suspend(value:boolean) {
     suspended = value;
+    if (value) dirty = true;
     if (value && frame) {
       cancelAnimationFrame(frame);
       frame = 0;

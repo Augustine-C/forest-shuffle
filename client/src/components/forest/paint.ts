@@ -76,6 +76,19 @@ export function paintSurface(material:MeshStandardMaterial, key:string, frost = 
   material.customProgramCacheKey = () => 'atelier-' + treatment;
   material.onBeforeCompile = shader => {
     pigment(shader);
+    // The painted rigs normally bind each vertex to one joint. Skip the
+    // other three bone texture reads, retaining support for blended weights.
+    shader.vertexShader = shader.vertexShader.replace('#include <skinbase_vertex>', `
+      #ifdef USE_SKINNING
+        mat4 boneMatX = getBoneMatrix(skinIndex.x);
+        mat4 boneMatY = mat4(0.), boneMatZ = mat4(0.), boneMatW = mat4(0.);
+        if (any(notEqual(skinWeight.yzw,vec3(0.)))) {
+          boneMatY = getBoneMatrix(skinIndex.y);
+          boneMatZ = getBoneMatrix(skinIndex.z);
+          boneMatW = getBoneMatrix(skinIndex.w);
+        }
+      #endif
+    `);
     // One screen-space mask for every layer of bark, leaves and residents.
     // Ordinary alpha blending would stack hundreds of leaves back to opaque.
     shader.uniforms.cutaway = cutaway;

@@ -1,5 +1,25 @@
 import { heightOf, type Figure, type Position } from './composition.ts';
 
+// Unlike the camera fit, the sun's footprint must not turn with the viewer.
+// Center it on the plots, including a planting preview and room for crowns.
+export function overviewLight(figures: readonly Figure[]): { center: Position; extent: number } {
+  const trees = figures.filter(f => !f.slot);
+  if (!trees.length) return { center:[0,0,0], extent:8 };
+  let left = Infinity, right = -Infinity, near = Infinity, far = -Infinity, height = 0;
+  for (const tree of trees) {
+    const [x,,z] = tree.at;
+    left = Math.min(left,x);
+    right = Math.max(right,x);
+    near = Math.min(near,z);
+    far = Math.max(far,z);
+    height = Math.max(height,heightOf(tree));
+  }
+  const x = (left+right)/2, z = (near+far)/2;
+  let extent = 8;
+  for (const tree of trees) extent = Math.max(extent,Math.hypot(tree.at[0]-x,tree.at[2]-z)+5);
+  return { center:[x,height/2,z], extent };
+}
+
 // The renderer centers the safe HUD rectangle using setViewOffset. Its width
 // and height here are fractions of the entire canvas, before that offset.
 export function fitOverview(

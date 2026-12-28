@@ -1,7 +1,7 @@
 import { Box3, Color, Frustum, Group, InstancedMesh, Matrix4, Vector3, type Camera } from 'three';
 import { treeline } from './treeline';
 import { paintedGrove } from './paint';
-import { seed } from './landscape';
+import { seed } from './seed';
 import { plot, type Figure } from './composition';
 import type { Elevation } from './terrain';
 
@@ -22,6 +22,8 @@ export function woodland(height: Elevation) {
     const geometry = treeline(i);
     geometry.computeBoundingBox();
     const mesh = new InstancedMesh(geometry,ink,160);
+    // Fill gaps behind opaque gameplay models before the far-plane sky.
+    mesh.renderOrder = 1;
     mesh.frustumCulled = false;
     group.add(mesh);
     return { mesh, trees: [] as Tree[], visible: [] as Tree[] };
