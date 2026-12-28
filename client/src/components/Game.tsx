@@ -31,6 +31,8 @@ import WinterResults from './WinterResults';
 import { bonusHint, bonusPayments, eligibleSpecies, matchingPayment, paymentHint, toggleClearingCard, turnHint } from './turnFlow';
 import { iconForDeck, iconForTreeSymbol } from './gameIconData';
 import './TurnActions.css';
+import { instruction } from './tutorialCue';
+import TutorialOverlay, { PaymentSlots } from './TutorialOverlay';
 
 interface SelectedPlacement {
     treeIndex: number;
@@ -59,6 +61,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const [syncHint, setSyncHint] = useState('');
     const [request, setRequest] = useState<SerializedGameState>();
     const [sapling, setSapling] = useState(false);
+    const guide = lesson?.guide;
     const submitting = !lesson && request === gameState;
     const locked = request === gameState || !connected;
     const keyboardSubmit = useRef(false);
@@ -449,16 +452,32 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const revealClearing = !clearing && gameState.clearing.length > 0 && canDraw && (!lesson || lesson.clearing);
     const handHidden = visibleMode === 'hidden' && myPlayer.hand.length > 0;
     const cardNames = (card: EnhancedCard) => card.species.map(s => speciesName(s.name)).join(' / ');
-    const showActions = !isViewingMyForest || Boolean(clearingPick || (idle && (detailed || lesson || handHidden))
+    const cue = guide && instruction({ guide, selected: selectedCard, placing: Boolean(showPlacement),
+        sapling, paid: costCardIds, clearing: clearingCardIds, cost: effectiveCost, zh });
+    const showActions = !!guide || !isViewingMyForest || Boolean(clearingPick || (idle && (detailed || lesson || handHidden))
         || (isMyTurn && (selectedCard || pendingAction)));
     const actions = showActions && (!isViewingMyForest ? <>
         {isMyTurn && <strong>{zh ? '轮到你' : 'Your turn'}</strong>}
         <strong>{t('playerForest', { name: viewedForestPlayer?.name ?? '' })}</strong>
-        <button className="action-btn primary" onClick={() => setViewedForestPlayerId(playerId)}>
+        <button className="action-btn primary tour-return" onClick={() => setViewedForestPlayerId(playerId)}>
             {zh ? '回到我的森林' : 'Return to my forest'}
         </button>
     </> : <>
-        {idle && (lesson ? lesson.hint : <span className="turn-hint">
+        {guide && cue && <span className="tour-prompt" role="status">
+            {guide.error && <b>{zh ? '按提示重试' : 'Follow the cue'}</b>}
+            {guide.step.key === 'foxEffect' && <span className="tour-combo" aria-hidden="true">
+                {[103, 72].map(id => <span key={id} style={getCardArtwork(myPlayer.forest[0][id === 103 ? 'left' : 'right']![0].card)} />)}
+                <b>+2</b>
+            </span>}
+            {cue.text}
+        </span>}
+        {guide?.rival && <button className="action-btn primary tour-rival" onClick={() => {
+            guide.advance();
+            if (guide.step.choices[0].event === 'play_card') setViewedForestPlayerId(activePlayer.id);
+        }}>
+            {zh ? '观看对手行动' : 'Watch move'}
+        </button>}
+        {idle && !guide && (lesson ? lesson.hint : <span className="turn-hint">
             <HudIcon name={myPlayer.hand.length === 10 ? 'fan' : 'cards'} />
             {turnHint(myPlayer.hand.length, gameState.clearing.length, zh)}
         </span>)}
@@ -489,7 +508,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             <div className="pending-action">
                 <div className="draw-step">
                     <span className="step-count">{zh ? '抽牌' : 'Draw'} {drawStep}/{drawTotal}</span>
-                    {lesson ? lesson.hint : <strong>{gameState.clearing.length ? t('chooseTurnAction')
+                    {lesson ? guide ? null : lesson.hint : <strong>{gameState.clearing.length ? t('chooseTurnAction')
                         : zh ? '空地没有牌，从牌库抽 1 张' : 'Clearing empty. Draw 1 from the deck.'}</strong>}
                 </div>
                 {drawSourceAction.canCancel && (
@@ -576,7 +595,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 {triggeredDrawAction.triggers.map(trigger => (
                     <button
                         key={trigger.id}
-                        className="action-btn"
+                        className="action-btn tour-trigger"
                         onClick={() => handleTriggeredDraw(trigger.id)}
                     >
                         {t('drawFor', { name: speciesName(trigger.sourceName) })}
@@ -592,15 +611,15 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         {isMyTurn && pendingAction && !myPendingAction && <span>{t('waitingPending')}</span>}
         {isMyTurn && selectedCard && isViewingMyForest && (sapling ? <>
             <strong>{zh ? '预览 · 树苗免费种下，无树种和能力' : 'Preview · Free sapling. No species or abilities.'}</strong>
-            <button className="action-btn primary" onClick={lesson ? resetCardSelection : handlePlayCard}>
-                {lesson ? (zh ? '本课先选白桦' : 'Choose the birch instead')
+            <button className="action-btn primary" onClick={lesson && !guide ? resetCardSelection : handlePlayCard}>
+                {lesson && !guide ? (zh ? '本课先选白桦' : 'Choose the birch instead')
                     : paidPlayPendingAction ? t('moleSapling') : zh ? '确认种树苗' : 'Plant sapling'}
             </button>
             <button className="action-btn" onClick={stepBack}>{zh ? '返回选牌' : 'Back to card'}</button>
         </> : <>
             {showPlacement ? <div className="slot-guide">
                 <strong>{openSlots.length ? (zh ? '预览 · 选高亮位置，确定打出哪一侧' : 'Preview · Choose a highlighted spot to pick a side')
-                    : lesson ? (zh ? '本课先选高亮的白桦' : 'Select the highlighted birch for this lesson')
+                    : guide ? (zh ? '这次种成树苗' : 'Plant as a sapling') : lesson ? (zh ? '本课先选高亮的白桦' : 'Select the highlighted birch for this lesson')
                     : freePlayPendingAction ? (zh ? '没有合适的位置，请换一张牌' : 'No matching spot. Choose another card.')
                     : !myPlayer.forest.length ? (zh ? '先种树，或把这张牌种成树苗' : 'Plant a tree first or use this card as a sapling')
                     : (zh ? '没有合适的位置，可改种树苗或换牌' : 'No matching spot. Plant a sapling or choose another card.')}</strong>
@@ -623,7 +642,9 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                             {bonusHint(zh ? translateTreeSymbol(symbol) : symbol, enoughMatches, allMatch, hasEnoughPayment, zh)}
                         </span>}
                     </div>
-                    {effectiveCost > 0 && <span className="step-count">{t('cost')} {costCardIds.length}/{effectiveCost}</span>}
+                    {effectiveCost > 0 && (guide
+                        ? <PaymentSlots paid={costCardIds} cards={myPlayer.hand} cost={effectiveCost} matches={matching} />
+                        : <span className="step-count">{t('cost')} {costCardIds.length}/{effectiveCost}</span>)}
                     {suggestion && <button className="action-btn" key="suggest" onClick={event => {
                         focusConfirmation.current = event.detail === 0;
                         setConfirmationGuard(event.detail === 0 ? undefined : event.timeStamp);
@@ -638,7 +659,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                                 node.focus();
                             }
                         }}
-                        disabled={!canConfirm || confirmationGuard !== undefined} onClick={handlePlayCard}>
+                        disabled={cue?.correction || !canConfirm || confirmationGuard !== undefined} onClick={handlePlayCard}>
                         {playLabel}
                     </button>}
                 </>}
@@ -646,7 +667,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             {(selectedPlacement || costCardIds.length > 0) && <button className="action-btn" onClick={stepBack}>
                 <HudIcon name="back" />{costCardIds.length ? (zh ? '撤回 1 张' : 'Undo 1') : (zh ? '重选位置' : 'Change spot')}
             </button>}
-            {(!pendingAction || paidPlayPendingAction) && !costCardIds.length && (!selectedPlacement || insufficient) && (!lesson || (lesson.chapter === 1 && showPlacement)) && <button className="action-btn" onClick={() => setSapling(true)}>{t('playSapling')}</button>}
+            {(!pendingAction || paidPlayPendingAction) && !costCardIds.length && (!selectedPlacement || insufficient) && (!lesson || guide?.step.choices[0]?.data.asSapling || (lesson.chapter === 1 && showPlacement)) && <button className="action-btn tour-sapling" onClick={() => setSapling(true)}>{t('playSapling')}</button>}
             <button className="action-btn subtle" onClick={resetCardSelection}>{t('cancelPlay')}</button>
         </>)}
     </>);
@@ -670,7 +691,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                     isSelected={takeAllPendingAction
                         ? item.species.some(side => side.speciesData.tags.includes(takeAllPendingAction.eligibleTag))
                         : canClickClearing ? clearingCardIds.includes(item.cardId) : undefined}
-                    onClick={canClickClearing && (!clearingPendingAction || clearingPendingAction.count === 1 ||
+                    onClick={canClickClearing && (!guide || guide.step.choices.some(({data}) =>
+                        (data.source === 'clearing' && data.cardId === item.cardId) || data.cardIds?.includes(item.cardId))) && (!clearingPendingAction || clearingPendingAction.count === 1 ||
                         clearingCardIds.length < clearingPendingAction.count || clearingCardIds.includes(item.cardId))
                         ? () => setClearingCardIds(ids => toggleClearingCard(ids, item.cardId, clearingPendingAction?.count ?? 1)) : undefined} />)}
             </div>
@@ -719,7 +741,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             {cardNames(card)}
         </button>)}
     </div>;
-    return <CardHelp.Provider value={onOpenRules}><main ref={board} className="game-board forest-play forest-hud" data-hand={visibleMode} data-lesson={lesson?.chapter}
+    return <CardHelp.Provider value={onOpenRules}><main ref={board} className="game-board forest-play forest-hud" data-hand={visibleMode} data-lesson={lesson?.chapter} data-tutorial={guide?.step.key} lang={language}
         onKeyDownCapture={event => {
             // A held Enter must not activate the next ability when focus moves.
             if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault();
@@ -727,7 +749,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         <HudHeader>
             <div className="hud-cluster">
                 {lesson ? <button className="learn-index" onClick={lesson.courses}>
-                    <HudIcon name="back" />{zh ? '课程' : 'Lessons'} {lesson.chapter}/3
+                    <HudIcon name="back" />{guide ? (zh ? '教学 ' : 'Act ') + guide.step.act + '/5' : (zh ? '课程 ' : 'Lessons ') + lesson.chapter + '/3'}
                 </button> : <button className="journal-button" aria-haspopup="dialog"
                     title={historyLabel} aria-label={turnLabel + ' · ' + historyLabel} onClick={() => setJournal(true)}>
                     <span role="status" key={activePlayer?.id} className={'hud-turn' + (isMyTurn ? ' active' : '')}>
@@ -748,7 +770,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 <button aria-label={titles.hand} title={titles.hand} aria-haspopup="dialog" onClick={inspect}>
                     <HudIcon name="search" /><span className="hud-wide">{zh ? '看牌' : 'Inspect'}</span>
                 </button>
-                {lesson ? <button onClick={lesson.replay} aria-label={zh ? '再练一次' : 'Restart lesson'}>
+                {lesson && !guide ? <button onClick={lesson.replay} aria-label={zh ? '再练一次' : 'Restart lesson'}>
                     <HudIcon name="reset" />
                 </button> : <button aria-label={titles.players} aria-haspopup="dialog" onClick={() => setPanel('players')}>
                     <HudIcon name="players" /><span className="hud-wide">{t('opponents')}</span>
@@ -797,7 +819,11 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                         setDetailed(value);
                         localStorage.setItem('forest-hints', value ? 'detailed' : 'compact');
                     }}>{value ? zh ? '详细提示' : 'Full hints' : zh ? '精简提示' : 'Brief hints'}</button>)}</div>
-                {!lesson && <button onClick={() => setJournal(true)}>{historyLabel}</button>}
+                {guide && <>
+                    <button onClick={guide.manual}>{zh ? '重温序章' : 'Review basics'}</button>
+                    <button disabled={!guide.back} onClick={guide.back}>{zh ? '回到上一步' : 'Undo last move'}</button>
+                </>}
+                {(!lesson || guide) && <button onClick={() => setJournal(true)}>{historyLabel}</button>}
                 <button className="field-primary" onClick={() => { close(); onOpenRules(rulesContext); }}>{t('rules')}</button>
                 <button onClick={() => !lesson && hasDraft ? setPanel('leave') : onBackToGames()}>{lesson?.home ?? t('backHome')}</button>
             </>}
@@ -819,16 +845,21 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 selected={isViewingMyForest && !sapling ? selectedCard : undefined}
                 placement={isViewingMyForest && !drag.card ? selectedPlacement : undefined}
                 available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side, drag.card)} onPlace={handleSelectPlacement}
-                onPlant={canConfirm && !sapling && confirmationGuard === undefined ? handlePlayCard : undefined}
+                onPlant={canConfirm && !cue?.correction && !sapling && confirmationGuard === undefined ? handlePlayCard : undefined}
                 plantLabel={paidPlayPendingAction ? t('moleAddTree', { name: selectedName }) : undefined}
                 free={Boolean(freePlayPendingAction)} readOnly={locked || !isViewingMyForest || !isMyTurn}
                 onFailed={() => setUnavailable(true)} />
         </section>
+        {cue && !panel && !journal && !reading && !drag.card && <TutorialOverlay
+            {...(isViewingMyForest ? cue : { target: '.tour-return', text: '' })}
+            state={gameState} />}
         {drag.overlay(drop, !!freePlayPendingAction, noSpot)}
         <HandDock onLift={canDrag ? drag.start : undefined}
             cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
-            goal={lesson?.goal}
-            matches={enoughMatches && allMatch && !hasEnoughPayment ? matching : freeCards}
+            goal={guide ? undefined : lesson?.goal}
+            tutorialSymbol={guide?.step.key === 'deer' && matching && symbol ? iconForTreeSymbol(symbol) : undefined}
+            matches={guide && selectedCard && !showPlacement && !hasEnoughPayment
+                ? guide.step.choices.flatMap(option => option.data.costCardIds ?? []) : enoughMatches && allMatch && !hasEnoughPayment ? matching : freeCards}
             speciesIndex={showPlacement || sapling ? undefined : selectedSpeciesIndex}
             onPick={canClickHand ? handleCardClick : undefined} mode={visibleMode} onMode={setMode}
             actions={actions} controls={controls}

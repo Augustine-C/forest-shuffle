@@ -44,3 +44,7 @@ Run `npm --prefix server run test:mole` for [batch regressions](../../server/src
 ## Regression cases
 
 Use the [server tests](README.md#tests) for the affected path. For example, draw from the clearing at nine cards, try the same ID after removal, restore a nested bonus from a snapshot, and draw a third winter during an effect. Compare both the saved state and each seat's visible result.
+
+## Fixed two-seat tutorial
+
+The browser runs [the scenario](../../server/src/game/tutorial.ts) locally. The fixed deal and short deck go through the usual actions, costs, pending choices, scoring and winter checks. Each step lists the accepted commands in stable order. The opponent takes the first option. Learners can change draw order and choose which payment to keep for the final combination. Canonicalize payment order before applying commands so a choice index replays deterministically. Bump the client bookmark version when changing the meaning of existing indices. Run `npm --prefix server run test:tutorial` to exhaust the branches and test rejected commands.

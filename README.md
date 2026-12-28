@@ -6,7 +6,9 @@ A browser-based multiplayer implementation of Forest Shuffle built with React, T
 
 ## Playing in 3D
 
-Choose **Try the 3D forest** on the sign-in page or account home to practice without a second player. Pick a card and choose a highlighted position to place or replace a species. **Next hand** cycles through the deck. Practice is local and has no costs, scores or saved progress.
+Choose **Lessons & free play** on the sign-in page or account home. Start with six interactive examples or skip to a guided match against Rowan. The fixed two-player scenario uses a shorter deck. Follow the gold cues, tap other hand cards to fill payment slots and confirm. Open the menu to undo your last decision. Resume on this device from the lessons page, or revisit an act after playing it.
+
+Choose **Free play** to practice without a second player. Pick a card and choose a highlighted position to place or replace a species. **Next hand** cycles through the deck. Practice is local and has no costs, scores or saved progress.
 
 Multiplayer games open in 3D by default. Your hand, clearing and cave still use cards. A played tree grows on its own plot, and each played half of a split card becomes a model in its habitat. For example, a red squirrel climbs to a branch and a mole emerges from the soil. Select a tree card, choose payment cards and confirm planting. For a split card, select a highlighted position to preview that species and its cost, then pay and confirm the play. The server validates each action and resolves effects and scoring.
 

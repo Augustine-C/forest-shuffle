@@ -27,3 +27,11 @@ Run `npm run test:forest` for model, view and turn-flow checks. Also exercise af
 - Compare desktop and portrait phone layouts in both languages. Check keyboard and touch, reduced motion, long labels and dialogs.
 - Use `/?practice=1`, `/?practice=1&view=cards` and `/guide.html#RedFox` for local views.
 - For online changes use two accounts to check create, join, reconnect and resume. Test both draw sources, placement, payment and relevant follow-up choices. Confirm waiting players cannot act on someone else's turn.
+
+## Guided match
+
+Open **Lessons & free play** from either entry screen. The six-page introduction can be skipped or reopened. The five-act match uses a short fixed deck. The learner advances the rival one public action at a time and can return from the rival’s forest. The three short lessons and the sandbox remain separate.
+
+The tutorial controller stores the introductory page and confirmed choice indices under a versioned guest or account key. Reloading reconstructs the last valid prefix with the game engine. Menu undo returns to the previous learner decision. Replaying an act replaces the continuation. Unconfirmed drafts are local to the table.
+
+The cue selector combines the scenario with the live draft. Follow the real hand, clearing, payment and projected placement controls in both views. Never submit a move on animation completion. Keep the arrow non-interactive and supply the same instruction in text. Run the tutorial browser specs for both complete routes and Chinese 3D placement.
