@@ -23,12 +23,13 @@ export function choreography(move: PublicMove): Play {
     case 'plant':
     case 'place': {
       const delay = move.paid ? spread('payment', 720, move.paid, move.paymentCardIds) : 0;
+      const duration = Math.max(2400, delay + 1500);
       const count = move.kind === 'plant' ? move.count : 1;
       for (let i = 0; i < count; i++) {
         const start = delay + i * Math.min(160, 440 / count);
-        flights.push({ route: 'place', cardId: move.cardId, delay: start, duration: 2400 - start });
+        flights.push({ route: 'place', cardId: move.cardId, delay: start, duration: duration - start });
       }
-      return { move, flights, duration: 2400 };
+      return { move, flights, duration };
     }
     case 'draw': {
       const duration = move.source === 'clearing'

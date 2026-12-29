@@ -11,6 +11,8 @@ import { getCardArtwork } from './cardArtwork';
 import PlanningForest from './forest/PlanningForest';
 import { useHandOrder } from './forest/useHandOrder';
 import ForestBoard from './forest/ForestBoard';
+import { useForestBookmarks } from './forest/useForestBookmarks';
+import { resolveArrival, stagedForest } from './forest/follow';
 import { usePlayDrag } from './forest/usePlayDrag';
 import { HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
 import { slots, half, matchesSide, type Slot as ForestSlot } from './forest/composition';
@@ -105,6 +107,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const viewedForestPlayerId = lesson || manualView?.turn === gameState.turnNumber ? manualView?.id : undefined;
 
     const myPlayer = gameState.players.find((p: Player) => p.id === playerId);
+    const bookmarks = useForestBookmarks(roomCode, playerId);
     const handOrder = useHandOrder(myPlayer?.hand, lesson ? '' : roomCode, playerId);
     const playback = usePlayback(gameState, playerId, connected && !lesson ? roomCode : '');
     const [startedLive] = useState(!gameState.gameEnded);
@@ -120,6 +123,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         ? playback.move?.playerId ?? activePlayer?.id : undefined;
     const scenePlayer = gameState.players.find(player => player.id === followId) ?? viewedForestPlayer;
     const watching = Boolean(followId && scenePlayer && scenePlayer !== myPlayer);
+    const sceneForest = watching && scenePlayer ? stagedForest(scenePlayer.forest, playback.queue, playback.paying) : scenePlayer?.forest ?? [];
+    const arrival = watching ? resolveArrival(sceneForest, playback.move) : undefined;
     useEffect(() => {
         if (lesson || gameState.gameEnded || !isMyTurn || !connected) return;
         const original = document.title;
@@ -869,7 +874,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 : playback.play ? <TablePlayback play={playback.play} state={gameState} playerId={myPlayer.id} skip={playback.skip} />
                 : connected && <TurnFeedback key={roomCode} state={gameState} playerId={myPlayer.id} />}
             <section className="hud-scene" data-owner={scenePlayer?.id}>
-                <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={scenePlayer?.id} forest={scenePlayer?.forest ?? []}
+                <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={JSON.stringify([roomCode, playerId, scenePlayer?.id])}
+                    bookmark={bookmarks(scenePlayer?.id)} forest={sceneForest} arrival={arrival} watching={watching}
                     focusOnDrop={drag.focus} dragging={drag.card?.isSplitCard ? drag.card : undefined}
                     selected={isViewingMyForest && !sapling ? selectedCard : undefined}
                     placement={isViewingMyForest && !drag.card ? selectedPlacement : undefined}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SerializedGameState } from '../../../shared/types';
-import { updatePlayback, type Playback } from './playback';
+import { updatePlayback, type Play, type Playback } from './playback';
 
 export function usePlayback(state: SerializedGameState, viewer: string | undefined, roomCode: string) {
   const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -16,14 +16,21 @@ export function usePlayback(state: SerializedGameState, viewer: string | undefin
   if (current !== previous) setPrevious(current);
 
   const play = current.queue[0];
+  const [paid, setPaid] = useState<Play>();
+  const delay = play?.flights.find(f => f.route === 'place')?.delay;
+  const paying = !!delay && paid !== play;
   useEffect(() => {
     if (!play) return;
+    const payment = delay ? window.setTimeout(() => setPaid(play), delay) : undefined;
     const timer = window.setTimeout(() => {
       setPrevious(last => last.queue[0] === play ? { ...last, queue: last.queue.slice(1) } : last);
     }, play.duration);
-    return () => window.clearTimeout(timer);
-  }, [play]);
+    return () => {
+      window.clearTimeout(payment);
+      window.clearTimeout(timer);
+    };
+  }, [play, delay]);
 
   const skip = () => setPrevious(last => ({ ...last, queue: [] }));
-  return { play, move: play?.move, skip };
+  return { play, move: play?.move, queue: current.queue, paying, skip };
 }

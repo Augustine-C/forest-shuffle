@@ -10,7 +10,7 @@ import './CardForest.css';
 
 type TableView = 'table' | 'overview' | number;
 
-export default function CardForest({ forest, selected: draft, dragging, focusOnDrop, placement, available, onPlace, onPlant, plantLabel, readOnly, navigation, winter }: ForestViewProps) {
+export default function CardForest({ forest, selected: draft, dragging, focusOnDrop, placement, available, onPlace, onPlant, plantLabel, readOnly, navigation, winter, arrival }: ForestViewProps) {
   const selected = dragging ?? draft;
   const { t, language } = useI18n();
   const zh = language === 'zh-CN';
@@ -139,14 +139,20 @@ export default function CardForest({ forest, selected: draft, dragging, focusOnD
   const next = places.find(i => i > current) ?? places[0];
   // Lifting or returning a card must not scroll away from the visible plots.
   const selectedId = draft?.cardId;
-  const target = placement?.treeIndex ?? current;
+  // Let explicit close-ups and searches keep their own position.
+  const follow = view === 'table' ? arrival : undefined;
+  const target = placement?.treeIndex ?? follow?.index ?? current;
+  const visit = navigation?.visit;
+  useLayoutEffect(() => {
+    if (follow) visit?.(follow.index);
+  }, [follow, visit]);
   useLayoutEffect(() => {
     if (overview || !size.height) return;
     const anchor = grid.current?.querySelector('[data-tree="' + target + '"]');
-    const slot = anchor?.querySelector('.slot.chosen, .slot.available');
+    const slot = anchor?.querySelector('[data-arrival], .slot.chosen, .slot.available');
     (grid.current?.querySelector('.slot.chosen') ?? slot ?? grid.current?.querySelector('.slot.available') ?? anchor)
       ?.scrollIntoView({ block: 'nearest' });
-  }, [selectedId, target, placement?.slot, overview, plot, size.height]);
+  }, [selectedId, target, follow?.seq, placement?.slot, overview, plot, size.height]);
 
   const back = zh ? '返回牌桌' : 'Back to table';
   const all = zh ? '全局概览' : 'Overview';
@@ -205,7 +211,7 @@ export default function CardForest({ forest, selected: draft, dragging, focusOnD
           const label = [i + 1, title, ...residents.map(local)].join(' · ');
           return <div className="table-plot" data-tree={i} key={tree.tree.cardId} data-match={matches}>
             <div className="tree-slot">
-              <div className="tree-card">
+              <div className="tree-card" data-arrival={arrival?.id === String(tree.tree.cardId) ? arrival.id : undefined}>
                 {tree.isSapling ? <button className="card sapling-card" onClick={inspect}><HudIcon name="forest" />{title}</button>
                   : <Card card={tree.tree} preview onClick={inspect} />}
               </div>
@@ -216,6 +222,7 @@ export default function CardForest({ forest, selected: draft, dragging, focusOnD
                 const name = selected?.species[half(slot)]?.name ?? '';
                 return <div key={slot} className={['slot', slot, open && 'available', chosen && 'chosen'].filter(Boolean).join(' ')}>
                   {items.map((item, index) => <div key={item.card.cardId} className="shared-slot-card"
+                    data-arrival={arrival?.id === String(item.card.cardId) ? arrival.id : undefined}
                     style={{ transform: (slot === 'top' || slot === 'bottom' ? 'translateX(' : 'translateY(') + Math.min(index * 4, 30) + '%)' }}>
                     <Card card={item.card} slot={slot} preview />
                   </div>)}

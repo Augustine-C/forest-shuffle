@@ -9,6 +9,10 @@ Apply these guidelines to the game, practice forest and shared rendering code us
 - Resolve names through `keyOf` and position models using `client/src/data/atelier.json`. Apply host scale and yaw to attachment points and align the resident's contact point. Preserve readable sizes for small species. Check [Blender modeling](../../assets/blender.md) before changing the coordinate or rig contract.
 - Keep hand, clearing, map, details and labels usable without shifting the camera unexpectedly. A preview must stay distinct from a committed play. Preserve the player's path back to card view on load or WebGL failure.
 
+## Returning from another forest
+
+[useForestBookmarks](../../../client/src/components/forest/useForestBookmarks.ts) keeps each seat's tree, camera mode and lens in memory for the current room and viewer. Switching forests releases the previous canvas. Its renderer saves the camera through the same ref the board remembered. The returned scene restores the lens when the tree, mode and aspect ratio still match. If the screen rotated, it frames the saved tree again at the new aspect ratio.
+
 ## Layout and scene updates
 
 In [cardLayout.ts](../../../client/src/components/forest/cardLayout.ts), normal play balances columns by width so a changing payment prompt does not move the selected tree. Auto sizing keeps exposed cards large enough to tap and allows vertical scrolling. Overview tries every column count to fit the complete forest within the available width and height.

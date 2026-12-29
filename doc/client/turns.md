@@ -24,7 +24,7 @@ Live feedback starts from the current sequence on entry and reconnect. When seve
 
 [usePlayback](../../client/src/components/usePlayback.ts) exposes the current opponent move, its timed flights and a single skip action. [Playback](../../client/src/components/playback.ts) consumes fresh public moves in sequence order. Use the move's player ID even if a later seat is already active. Append to a running queue without restarting its timer. A gap in history, a room change, reconnect or game end discards the queue. Reduced motion uses the brief text feedback.
 
-[TablePlayback](../../client/src/components/TablePlayback.tsx) shows payments and the placement within 2.4 seconds, then plays subsequent reveals, draws, abilities and clearing changes. The public slot determines both the visible half and the side of the host tree. A deck draw shows only backs. Never infer a hidden face or a past move from the current hand or clearing.
+[TablePlayback](../../client/src/components/TablePlayback.tsx) shows payments and the placement over roughly 2–3 seconds, then plays subsequent reveals, draws, abilities and clearing changes. The public slot determines both the visible half and the side of the host tree. A deck draw shows only backs. Never infer a hidden face or a past move from the current hand or clearing.
 
 A turn notice appears immediately. Skip ends the whole remaining queue. Beginning a dock interaction on your turn also takes over, without consuming the input, closing a reader or issuing an extra action. The server turn and the player's draft never wait for a timer.
 

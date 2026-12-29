@@ -8,11 +8,14 @@ import { translateCardText, speciesLabel } from '../../data/cardTranslations.zh-
 import { useI18n } from '../../i18n';
 import { compose, half, slots, heightOf, offset, plot, type Slot, type Figure, type ViewMode } from './composition';
 import Scene from './Scene';
+import type { Arrival } from './follow';
 import type { Navigation } from './ForestBoard';
 
 export interface ForestViewProps {
   forest: PlacedTree[];
   navigation?: Navigation;
+  arrival?: Arrival;
+  watching?: boolean;
   winter?: number;
   selected?: EnhancedCard;
   dragging?: EnhancedCard;
@@ -28,7 +31,7 @@ export interface ForestViewProps {
   practice?: boolean;
 }
 
-function ForestView({forest, selected: draft, dragging, focusOnDrop, placement, available, onPlace, onPlant, plantLabel, onFailed, readOnly, free, practice, navigation, winter}: ForestViewProps) {
+function ForestView({forest, selected: draft, dragging, focusOnDrop, placement, available, onPlace, onPlant, plantLabel, onFailed, readOnly, free, practice, navigation, winter, arrival, watching}: ForestViewProps) {
   const selected = dragging ?? draft;
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
@@ -66,11 +69,21 @@ function ForestView({forest, selected: draft, dragging, focusOnDrop, placement, 
     setMap(false);
     setOverview(false);
   }
+  // Only a new public placement may take the camera to another plot.
+  // Keep manual inspection, maps and subsequent navigation under user control.
+  const [followed, setFollowed] = useState<number>();
+  const browsing = map || overview || detail !== undefined;
+  if (arrival && followed !== arrival.seq) {
+    setFollowed(arrival.seq);
+    if (!browsing) setFocus(arrival.index);
+  }
   if (previous !== forest.length) {
     setPrevious(forest.length);
     const next = forest.length > previous ? forest.length - 1 : 0;
-    if (overview && forest.length) setFocus(next);
-    else travel(next);
+    if (!watching) {
+      if (overview && forest.length) setFocus(next);
+      else travel(next);
+    }
   }
   if (selected?.cardId!==card) {
     setCard(selected?.cardId);
@@ -98,6 +111,7 @@ function ForestView({forest, selected: draft, dragging, focusOnDrop, placement, 
   const next = places.find(i => i > index) ?? places[0];
   const jump = zh ? '下一棵可放置的树' : 'Next available tree';
   const active = figures.filter(f=>f.treeIndex===index);
+  const landing = !browsing && arrival && active.find(f => f.id === arrival.id);
   const target = active.find(f=>f.id===detail);
   const side = target?.slot;
   const group = side && tree?.[side];
@@ -166,7 +180,7 @@ function ForestView({forest, selected: draft, dragging, focusOnDrop, placement, 
   const choices = !overview && tree && selected?.isSplitCard && slots.filter(s=>available(tree,s));
   const residents = figures.filter(f => f.slot && !f.ghost).length;
   const anchors = {left:[-2.1,1.13,1],right:[2.1,1.13,1],top:[0,2.92,1.46],bottom:[0,.42,2.18]} as const;
-  return <Scene camera={navigation?.camera} suspended={map && mapButton} figures={figures} view={{index,winter,overview,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
+  return <Scene camera={navigation?.camera} suspended={map && mapButton} figures={figures} view={{index,winter,overview,watching,arrival:landing ? arrival : undefined,mode:close && target?'close':mode,subject:close?detail:undefined}} onPick={pick} onFailed={onFailed}>
     <div className="glade-tools" data-scenic={scenic}>
       {(mapButton || overview) && <>
         {mapButton && <button ref={mapTrigger} title={mapTitle + ' (M)'} aria-label={mapTitle} aria-keyshortcuts="M" aria-haspopup="dialog" onClick={toggleMap}>
@@ -223,6 +237,10 @@ function ForestView({forest, selected: draft, dragging, focusOnDrop, placement, 
     {!tree && !selected && <div className="glade-notice">{readOnly?t('emptyForest'):t('noTrees')}</div>}
     {choices && !choices.length && forest.length > 1 && <div className="glade-notice">{zh?'这棵树没有可放置的位置。':'No matching spot on this tree.'}</div>}
     <div className="markers" data-dense={overview && trees.length > 10}>
+      {landing && <span className="world-tag" data-arrival={landing.id} data-slot={landing.slot} data-tree={index}
+        data-anchor={offset(landing.at,[0, heightOf(landing) + .22, 0]).join(',')}>
+        {landing.slot ? directions[landing.slot] + ' · ' + label(landing.title ?? landing.name) : title}
+      </span>}
       {overview && trees.map((host,i) => {
         if (host.ghost) return <span key={host.id} className="overview-seed" aria-hidden="true"
           data-anchor={offset(host.at,[0,1,0]).join(',')}>+</span>;
@@ -257,7 +275,7 @@ function ForestView({forest, selected: draft, dragging, focusOnDrop, placement, 
         </button>;
       })}
       {!overview && names && !selected && !close && active.map(f=>{
-        if(!f.slot) return null;
+        if(!f.slot || f === landing) return null;
         const items=tree[f.slot]!;
         if(f.id!==String(items[0].card.cardId)) return null;
         return <button className="world-tag" key={f.id} data-slot={f.slot} data-anchor={offset(f.at,[0,heightOf(f)+.08,0]).join(',')}

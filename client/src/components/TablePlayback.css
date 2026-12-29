@@ -78,3 +78,22 @@
   .table-caption { top: var(--hud-top); left: 6px; transform: none; max-inline-size: 35vw; font-size: .75rem; }
   .table-stage { top: 28dvh; bottom: 24dvh; }
 }
+
+/* The 3D scene already shows the host and its resident. Keep the printed
+   face beside the scene, rather than covering the model as it arrives. */
+.table-views:has(.glade[data-scene=ready] .world-tag[data-arrival]) .table-stage {
+  --face: clamp(44px, min(13vw, 10dvh), 86px);
+  justify-items: start;
+  padding-left: 12px;
+}
+.table-views:has(.glade[data-scene=ready] .world-tag[data-arrival]) .table-host { display: none; }
+.table-views:has(.glade[data-scene=ready] .world-tag[data-arrival]) .table-stage[data-side] .table-flight[data-route=place] {
+  margin: 0;
+}
+
+/* On compact stages the two rows of camera controls occupy the same space
+   as the handoff and skip prompts. Leave the canvas and hand interactive. */
+@media (max-width: 1180px), (max-height: 510px) {
+  .table-views:has(.planning-area):has(.table-playback) .glade:not([data-overview=true]):not(:has(.species-info, .grove-map))
+    :is(.glade-tools, .camera-tools, .tree-nav):not(:focus-within) { visibility: hidden; }
+}

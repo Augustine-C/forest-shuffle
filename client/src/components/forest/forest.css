@@ -441,3 +441,12 @@ body:has(.grove-map) .details-tooltip { display:none; }
 @media(max-width:650px) {
   .overview-summary {clip-path:inset(50%);}
 }
+
+.glade .world-tag[data-arrival] {
+  pointer-events: none;
+  border: 1px solid #ffe39a;
+  background: #123b30ee;
+  color: #ffdf8d;
+  padding: 4px 9px;
+  overflow-wrap: anywhere;
+}

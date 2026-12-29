@@ -41,3 +41,9 @@ After `npm run build`, run `node client/test/forestPerformance.mjs` from the roo
 The probe rotates the five-tree practice scene for 54 steps per camera in reduced motion at device pixel ratio 1. It reports mean triangles, draws, shadow draws and bone uploads per input, extra draws after stopping and frame interval percentiles in milliseconds. It then restores motion and alternates between two trees eight times. The first bone upload time is relative to navigation. The last six switches check for redundant program links.
 
 Record the reported GPU. Frame intervals include display scheduling, and the touch viewport still runs on the same computer. Verify placement, winter, animation transitions and worker fallback separately.
+
+## Watching a placement
+
+[Game](../../../client/src/components/Game.tsx) follows the author of the current public action, even when the active seat already changed. [follow.ts](../../../client/src/components/forest/follow.ts) temporarily hides queued placements from the displayed forest only. A paid card waits for the last payment flight before the model enters. It resolves the one-based tree number, public card ID and side against that forest. Saplings use their public tree ID. The card view highlights the destination and leaves manual close-ups and searches alone.
+
+In 3D, the placement sequence arms the existing arrival rig even if the scene has just mounted. The renderer waits for the supporting tree, frames the landing and uses the ordinary habitat fade and close-up depth cutaway. The marker keeps the plot and side readable while the model loads. A map, manual inspection or overview keeps navigation under player control. An inactive scene, an old snapshot or reduced motion cannot start a new replay. The card animation and the skip control work independently of WebGL readiness.

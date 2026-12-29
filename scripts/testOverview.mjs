@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { compose, heightOf } from '../client/src/components/forest/composition.ts';
 import { fitOverview, overviewLight } from '../client/src/components/forest/overview.ts';
+import { forestBookmarks } from '../client/src/components/forest/useForestBookmarks.ts';
 
 const requireClient = createRequire(new URL('../client/package.json', import.meta.url));
 const { PerspectiveCamera } = requireClient('three/src/cameras/PerspectiveCamera.js');
@@ -76,3 +77,16 @@ for (const figures of [[], [resident], preview]) {
   assert(aim.every(Number.isFinite) && Number.isFinite(radius) && radius > 0);
 }
 console.log('Verified 3D overview fit with rotated desktop, narrow and side-dock cameras.');
+
+// The renderer stores its lens on canvas disposal, after the board has already
+// remembered the tree and mode. A second seat must not replace that ref.
+const bookmarks = forestBookmarks('OAKS', 'Holly');
+const camera = { current: undefined };
+bookmarks('Holly').remember({ tree: 2, mode: 'tree', camera });
+bookmarks('Pine').remember({ tree: 0, mode: 'roots', camera: { current: undefined } });
+camera.current = { index: 2, mode: 'tree', yaw: .4, pitch: .15, radius: 7, aspect: 1.6 };
+assert.deepEqual(bookmarks('Holly').saved, { tree: 2, mode: 'tree', camera });
+assert.equal(bookmarks('Pine').saved.camera.current, undefined);
+assert.equal(forestBookmarks('FIRS', 'Holly')('Holly').saved, undefined);
+assert.equal(forestBookmarks('OAKS', 'Pine')('Holly').saved, undefined);
+assert.equal(bookmarks(undefined), undefined);

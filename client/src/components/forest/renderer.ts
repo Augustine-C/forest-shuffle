@@ -90,7 +90,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   let yaw = 0, pitch = 0, radius = 1;
   let heading = 0, elevation = 0, range = 1;
   const aim = new Vector3(), focus = new Vector3();
-  let prior: {yaw:number;pitch:number;radius:number;aim:Vector3}|undefined;
+  let prior: (CameraBookmark & { aim: Vector3 }) | undefined;
+  let lastArrival: number | undefined;
   let overviewScale = 1, aerial = 0, spread = 8;
   const lightCenter = new Vector3(), lightTarget = new Vector3();
   let lightExtent = 8, lastShadow = -Infinity;
@@ -119,6 +120,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
   }
 
   function frameView(reset = false) {
+    const landing = view.arrival && actors.get(view.arrival.id)?.figure;
     const subject = view.subject && actors.get(view.subject)?.figure;
     const tree = [...actors.values()].find(a=>!a.figure.slot && a.figure.treeIndex===view.index)?.figure;
     const h = tree ? heightOf(tree) : 5.6;
@@ -132,6 +134,14 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       aim.y = 2.12;
       pitch = .062;
       radius = Math.max(11.65,(canvas.clientWidth>=830?17:10.9)/camera.aspect);
+    } else if (landing) {
+      // Leave space around the arrival path and keep the supporting tree in frame.
+      yaw = 0;
+      pitch = landing.slot ? .15 : .1;
+      aim.set(...landing.at);
+      aim.y += heightOf(landing) * .48;
+      const span = landing.slot ? Math.max(2.2, landing.size * 2.1) : h * 1.36;
+      radius = Math.max(4, span * 1.2, (landing.slot ? 3.8 : 6.4) / camera.aspect);
     } else if (view.mode==='close' && subject) {
       aim.set(...subject.at);
       aim.y += heightOf(subject)*.49;
@@ -171,8 +181,9 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
 
   function setFigures(figures: Figure[], next: View = {index:0,mode:'forest'}) {
     hideHover();
-    const moved = next.index!==view.index || next.mode!==view.mode || next.subject!==view.subject;
+    const moved = next.arrival?.seq !== view.arrival?.seq || next.index!==view.index || next.mode!==view.mode || next.subject!==view.subject;
     const old = view;
+    if (next.arrival?.seq !== old.arrival?.seq) delete canvas.dataset.arrival;
     const switching = !!next.overview !== !!old.overview;
     const rebuild = switching || (!next.overview && old.index !== next.index) || !sameLayout(layoutFigures,figures);
     if (!rebuild && !moved && old.winter === next.winter && !dirty) {
@@ -201,10 +212,14 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       actors.delete(id);
     }
     const additions: Actor[] = [];
+    const arrival = view.arrival;
+    const entering = arrival && arrival.seq !== lastArrival;
+    if (entering) lastArrival = arrival.seq;
     for (const figure of figures) {
       const previous = actors.get(figure.id);
       const actor: Actor = previous ?? {figure, root:new Group(),phase:Math.random()*4,alpha:-1,cutaway:{value:0}};
-      if (motion && initialized && (!previous || previous.figure.ghost) && !figure.ghost) additions.push(actor);
+      const added = view.watching ? entering && arrival.id === figure.id : initialized && (!previous || previous.figure.ghost);
+      if (motion && added && !figure.ghost) additions.push(actor);
       actor.figure = figure;
       if (!previous) {
         scene.add(actor.root);
@@ -257,7 +272,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
         home = undefined;
       }
     } else if ((moved && !view.overview) || !initialized) {
-      if (old.mode!=='close' && view.mode==='close') prior = {yaw,pitch,radius,aim:aim.clone()};
+      if (old.mode!=='close' && view.mode==='close') prior = { ...currentCamera(), mode: old.mode, index: old.index, aim: aim.clone() };
       if (old.mode==='close' && view.mode!=='close' && prior && old.index===view.index) {
         ({yaw,pitch,radius} = prior);
         aim.copy(prior.aim);
@@ -266,7 +281,7 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     }
     if (!initialized) {
       const saved = bookmark?.current;
-      if (!view.overview && saved && saved.index === view.index && saved.mode === view.mode && saved.aspect === camera.aspect) {
+      if (!view.arrival && !view.overview && saved && saved.index === view.index && saved.mode === view.mode && saved.aspect === camera.aspect) {
         ({ yaw, pitch, radius } = saved);
         heading = yaw;
       }
@@ -475,7 +490,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     }
     // In a portrait, trim only geometry between the lens and the subject.
     // Keep the supporting branch at the subject's depth from every angle.
-    const subject = view.mode === 'close' && view.subject ? actors.get(view.subject)?.figure : undefined;
+    const subjectId = view.arrival?.id ?? (view.mode === 'close' ? view.subject : undefined);
+    const subject = subjectId ? actors.get(subjectId)?.figure : undefined;
     const cutaway = subject ? Math.max(0, camera.position.distanceTo(focus) - subject.size * .4) : 0;
     const now = time/1000;
     let animated = false;
@@ -484,7 +500,16 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
       const f = actor.figure;
       if (!motion) actor.start = actor.reaction = undefined;
       if (actor.start===Infinity) {
+        // Never spend an arrival animation on an invisible, still-loading support.
+        if (view.watching && (!view.arrival || view.arrival.id !== f.id)) actor.start = undefined;
+        else if (f.slot && !figureVisibility(f, visibility)) {
+          actor.visual.visible = false;
+          continue;
+        }
+      }
+      if (actor.start===Infinity) {
         actor.start=now;
+        if (view.arrival?.id === f.id) canvas.dataset.arrival = String(view.arrival.seq);
         for (const other of actors.values()) {
           if (distance(f.at,other.figure.at)<11 && interacts(f,other.figure)) {
             other.reaction=now+.4;
@@ -606,8 +631,8 @@ export function createRenderer(canvas: HTMLCanvasElement, cover: boolean, signal
     zoom(clamp(-e.deltaY*.002,-.32,.32));
   },{signal,passive:false});
   signal.addEventListener('abort',()=>{
-    if (bookmark && initialized && view.mode !== 'close') {
-      bookmark.current = home ?? currentCamera();
+    if (bookmark && initialized) {
+      bookmark.current = home ?? (view.mode === 'close' ? prior : currentCamera());
     }
     clearTimeout(hoverDelay);
     cancelAnimationFrame(frame);

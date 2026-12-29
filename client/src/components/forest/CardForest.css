@@ -256,3 +256,9 @@
 @media(prefers-reduced-motion:no-preference) {
   .forest-hud .hud-scene:has(.card-table)::before { transition:filter 1s; }
 }
+
+.card-table [data-arrival] .card {
+  outline: 2px solid var(--honey);
+  outline-offset: 2px;
+  box-shadow: 0 0 16px #ffd981bd;
+}

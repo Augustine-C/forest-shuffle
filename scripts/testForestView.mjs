@@ -9,6 +9,7 @@ import {
   compose, half, heightOf, interacts, keyOf, matchesSide, offset, plot, slots, story
 } from '../client/src/components/forest/composition.ts';
 
+import { resolveArrival, stagedForest } from '../client/src/components/forest/follow.ts';
 import { clampShare, planningLayout } from '../client/src/components/forest/planning.ts';
 
 assert.deepEqual(planningLayout(null, true), { open: false, share: 35 });
@@ -51,6 +52,27 @@ assert.deepEqual(compose(forest, 0).map(f => f.name), ['Oak', 'Sapling']);
 assert.deepEqual(compose(forest, 0, sides).map(f => f.name), ['Oak', 'Sapling']);
 assert.deepEqual(slots.map(half), [0, 1, 0, 1]);
 story.forEach(checkFigure);
+
+// A committed batch can contain a new tree and a resident on an existing one.
+// The reveal runs in the order seen by the observer, even after the seat changed.
+const publicForest = [{ ...oak, left: [{ card: sides, speciesIndex: 0 }] }, { tree: { cardId: -2 }, isSapling: true }];
+const play = { kind: 'place', playerId: 'a', tree: 1, slot: 'left', cardId: sides.cardId, seq: 16 };
+const plant = { kind: 'plant', playerId: 'a', tree: 2, count: 1, seq: 17 };
+const batch = [{ move: { kind: 'effect', playerId: 'a' } }, { move: play }, { move: plant }];
+const pendingForest = stagedForest(publicForest, batch);
+assert.equal(pendingForest.length, 1);
+assert.deepEqual(pendingForest[0].left, []);
+assert.equal(resolveArrival(pendingForest, play), undefined);
+const firstForest = stagedForest(publicForest, batch.slice(1));
+assert.deepEqual(stagedForest(publicForest, batch.slice(1), true), pendingForest, 'hold placement until payment finishes');
+assert.equal(firstForest.length, 1);
+assert.deepEqual(resolveArrival(firstForest, play), { id: String(sides.cardId), index: 0, seq: 16 });
+assert.equal(resolveArrival(firstForest, { ...play, slot: 'right' }), undefined);
+assert.equal(resolveArrival(firstForest, plant), undefined);
+assert.deepEqual(resolveArrival(publicForest, plant), { id: '-2', index: 1, seq: 17 });
+assert.equal(stagedForest(publicForest, [{ move: play }, { move: { ...plant, playerId: 'b' } }]), publicForest);
+assert.equal(publicForest[0].left.length, 1);
+assert.equal(publicForest.length, 2);
 
 const inhabitants = new Map();
 const covered = new Set();

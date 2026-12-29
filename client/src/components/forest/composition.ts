@@ -2,6 +2,7 @@ import { half } from '../../../../shared/slots.ts';
 export { half, matchesSide } from '../../../../shared/slots.ts';
 import type { EnhancedCard, PlacedTree } from '../../../../shared/types';
 
+import type { Arrival } from './follow';
 import atelier from '../../data/atelier.json' with { type: 'json' };
 
 export const slots = ['left', 'right', 'top', 'bottom'] as const;
@@ -35,6 +36,8 @@ export interface CameraBookmark {
 }
 
 export interface View {
+  arrival?: Arrival;
+  watching?: boolean;
   overview?: boolean;
   winter?: number;
   index: number;
