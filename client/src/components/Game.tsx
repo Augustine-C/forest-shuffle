@@ -8,6 +8,8 @@ import { CardHelp } from './cardHelp';
 import AbilityChoice from './AbilityChoice';
 import MoleActions from './MoleActions';
 import { getCardArtwork } from './cardArtwork';
+import PlanningForest from './forest/PlanningForest';
+import { useHandOrder } from './forest/useHandOrder';
 import ForestBoard from './forest/ForestBoard';
 import { usePlayDrag } from './forest/usePlayDrag';
 import { HandDock, HudHeader, HudIcon, ViewSwitch, type HandMode } from './forest/ForestHud';
@@ -91,16 +93,19 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const [clearingCardIds, setClearingCardIds] = useState<number[]>([]);
     const [mode, setMode] = useState<HandMode>('fan');
     const [panel, setPanel] = useState<'players' | 'menu' | 'score' | 'cave' | 'hand' | 'leave'>();
-    const [reading, setReading] = useState<{ card: EnhancedCard; side: number }>();
+    const [reading, setReading] = useState<{ card: EnhancedCard; side: number; slot?: ForestSlot }>();
     const [detailed, setDetailed] = useState(() => localStorage.getItem('forest-hints') !== 'compact');
     const close = () => setPanel(undefined);
     const zh = language === 'zh-CN';
     const [flat, setFlat] = useState(false);
     const [unavailable, setUnavailable] = useState(false);
     const [clearingOpen, setClearingOpen] = useState<boolean>();
-    const [viewedForestPlayerId, setViewedForestPlayerId] = useState(playerId);
+    const [manualView, setManualView] = useState<{ id: string; turn: number }>();
+    const setViewedForestPlayerId = (id?: string) => setManualView(id ? { id, turn: gameState.turnNumber } : undefined);
+    const viewedForestPlayerId = lesson || manualView?.turn === gameState.turnNumber ? manualView?.id : undefined;
 
     const myPlayer = gameState.players.find((p: Player) => p.id === playerId);
+    const handOrder = useHandOrder(myPlayer?.hand, lesson ? '' : roomCode, playerId);
     const playback = usePlayback(gameState, playerId, connected && !lesson ? roomCode : '');
     const [startedLive] = useState(!gameState.gameEnded);
     const viewedForestPlayer = gameState.players.find((p: Player) => p.id === viewedForestPlayerId) ?? myPlayer;
@@ -109,6 +114,12 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     // Calculate active player
     const activePlayer = gameState.players[gameState.activePlayerIndex];
     const isMyTurn = activePlayer?.id === playerId;
+    // A replay may outlive the opponent's turn. Keep the live dock independent
+    // from the temporary scene so the very first input can take over.
+    const followId = !lesson && !viewedForestPlayerId && connected
+        ? playback.move?.playerId ?? activePlayer?.id : undefined;
+    const scenePlayer = gameState.players.find(player => player.id === followId) ?? viewedForestPlayer;
+    const watching = Boolean(followId && scenePlayer && scenePlayer !== myPlayer);
     useEffect(() => {
         if (lesson || gameState.gameEnded || !isMyTurn || !connected) return;
         const original = document.title;
@@ -805,7 +816,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             {panel === 'hand' && <>
                 <small>{zh ? '长按卡牌或按 I 查看详情。等待时也可直接点牌查看。' : 'Hold a card or press I to inspect. Between turns you can tap any card here.'}</small>
                 <h3>{t('myHand', { count: myPlayer.hand.length })}</h3>
-                {shelf(myPlayer.hand)}
+                {shelf(handOrder.cards)}
                 <h3>{clearingLabel}</h3>
                 {shelf(gameState.clearing)}
             </>}
@@ -814,8 +825,8 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 <button onClick={() => onOpenRules('scoring')}>{zh ? '计分规则' : 'Scoring rules'} →</button>
             </>}
             {panel === 'players' && gameState.players.map(player => (
-                <button key={player.id} aria-pressed={viewedForestPlayer?.id === player.id}
-                    onClick={() => { setViewedForestPlayerId(player.id); close(); }}>
+                <button key={player.id} aria-pressed={scenePlayer?.id === player.id}
+                    onClick={() => { playback.skip(); setViewedForestPlayerId(!lesson && player === activePlayer ? undefined : player.id); close(); }}>
                     <strong>{player.id === playerId ? t('myForestTab') : player.name}</strong>
                     {player === activePlayer && <b> · {zh ? '行动中' : 'Active'}</b>}
                     <small>
@@ -849,29 +860,33 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
                 <button onClick={onBackToGames}>{t('backHome')}</button>
             </>}
         </FieldPanel>}
-        {reading && <CardDetails card={reading.card} side={reading.side} close={() => setReading(undefined)} />}
+        {reading && <CardDetails {...reading} close={() => setReading(undefined)} />}
         {journal && <Journal state={gameState} playerId={myPlayer.id} close={() => setJournal(false)} />}
         {submitting && <div className="turn-submitting" role="status">{zh ? '正在提交…' : 'Submitting…'}</div>}
-        {syncHint ? <div className="turn-feedback sync-hint" role="status">{syncHint}</div>
-            : playback.play ? <TablePlayback play={playback.play} state={gameState} playerId={myPlayer.id} skip={playback.skip} />
-            : connected && <TurnFeedback key={roomCode} state={gameState} playerId={myPlayer.id} />}
-        <section className="hud-scene">
-            <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
-                focusOnDrop={drag.focus} dragging={drag.card?.isSplitCard ? drag.card : undefined}
-                selected={isViewingMyForest && !sapling ? selectedCard : undefined}
-                placement={isViewingMyForest && !drag.card ? selectedPlacement : undefined}
-                available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side, drag.card)} onPlace={handleSelectPlacement}
-                onPlant={canConfirm && !cue?.correction && !sapling && confirmationGuard === undefined ? handlePlayCard : undefined}
-                plantLabel={paidPlayPendingAction ? t('moleAddTree', { name: selectedName }) : undefined}
-                free={Boolean(freePlayPendingAction)} readOnly={locked || !isViewingMyForest || !isMyTurn}
-                onFailed={() => setUnavailable(true)} />
-        </section>
+        <PlanningForest watching={watching} forest={myPlayer.forest}
+            inspect={(card, side, slot) => setReading({ card, side, slot })}>
+            {syncHint ? <div className="turn-feedback sync-hint" role="status">{syncHint}</div>
+                : playback.play ? <TablePlayback play={playback.play} state={gameState} playerId={myPlayer.id} skip={playback.skip} />
+                : connected && <TurnFeedback key={roomCode} state={gameState} playerId={myPlayer.id} />}
+            <section className="hud-scene" data-owner={scenePlayer?.id}>
+                <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={scenePlayer?.id} forest={scenePlayer?.forest ?? []}
+                    focusOnDrop={drag.focus} dragging={drag.card?.isSplitCard ? drag.card : undefined}
+                    selected={isViewingMyForest && !sapling ? selectedCard : undefined}
+                    placement={isViewingMyForest && !drag.card ? selectedPlacement : undefined}
+                    available={(tree, side) => !sapling && isViewingMyForest && canPlaceInSlot(tree, side, drag.card)} onPlace={handleSelectPlacement}
+                    onPlant={canConfirm && !cue?.correction && !sapling && confirmationGuard === undefined ? handlePlayCard : undefined}
+                    plantLabel={paidPlayPendingAction ? t('moleAddTree', { name: selectedName }) : undefined}
+                    free={Boolean(freePlayPendingAction)} readOnly={watching || locked || !isViewingMyForest || !isMyTurn}
+                    onFailed={() => setUnavailable(true)} />
+            </section>
+        </PlanningForest>
         {cue && !panel && !journal && !reading && !drag.card && <TutorialOverlay
             {...(isViewingMyForest ? cue : { target: '.tour-return', text: '' })}
             state={gameState} />}
         {drag.overlay(drop, !!freePlayPendingAction, noSpot)}
         <HandDock onLift={canDrag ? drag.start : undefined}
-            cards={myPlayer.hand} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
+            sortable={!lesson && connected && !isMyTurn && !locked && !gameState.gameEnded} onReorder={handOrder.move}
+            cards={handOrder.cards} selected={selectedCard} payments={sapling ? [] : costCardIds} busy={locked} canPick={canPick}
             goal={guide ? undefined : lesson?.goal}
             tutorialSymbol={guide?.step.key === 'deer' && matching && symbol ? iconForTreeSymbol(symbol) : undefined}
             matches={guide && selectedCard && !showPlacement && !hasEnoughPayment

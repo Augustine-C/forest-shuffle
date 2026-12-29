@@ -1,0 +1,16 @@
+.forest-hud .hud-fan .card[data-reorder-target] {
+  outline: 3px solid var(--honey);
+  box-shadow: 0 0 12px #ffd978b3;
+}
+.hand-order-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  width: clamp(42px, 10vw, 76px);
+  aspect-ratio: 140 / 217;
+  pointer-events: none;
+  border-radius: 5%;
+  box-shadow: 0 0 0 2px var(--honey), 0 6px 18px #101e16ad;
+  translate: -50% -112%;
+}

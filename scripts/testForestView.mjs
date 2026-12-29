@@ -9,6 +9,16 @@ import {
   compose, half, heightOf, interacts, keyOf, matchesSide, offset, plot, slots, story
 } from '../client/src/components/forest/composition.ts';
 
+import { clampShare, planningLayout } from '../client/src/components/forest/planning.ts';
+
+assert.deepEqual(planningLayout(null, true), { open: false, share: 35 });
+assert.deepEqual(planningLayout(null, false), { open: true, share: 35 });
+assert.deepEqual(planningLayout('{"open":true,"share":43}', true), { open: true, share: 43 });
+assert.deepEqual(planningLayout('{"open":true,"share":80}', false), { open: true, share: 55 });
+assert.deepEqual(planningLayout('bad', true), planningLayout(null, true));
+assert.equal(clampShare(-5), 25);
+assert.equal(clampShare(42.8), 43);
+
 const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 const byName = new Map(Object.keys(species).map(key => [normalize(key), key]));
 assert.equal(byName.size, Object.keys(species).length, 'Ambiguous normalized species names');

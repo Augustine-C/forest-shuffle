@@ -28,6 +28,14 @@ Live feedback starts from the current sequence on entry and reconnect. When seve
 
 A turn notice appears immediately. Skip ends the whole remaining queue. Beginning a dock interaction on your turn also takes over, without consuming the input, closing a reader or issuing an extra action. The server turn and the player's draft never wait for a timer.
 
+## Viewing your forest between turns
+
+The main scene follows the player whose move is playing, then the active seat. Manual forest selection lasts for the current turn. Selecting the active player again resumes following. The live hand and clearing still belong to the local seat, so the first input can take over even when the main scene is showing the previous player.
+
+[PlanningForest](../../client/src/components/forest/PlanningForest.tsx) adds a read-only list of your trees and their occupants. Each arrow indicates the attached side. Inspecting a resident shows the exposed half. Opening details does not select a card for play. The reader belongs to the game and stays open across turn changes. Only the main scene uses WebGL.
+
+Drag the divider, use its arrow keys, or press Home or End to adjust the share from 25% to 55%. The panel starts at 35%, expanded on wide displays and collapsed on phones. Wide and compact layouts remember their own size and expansion in local storage. On narrow portrait screens the panel opens below the main scene.
+
 ## Draft and submit
 
 [Game.tsx](../../client/src/components/Game.tsx) owns the draft. [turnFlow.ts](../../client/src/components/turnFlow.ts) computes hints, bonus matches and public feedback. Required choices temporarily reveal the hand or clearing while preserving the player's layout preference.

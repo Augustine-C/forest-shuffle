@@ -22,6 +22,7 @@ interface CardProps {
     selectedSpeciesIndex?: number;
     onClick?: () => void;
     onLift?: (card: EnhancedCard, event: React.PointerEvent<HTMLDivElement>) => void;
+    sortable?: boolean;
     preview?: boolean;
     slot?: Slot;
 }
@@ -147,7 +148,7 @@ function TooltipPortal({ slot, species, cardId, deck, anchorRect, artwork, onMou
     );
 }
 
-export default function Card({ card, isSelected, isCostSelected, selectedSpeciesIndex, onClick, onLift, slot, preview }: CardProps) {
+export default function Card({ card, isSelected, isCostSelected, selectedSpeciesIndex, onClick, onLift, slot, preview, sortable }: CardProps) {
     const { language, t } = useI18n();
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
@@ -160,7 +161,9 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
         cardRef.current?.focus({ preventScroll: true });
         setReading(slot ? half(slot) : index);
     };
-    const press = useRef<{ x: number; y: number; id: number } | null>(null);
+    // Remember a hand sort from pointer-down, even before the drag threshold.
+    // A seat change must never turn that same press into a play.
+    const press = useRef<{ x: number; y: number; id: number; sort?: CardProps['onLift'] } | null>(null);
     const suppressTap = useRef(false);
     const descriptionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const descriptionLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -246,8 +249,9 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
             className={classNames}
             data-card-id={card.cardId}
             data-liftable={onLift ? true : undefined}
-            aria-keyshortcuts={preview ? 'i' : undefined}
-            aria-description={preview && onClick ? inspectHint : undefined}
+            aria-keyshortcuts={sortable ? 'i Shift+ArrowLeft Shift+ArrowRight' : preview ? 'i' : undefined}
+            aria-description={sortable ? (language === 'zh-CN' ? '拖动或按 Shift 加左右方向键整理手牌' : 'Drag or press Shift and the left or right arrow to reorder')
+                : preview && onClick ? inspectHint : undefined}
             aria-haspopup={preview && !onClick ? 'dialog' : undefined}
             onClick={(onClick || preview) ? event => {
                 if (suppressTap.current && event.detail !== 0) return;
@@ -266,8 +270,11 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                     hideDescription();
                 }
                 if (onLift && event.button === 0 && event.isPrimary) {
-                    press.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
-                    event.currentTarget.setPointerCapture(event.pointerId);
+                    press.current = { x: event.clientX, y: event.clientY, id: event.pointerId, sort: sortable ? onLift : undefined };
+                    // A captured click targets its capture owner. Keep the pressed
+                    // species half as owner so a short tap still reads that face.
+                    const face = sortable && (event.target as Element).closest('.species-half');
+                    (face || event.currentTarget).setPointerCapture(event.pointerId);
                 }
             }}
             onPointerMove={event => {
@@ -276,13 +283,16 @@ export default function Card({ card, isSelected, isCostSelected, selectedSpecies
                     const canLift = !suppressTap.current && (event.buttons & 1);
                     suppressTap.current = true;
                     endPress();
-                    if (canLift) onLift?.(card, event);
+                    if (canLift) (start.sort ?? onLift)?.(card, event);
                 }
             }}
             onLostPointerCapture={event => {
-                if (event.target === event.currentTarget) endPress();
+                if (event.pointerId === press.current?.id) endPress();
             }}
-            onPointerUp={endPress}
+            onPointerUp={() => {
+                if (press.current?.sort && !sortable) suppressTap.current = true;
+                endPress();
+            }}
             onPointerCancel={endPress}
             onContextMenu={preview ? event => {
                 event.preventDefault();

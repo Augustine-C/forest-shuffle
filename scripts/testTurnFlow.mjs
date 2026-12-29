@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { moveInHand, reconcileOrder } from '../client/src/components/forest/handOrder.ts';
 import { choreography, updatePlayback } from '../client/src/components/playback.ts';
 import { buildBook, exampleCards } from '../client/src/components/rulesBook.ts';
 import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
@@ -129,3 +130,15 @@ assert.deepEqual(choreography({ kind: 'plant', count: 3, paid: 0 }).flights.map(
 assert.deepEqual(choreography({ kind: 'draw', count: 2, source: 'clearing', cardIds: [7, 8] }).flights.map(f => f.cardId),
   [7, 8]);
 console.log('Checked opponent playback ordering, hidden faces, gaps and takeover.');
+
+const originalOrder = [41, 42, 43, 44];
+const arranged = moveInHand(originalOrder, 41, 43);
+assert.deepEqual(originalOrder, [41, 42, 43, 44]);
+assert.deepEqual(arranged, [42, 43, 41, 44]);
+assert.deepEqual(moveInHand(arranged, 41, 42), originalOrder);
+assert.equal(reconcileOrder(arranged, originalOrder), arranged);
+assert.deepEqual(reconcileOrder(arranged, [50, 41, 42, 44, 51]), [42, 41, 44, 50, 51]);
+assert.equal(moveInHand(arranged, 99, 42), arranged);
+assert.equal(moveInHand(arranged, 41, 99), arranged);
+assert.equal(moveInHand(arranged, 41, 41), arranged);
+console.log('Checked hand reordering, removal, new draws and stale destinations.');

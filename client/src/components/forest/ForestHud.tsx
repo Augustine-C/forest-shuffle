@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useState, useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { EnhancedCard } from '../../../../shared/types';
 import { useI18n } from '../../i18n';
 import Card from '../Card';
 import GameIcon from '../GameIcon';
 import type { GameIconName } from '../gameIconData';
+import HandReorder, { type HandGesture, type Reorder } from './HandReorder';
 import type { LiftCard } from './usePlayDrag';
 import './ForestHud.css';
 
@@ -66,6 +68,8 @@ type HandProps = {
   speciesIndex?: number;
   onPick?: (card: EnhancedCard) => void;
   onLift?: LiftCard;
+  onReorder?: Reorder;
+  sortable?: boolean;
   canPick?: (card: EnhancedCard) => boolean;
   busy?: boolean;
   matches?: number[];
@@ -107,10 +111,27 @@ function navigateCards(event: ReactKeyboardEvent<HTMLElement>) {
   next?.focus();
 }
 
-export function HandDock({ cards, selected, payments, speciesIndex, onPick, onLift, canPick, busy, matches, tutorialSymbol, goal, mode, onMode, controls, actions, trays }: HandProps) {
+export function HandDock({ cards, selected, payments, speciesIndex, onPick, onLift, onReorder, sortable, canPick, busy, matches, tutorialSymbol, goal, mode, onMode, controls, actions, trays }: HandProps) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const count = cards.length;
+  const [gesture, setGesture] = useState<HandGesture>();
+  const cancelSort = useCallback(() => setGesture(undefined), []);
+  const sort: LiftCard | undefined = sortable && onReorder ? (card, event) => {
+    flushSync(() => setGesture({ card, source: event.currentTarget, pointer: event.nativeEvent, move: onReorder }));
+  } : undefined;
+  const orderHint = zh ? '拖动或按 Shift 加左右方向键整理手牌' : 'Drag or use Shift + ← / → to reorder';
+  function reorderKey(event: ReactKeyboardEvent, index: number) {
+    if (!sort || !event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = cards[index + (event.key === 'ArrowLeft' ? -1 : 1)];
+    if (!target || !(event.target instanceof HTMLElement)) return;
+    const focus = event.target;
+    onReorder?.(cards[index].cardId, target.cardId);
+    requestAnimationFrame(() => focus.focus({ preventScroll: true }));
+  }
   const dock = useRef<HTMLElement>(null);
   const previousPayments = useRef(new Map<string, DOMRect>());
   useLayoutEffect(() => {
@@ -168,6 +189,7 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, onLi
   };
 
   return <footer className="hud-dock" ref={dock} onKeyDown={navigateCards} aria-busy={busy} inert={busy}>
+    {gesture && <HandReorder gesture={gesture} cancel={cancelSort} />}
     {actions && <div className="hud-actions" aria-live="polite">{actions}</div>}
     {trays?.clearing}
     {handVisible && <section className="my-hand hand-cards hud-fan" aria-label={t('myHand', { count })}
@@ -178,11 +200,12 @@ export function HandDock({ cards, selected, payments, speciesIndex, onPick, onLi
         const paid = payments?.includes(item.cardId);
         const chosen = selected === item;
         const blocked = onPick && canPick && !canPick(item);
-        return <div className="hud-leaf" data-blocked={blocked} data-match={matches?.includes(item.cardId)} key={item.cardId} style={{
+        return <div className="hud-leaf" title={sort ? orderHint : undefined}
+          onKeyDown={event => reorderKey(event, index)} data-blocked={blocked} data-match={matches?.includes(item.cardId)} key={item.cardId} style={{
           '--angle': side * 8 + 'deg', '--rise': (1 - side * side) * 11 + 'px',
         } as CSSProperties}>
           <Card card={item} preview isSelected={chosen} isCostSelected={paid}
-            onLift={onPick && !blocked ? onLift : undefined}
+            sortable={!!sort} onLift={sort ?? (onPick && !blocked ? onLift : undefined)}
             selectedSpeciesIndex={chosen ? speciesIndex : undefined}
             onClick={onPick && !blocked ? () => onPick(item) : undefined} />
           {tutorialSymbol && (chosen || matches?.includes(item.cardId)) &&

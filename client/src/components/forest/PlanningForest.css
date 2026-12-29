@@ -1,0 +1,162 @@
+.table-views {
+  --plan-bottom: calc(var(--dock-height, var(--hud-bottom)) + 16px);
+  /* Reserve the same minimum for both columns on short landscape phones. */
+  --plan-width: max(126px, (100vw - var(--side-dock, 0px)) * var(--plan-share));
+  --plan-height: calc((100dvh - var(--hud-top) - var(--plan-bottom)) * var(--plan-share));
+}
+.table-views[data-split=columns] :is(.hud-scene, .table-playback) { right: var(--plan-width); }
+.table-views[data-split=rows] :is(.hud-scene, .table-playback) { bottom: var(--plan-height); }
+.table-views[data-split] .table-stage { bottom: var(--plan-bottom); }
+.table-views[data-split] .table-caption { max-inline-size: min(94%, 480px); }
+.table-views[data-split=rows] .table-playback { --face: clamp(44px, 10dvh, 92px); }
+.table-views[data-split] .hud-scene:has(.glade) { overflow: hidden; }
+.table-views[data-split] .card-table .table-tools { position: static; overflow-x: auto; }
+.table-views[data-split] .table-tools .table-count span { display: none; }
+/* Keep the moss beneath the shared hand when the card table shrinks. */
+.table-views[data-split] .hud-scene:has(.card-table)::before {
+  position: fixed;
+}
+/* Expanding the opponent's overview must leave the local hand available. */
+.game-board.forest-hud:has(.planning-area):has(.card-table[data-overview=true]) .hud-dock { visibility: visible; }
+.table-views:has(.planning-area) .card-table[data-overview=true] {
+  bottom: var(--plan-bottom);
+  right: var(--side-dock, max(2vw, env(safe-area-inset-right)));
+}
+@media (min-width: 540px) and (max-height: 510px) {
+  .table-views:has(.card-table) { --plan-bottom: 6px; }
+  .table-views[data-split] .table-playback { right: calc(var(--plan-width) + var(--side-dock, 0px)); }
+  .table-views[data-split] .table-stage { top: 37dvh; }
+  .table-views[data-split] .table-caption { max-inline-size: 94%; }
+  @media (min-width: 640px) {
+    .table-views:has(.glade) { --plan-bottom: 6px; }
+  }
+}
+.planning-area {
+  position: absolute;
+  inset: var(--hud-top) var(--side-dock, 0px) var(--plan-bottom) 0;
+  pointer-events: none;
+  z-index: 9;
+  font: 500 .87rem/1.3 system-ui, sans-serif;
+}
+.planning-panel {
+  position: absolute;
+  bottom: 0;
+  right: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  pointer-events: auto;
+  color: var(--ivory);
+}
+[data-split] .planning-panel {
+  width: calc(var(--plan-width) - 18px);
+  height: 100%;
+  border: var(--stroke);
+  border-radius: 19px;
+  background: linear-gradient(155deg, #23493ef2, #0c3027f7);
+  box-shadow: var(--shadow);
+  box-sizing: border-box;
+}
+[data-split=rows] .planning-panel {
+  width: calc(100% - 18px);
+  height: calc(100% * var(--plan-share) - 10px);
+}
+.planning-panel button {
+  color: inherit;
+  font: inherit;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: 12px;
+}
+.planning-panel :is(button, .planning-divider):focus-visible { outline: 2px solid var(--honey); outline-offset: -2px; }
+.planning-panel button:enabled:hover { background-color: #305847; }
+.planning-panel button:disabled { cursor: default; }
+.planning-panel .planning-toggle {
+  flex: none;
+  justify-content: center;
+  background: var(--panel);
+  border: var(--stroke);
+  border-radius: 22px;
+  padding: 5px 12px;
+  color: var(--honey);
+  font-weight: 650;
+}
+[data-split] .planning-toggle { border: 0; background: transparent; }
+.planning-toggle b { color: var(--ivory); }
+.planning-divider {
+  position: absolute;
+  inset: 0 auto 0 -19px;
+  width: 24px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: col-resize;
+}
+.planning-divider::before {
+  content: '';
+  width: 5px;
+  height: 48px;
+  background: #f7e7ad;
+  border-radius: 9px;
+  box-shadow: 0 1px 5px #102416;
+}
+[data-split=rows] .planning-divider { inset: -18px 0 auto; width: auto; height: 24px; cursor: row-resize; }
+[data-split=rows] .planning-divider::before { width: 48px; height: 5px; }
+.planning-forest {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  align-items: start;
+  align-content: start;
+  gap: 8px;
+  padding: 4px 8px 10px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.planning-forest p { text-align: center; color: #f2eed5; }
+.planning-forest article { background: #122f29a1; border-radius: 12px; }
+.planning-forest button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.planning-forest button:first-child { background: #ffd98115; color: var(--honey); }
+.planning-forest b { min-width: 1.1em; text-align: center; color: var(--honey); }
+.planning-forest .planning-art { flex: none; width: 36px; border-radius: 3px; aspect-ratio: 140/217; }
+.planning-forest .planning-art:is([data-slot=left], [data-slot=right]) {
+  width: 19px;
+  flex-basis: auto;
+  margin-inline: 8px;
+}
+@media (min-width: 761px) and (min-height: 511px) {
+  .planning-forest button:first-child {
+    display: grid;
+    grid-template-columns: auto minmax(0, auto);
+    justify-content: center;
+    place-items: center;
+    padding: 12px;
+  }
+  .planning-forest button:first-child :is(.planning-art, svg) {
+    grid-area: 1 / 1 / 2 / 3;
+    width: clamp(64px, 12dvh, 118px);
+    max-width: 100%;
+    height: auto;
+    box-shadow: var(--shadow);
+  }
+  .planning-forest button:first-child b {
+    background: #0c3027;
+    border-radius: 50%;
+    padding: 2px 4px;
+  }
+}
+@container (max-width: 125px) {
+  .planning-forest button { flex-wrap: wrap; justify-content: center; }
+}
+@container (max-width: 195px) {
+  .planning-panel button { font-size: .76rem; padding-inline: 4px; gap: 4px; }
+  .planning-toggle svg { display: none; }
+  .planning-forest { padding-inline: 3px; }
+}
+[data-split] .planning-panel { container-type: inline-size; }

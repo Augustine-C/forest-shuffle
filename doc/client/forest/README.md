@@ -17,6 +17,12 @@ In 3D, **Map** or M opens the searchable map. **Overview** fits the grove above 
 
 Each plot shows its four directions and physical vacancy count. The count opens the full list, including shared positions. Gold spots use the same `available` callback as ground and card views, including legal stacking and practice replacements. `onPlace` updates the [turn draft](../turns.md#draft-and-submit) or plays immediately in practice. Payment and confirmation stay in the dock. The planting preview adds a separate plot without changing committed totals. Practice uses its own plant button. The map stays unavailable during planting.
 
+## Arrange a hand between turns
+
+While another seat plays, drag a hand card onto another card or focus it and press Shift with the left or right arrow. Tap, click or hold to read a card. A drag that starts while waiting remains a local reorder even when the turn changes before release. Escape cancels a drag.
+
+[Hand order](../../../client/src/components/forest/useHandOrder.ts) keeps physical card IDs for the local room and seat while the game is open. The dock and hand inspector resolve this order against the latest hand. Removed cards disappear and newly drawn cards follow the retained cards. Rearranging never sends an action, changes the server order or creates a draft.
+
 ## Drag a hand card
 
 [Card](../../../client/src/components/Card.tsx) captures the primary pointer on playable hand cards. Moving more than 9 CSS pixels starts [a drag](../../../client/src/components/forest/usePlayDrag.tsx) and cancels inspection. A stationary hold still opens details. Native image drag remains disabled. Tap and keyboard placement are independent alternatives.
