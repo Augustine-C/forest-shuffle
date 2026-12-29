@@ -526,8 +526,12 @@
   pointer-events: none;
 }
 .turn-feedback b { color: var(--honey); }
-.forest-hud:has(.grove-map, .card-table[data-overview=true], .species-info) .turn-feedback,
-.forest-hud:has(.glade[data-overview=true]) .turn-feedback:not(.sync-hint) { display: none; }
+/* In overview and short layouts, keep the text alternative to card flights
+   visible below the turn notice. It never consumes pointer input. */
+.forest-hud:has(.grove-map, [data-overview=true], .species-info) .turn-feedback:not(.sync-hint) {
+  padding: 5px 10px;
+  font-size: .76rem;
+}
 .turn-feedback.sync-hint { max-width: min(380px, 90vw); white-space: normal; }
 .game-board .hud-dock .hud-actions:has(.turn-hint) { padding: .32rem .8rem; }
 .turn-hint { display: inline-flex; align-items: center; gap: 7px; line-height: 1.5; font-weight: 550; }
@@ -545,7 +549,14 @@
   .game-board .hud-draw svg { display: none; }
 }
 @media (max-height: 510px) {
-  .turn-feedback:not(.sync-hint) { display: none; }
+  .turn-feedback:not(.sync-hint) {
+    max-width: min(340px, calc(100vw - var(--side-dock, 0px) - 36px));
+    box-sizing: border-box;
+    padding: 4px 9px;
+    font-size: .74rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .turn-notice { animation: turn-start 2.6s ease both; }

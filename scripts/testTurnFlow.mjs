@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { choreography, updatePlayback } from '../client/src/components/playback.ts';
 import { buildBook, exampleCards } from '../client/src/components/rulesBook.ts';
 import cards from '../server/src/game/data/cardsData.json' with { type: 'json' };
 import { inviteCode, myTurn, pastedCode, roomMessage } from '../client/src/components/roomFlow.ts';
@@ -99,3 +100,32 @@ for (const [lesson, name] of Object.entries({ draw: 'Birch', pay: 'Linden', plac
   assert.equal(cards[card].species[side], name);
 }
 console.log('Checked bilingual rule chapters and illustrated card links.');
+
+
+// A single snapshot can contain the paid play, its replacement reveal, a sweep
+// and the new active seat. The actual actor is always the public move author.
+const paidPlay = { kind: 'place', tree: 2, slot: 'right', cardId: 113, paid: 2, paymentCardIds: [42, 24] };
+const batchMoves = [paidPlay, { kind: 'reveal', cardId: 30 }, { kind: 'clear', cardIds: [42, 24, 30], reason: 'limit' }]
+  .map((entry, index) => ({ ...entry, seq: 10 + index, turn: 4, playerId: 'Holly' }));
+const baseline = { room: 'PINE', seen: 9, queue: [] };
+const playing = updatePlayback(baseline, 'PINE', batchMoves, 'Rowan');
+assert.deepEqual(playing.queue.map(item => item.move.seq), [10, 11, 12]);
+assert.deepEqual(playing.queue.flatMap(item => item.flights.map(f => [f.route, f.cardId])), [
+  ['payment', 42], ['payment', 24], ['place', 113], ['reveal', 30], ['clear', 42], ['clear', 24], ['clear', 30],
+]);
+assert.equal(playing.queue[0].duration, 2400);
+assert.equal(playing.queue[0].move.slot, 'right');
+assert.ok(playing.queue.every(item => item.flights.every(f => f.delay + f.duration <= item.duration)));
+assert.equal(updatePlayback(playing, 'PINE', batchMoves, 'Rowan'), playing, 'duplicate snapshot must not restart a flight');
+assert.deepEqual(updatePlayback(playing, '', batchMoves, 'Rowan').queue, []);
+assert.deepEqual(updatePlayback(playing, 'FIRS', batchMoves, 'Rowan').queue, []);
+assert.deepEqual(updatePlayback(baseline, 'PINE', batchMoves.slice(1), 'Rowan').queue, [], 'do not replay a partial batch');
+assert.deepEqual(updatePlayback(baseline, 'PINE', batchMoves, 'Holly').queue, [], 'own cards already have local feedback');
+const nextMove = { seq: 13, playerId: 'Rowan', kind: 'draw', count: 1, source: 'deck' };
+assert.deepEqual(updatePlayback(playing, 'PINE', [...batchMoves, nextMove], 'Rowan').queue, []);
+assert.deepEqual(choreography(nextMove).flights.map(f => f.cardId), [undefined]);
+assert.deepEqual(choreography({ kind: 'plant', count: 3, paid: 0 }).flights.map(f => f.cardId),
+  [undefined, undefined, undefined]);
+assert.deepEqual(choreography({ kind: 'draw', count: 2, source: 'clearing', cardIds: [7, 8] }).flights.map(f => f.cardId),
+  [7, 8]);
+console.log('Checked opponent playback ordering, hidden faces, gaps and takeover.');

@@ -23,6 +23,8 @@ import type {
 import { LanguageSwitcher, useI18n } from '../i18n';
 import { translateCardTag, speciesLabel, translateTreeSymbol } from '../data/cardTranslations.zh-CN';
 import GameIcon from './GameIcon';
+import TablePlayback from './TablePlayback';
+import { usePlayback } from './usePlayback';
 import TurnFeedback, { Journal, TurnNotice } from './TurnFeedback';
 import type { TurnEvent, TurnPayload } from '../../../server/src/game/lessons';
 import type { LessonControls } from './ForestLessons';
@@ -99,6 +101,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
     const [viewedForestPlayerId, setViewedForestPlayerId] = useState(playerId);
 
     const myPlayer = gameState.players.find((p: Player) => p.id === playerId);
+    const playback = usePlayback(gameState, playerId, connected && !lesson ? roomCode : '');
     const [startedLive] = useState(!gameState.gameEnded);
     const viewedForestPlayer = gameState.players.find((p: Player) => p.id === viewedForestPlayerId) ?? myPlayer;
     const isViewingMyForest = viewedForestPlayer?.id === playerId;
@@ -744,8 +747,13 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
             {cardNames(card)}
         </button>)}
     </div>;
+    const takeOver = (event: { target: EventTarget }) => {
+        if (isMyTurn && playback.play && event.target instanceof Element && event.target.closest('.hud-dock')) playback.skip();
+    };
     return <CardHelp.Provider value={onOpenRules}><main ref={board} className="game-board forest-play forest-hud" data-hand={visibleMode} data-lesson={lesson?.chapter} data-tutorial={guide?.step.key} lang={language}
+        onPointerDownCapture={takeOver} onClickCapture={takeOver}
         onKeyDownCapture={event => {
+            if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) takeOver(event);
             // A held Enter must not activate the next ability when focus moves.
             if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) event.preventDefault();
         }}>
@@ -845,6 +853,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         {journal && <Journal state={gameState} playerId={myPlayer.id} close={() => setJournal(false)} />}
         {submitting && <div className="turn-submitting" role="status">{zh ? '正在提交…' : 'Submitting…'}</div>}
         {syncHint ? <div className="turn-feedback sync-hint" role="status">{syncHint}</div>
+            : playback.play ? <TablePlayback play={playback.play} state={gameState} playerId={myPlayer.id} skip={playback.skip} />
             : connected && <TurnFeedback key={roomCode} state={gameState} playerId={myPlayer.id} />}
         <section className="hud-scene">
             <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}

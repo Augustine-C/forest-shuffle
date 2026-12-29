@@ -43,7 +43,7 @@ export function TurnNotice({ state, playerId, stage, label }: Props & { stage: s
   </div>;
 }
 
-function Entry({ move, state, playerId }: Props & { move: PublicMove }) {
+export function Entry({ move, state, playerId }: Props & { move: PublicMove }) {
   const { language, t } = useI18n();
   const zh = language === 'zh-CN';
   const name = move.playerId === playerId ? t('you') : state.players.find(p => p.id === move.playerId)?.name;
