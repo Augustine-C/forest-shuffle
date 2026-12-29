@@ -40,7 +40,10 @@ export function standings(players: Player[], scores: SerializedGameState['finalS
 // Announce one action per update. A winter card takes precedence over its draw.
 export function latestAction(history: PublicMove[] = [], seen: number) {
   const fresh = history.filter(item => item.seq > seen).reverse();
-  return fresh.find(item => item.kind === 'winter') ?? fresh[0];
+  return fresh.find(item => item.kind === 'winter')
+    ?? fresh.find(item => item.kind === 'plant' || item.kind === 'place')
+    ?? fresh.find(item => item.kind !== 'clear' && item.kind !== 'reveal')
+    ?? fresh[0];
 }
 
 // A single choice can be replaced directly. For a group, preserve the chosen

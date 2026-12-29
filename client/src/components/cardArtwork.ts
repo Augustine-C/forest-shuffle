@@ -4,6 +4,18 @@ import treesUrl from '../../../help/assets/trees.jpg';
 import vCardsUrl from '../../../help/assets/vCards.jpg';
 import woodlandsUrl from '../../../help/assets/woodlands.jpg';
 import type { EnhancedCard } from '../../../shared/types';
+import { createEnhancedCard } from '../../../server/src/game/cards';
+
+// Resolve historical faces from the same catalogue as lessons. The engine
+// uses an empty string for missing symbols, while the client omits them.
+export function publicCard(id: number): EnhancedCard | undefined {
+  const card = createEnhancedCard(id);
+  if (!card || card.isWinterCard) return;
+  return {
+    ...card,
+    species: card.species.map((species, index) => ({ ...species, treeSymbol: card.cardData.tree_symbol?.[index] })),
+  };
+}
 
 export interface CardArtworkStyle {
   backgroundImage: string;

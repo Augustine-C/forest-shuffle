@@ -97,7 +97,10 @@ function rejects(game: GameState, attempt: () => void) {
     commit(game);
     assert.deepEqual(hand(game), []);
     assert.deepEqual(ids(game.clearing), [30, 31, 33, 34, 40]);
-    assert.deepEqual(game.history.slice(-2).map(move => move.kind), ['plant', 'place']);
+    assert.deepEqual(game.history.slice(-3).map(move => move.kind), ['plant', 'place', 'reveal']);
+    const placed = game.history[game.history.length - 2];
+    assert.equal(placed.kind, 'place');
+    assert.deepEqual(placed.paymentCardIds, [33, 34]);
     game = GameState.fromSnapshot(game.toSnapshot());
     assert.equal(order(game).length, 2);
     assert.equal(order(game).find(item => item.cardName === 'Tawny Owl')?.bonusActive, true);

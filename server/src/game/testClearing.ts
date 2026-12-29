@@ -66,6 +66,9 @@ removalGame.clearing = [createEnhancedCard(30)!];
 removalGame.playCard('removal', 222, [24, 25], 0, 0, 'left');
 acceptAbilities(removalGame);
 assert.equal(removalGame.clearing.length, 0);
+const removed = removalGame.history.find(move => move.kind === 'clear');
+assert.equal(removed?.reason, 'effect');
+assert.deepEqual(removed?.cardIds, [30, 24, 25]);
 assert.deepEqual(
     removalGame.cardsRemovedFromGame.map(card => card.cardId).sort((a, b) => a - b),
     [24, 25, 30]

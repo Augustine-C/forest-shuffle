@@ -24,6 +24,12 @@ Paths below are relative to [the server](../../server/).
 
 [effectsEngine.ts](../../server/src/game/effectsEngine.ts) handles winter cards during deck draws and reveals into the clearing. The first two winters are recorded and replaced. The third ends play immediately. Check that no follow-up choice continues after termination. [scoringEngine.ts](../../server/src/game/scoringEngine.ts) supplies the score breakdowns used in [viewer state](../shared/README.md).
 
+## Public history
+
+Publish committed payments in their selected order on the corresponding placement. A normal tree reveal adds its own event after any intervening winters. At turn end, record a sweep before incrementing the turn or moving to another seat. A removal effect uses the same public clearing snapshot with a different cause. A transfer to a cave reports only source and count.
+
+Use [public moves](../shared/README.md#reading-public-moves) for these facts. Avoid reconstructing a move from the final clearing, which may already be empty. Run `npm --prefix server run test:history` for visibility, sequencing, legacy saves and retention.
+
 ## Mole batches
 
 Follow [Mole in the appendix](../../help/game-rules/appendix.md). The original Mole resolves its permanent draws first.

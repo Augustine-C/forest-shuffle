@@ -14,6 +14,12 @@ The online journal button shows the acting seat and highlights your turn in gold
 
 [TurnNotice](../../client/src/components/TurnFeedback.tsx) compares the active seat, opening mulligan phase and turn number between live snapshots. A same-seat increment indicates an extra turn. The non-interactive status appears for 2.6 seconds even with reduced motion. Keep it mounted between actions but unmount during restoration so a resumed snapshot establishes a new baseline. Revisions alone must never retrigger it.
 
+## Public action journal
+
+The journal opens from the acting seat or the results and lists the last 20 [public moves](../shared/README.md#reading-public-moves), newest first. Select a thumbnail to inspect a public card even after it has left the clearing. Payments appear in order before the played face. Split placements and their effects expose only the played half. Deck draws, cave transfers and face-down plantings have no thumbnail. Missing details on old moves stay omitted.
+
+Live feedback starts from the current sequence on entry and reconnect. When several moves arrive together, a winter takes precedence, then a placement, then other actions ahead of automatic reveals and sweeps. The journal preserves each move regardless of which one was announced.
+
 ## Draft and submit
 
 [Game.tsx](../../client/src/components/Game.tsx) owns the draft. [turnFlow.ts](../../client/src/components/turnFlow.ts) computes hints, bonus matches and public feedback. Required choices temporarily reveal the hand or clearing while preserving the player's layout preference.

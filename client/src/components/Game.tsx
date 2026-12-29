@@ -845,7 +845,7 @@ export default function Game({ lesson, connected, gameState, playerId, roomCode,
         {journal && <Journal state={gameState} playerId={myPlayer.id} close={() => setJournal(false)} />}
         {submitting && <div className="turn-submitting" role="status">{zh ? '正在提交…' : 'Submitting…'}</div>}
         {syncHint ? <div className="turn-feedback sync-hint" role="status">{syncHint}</div>
-            : <TurnFeedback state={gameState} playerId={myPlayer.id} />}
+            : connected && <TurnFeedback key={roomCode} state={gameState} playerId={myPlayer.id} />}
         <section className="hud-scene">
             <ForestBoard winter={gameState.winterCardsDrawn} flat={flat || unavailable} key={viewedForestPlayer?.id} forest={viewedForestPlayer?.forest ?? []}
                 focusOnDrop={drag.focus} dragging={drag.card?.isSplitCard ? drag.card : undefined}

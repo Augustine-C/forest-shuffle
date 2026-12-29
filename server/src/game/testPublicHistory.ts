@@ -33,11 +33,11 @@ assert.equal(serializeGameState(resumed, 'b').revision, 7);
 resumed.resolvePendingAction('a', [31, 32]);
 const view = serializeGameState(resumed, 'b');
 assert.deepEqual(view.history, [
-    { seq: 1, turn: 0, playerId: 'a', kind: 'place', species: 'Eurasian Magpie', tree: 1, slot: 'top', paid: 1 },
-    { seq: 2, turn: 0, playerId: 'a', kind: 'effect', species: 'Eurasian Magpie' },
-    { seq: 3, turn: 0, playerId: 'a', kind: 'draw', count: 1 },
-    { seq: 4, turn: 0, playerId: 'a', kind: 'bonus', species: 'Eurasian Magpie' },
-    { seq: 5, turn: 0, playerId: 'a', kind: 'cave', count: 2 }
+    { seq: 1, turn: 0, playerId: 'a', kind: 'place', species: 'Eurasian Magpie', tree: 1, slot: 'top', paid: 1, cardId: 214, paymentCardIds: [41] },
+    { seq: 2, turn: 0, playerId: 'a', kind: 'effect', species: 'Eurasian Magpie', cardId: 214, slot: 'top' },
+    { seq: 3, turn: 0, playerId: 'a', kind: 'draw', count: 1, source: 'clearing', cardIds: [30] },
+    { seq: 4, turn: 0, playerId: 'a', kind: 'bonus', species: 'Eurasian Magpie', cardId: 214, slot: 'top' },
+    { seq: 5, turn: 0, playerId: 'a', kind: 'cave', count: 2, source: 'clearing' }
 ]);
 assert.deepEqual(view.history, serializeGameState(resumed, 'a').history);
 assert.deepEqual(view.players[0].hand, []);
@@ -46,6 +46,21 @@ assert.equal(view.players[0].forest[0].tree.cardId, -1);
 assert.equal(view.players[0].forest[0].top![0].card.cardId, 214);
 assert.equal(resumed.players.get('a')!.forest[0].tree.cardId, 90, 'private snapshot retains identity');
 assert.doesNotMatch(JSON.stringify(view), /"cardId":(?:90|30|31|32|132)\b|Red Deer|Bullfinch/);
+
+// A hand-to-cave exchange never identifies the discarded or replacement cards.
+const exchange = table();
+exchange.players.get('a')!.forest = [{ tree: createEnhancedCard(23)! }];
+exchange.players.get('a')!.hand = cards(73, 32, 130, 131);
+exchange.deck = cards(132, 133);
+exchange.playCard('a', 73, [32], 0, 0, 'left');
+exchange.resolvePendingAction('a', [], false, undefined, true);
+exchange.resolvePendingAction('a', [131, 130]);
+const exchanged = serializeGameState(exchange, 'b');
+assert.deepEqual(exchanged.history.slice(-2), [
+    { seq: 3, turn: 0, playerId: 'a', kind: 'cave', source: 'hand', count: 2 },
+    { seq: 4, turn: 0, playerId: 'a', kind: 'draw', source: 'deck', count: 2 }
+]);
+assert.doesNotMatch(JSON.stringify(exchanged), /\b13[0-3]\b/);
 
 // Saplings carry a public position and count only, even in final scoring.
 const winter = table();
@@ -58,7 +73,7 @@ assert.equal(winter.gameEnded, true);
 assert.deepEqual(winter.history, [
     { seq: 1, turn: 0, playerId: 'a', kind: 'plant', tree: 1, count: 1, paid: 0 },
     { seq: 2, turn: 1, playerId: 'b', kind: 'winter', count: 1 },
-    { seq: 3, turn: 1, playerId: 'b', kind: 'draw', count: 1 },
+    { seq: 3, turn: 1, playerId: 'b', kind: 'draw', count: 1, source: 'deck' },
     { seq: 4, turn: 1, playerId: 'b', kind: 'winter', count: 2 },
     { seq: 5, turn: 1, playerId: 'b', kind: 'winter', count: 3 }
 ]);
@@ -71,9 +86,43 @@ planting.players.get('a')!.hand = cards(24);
 planting.deck = cards(67, 33);
 planting.playCard('a', 24, []);
 assert.deepEqual(planting.history, [
-    { seq: 1, turn: 0, playerId: 'a', kind: 'plant', tree: 1, count: 1, paid: 0, species: 'Birch' },
-    { seq: 2, turn: 0, playerId: 'a', kind: 'winter', count: 1 }
+    { seq: 1, turn: 0, playerId: 'a', kind: 'plant', tree: 1, count: 1, paid: 0, species: 'Birch', cardId: 24, paymentCardIds: [] },
+    { seq: 2, turn: 0, playerId: 'a', kind: 'winter', count: 1 },
+    { seq: 3, turn: 0, playerId: 'a', kind: 'reveal', cardId: 33 }
 ]);
+
+// A whole payment, placement, reveal and sweep can happen before either seat gets a snapshot.
+const sweep = table();
+sweep.players.get('a')!.hand = cards(1, 23);
+sweep.deck = cards(33);
+sweep.clearing = cards(34, 35, 36, 37, 38, 39, 40, 41);
+sweep.playCard('a', 1, [23]);
+assert.equal(sweep.activePlayerIndex, 1);
+assert.deepEqual(sweep.clearing, []);
+assert.deepEqual(serializeGameState(GameState.fromSnapshot(sweep.toSnapshot()), 'b').history, [
+    { seq: 1, turn: 0, playerId: 'a', kind: 'plant', tree: 1, count: 1, paid: 1, species: 'Linden', cardId: 1, paymentCardIds: [23] },
+    { seq: 2, turn: 0, playerId: 'a', kind: 'reveal', cardId: 33 },
+    { seq: 3, turn: 0, playerId: 'a', kind: 'clear', reason: 'limit', cardIds: [34, 35, 36, 37, 38, 39, 40, 41, 23, 33] }
+]);
+
+const mixed = table();
+mixed.deck = cards(129);
+mixed.clearing = cards(31);
+mixed.playerDrawsTwo('a', 'clearing', 31);
+mixed.resolvePendingAction('a', [], false, 'deck');
+const observer = serializeGameState(mixed, 'b');
+assert.deepEqual(observer.history, [
+    { seq: 1, turn: 0, playerId: 'a', kind: 'draw', count: 1, source: 'clearing', cardIds: [31] },
+    { seq: 2, turn: 0, playerId: 'a', kind: 'draw', count: 1, source: 'deck' }
+]);
+assert.doesNotMatch(JSON.stringify(observer), /\b129\b/);
+const oldHistory = table().toSnapshot();
+oldHistory.history = [{ seq: 41, turn: 0, playerId: 'a', kind: 'draw', count: 1 }];
+const legacy = GameState.fromSnapshot(oldHistory);
+legacy.deck = cards(24);
+legacy.playerDrawsTwo('a', 'deck');
+assert.deepEqual(legacy.history[0], oldHistory.history[0]);
+assert.equal(legacy.history[1].seq, 42);
 
 // Legacy snapshots have no revision or history. Never reconstruct earlier
 // choices from the private zones, and never reuse an expired sequence number.

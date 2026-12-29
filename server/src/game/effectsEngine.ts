@@ -165,14 +165,14 @@ function execute({ gameState, player }: EffectContext, ability: Abilities['effec
             gameState.clearing = remaining;
             player.cave.push(...result.cardsMoved);
             if (result.cardsMoved.length) {
-                gameState.recordMove(player.id, { kind: 'cave', count: result.cardsMoved.length });
+                gameState.recordMove(player.id, { kind: 'cave', source: 'clearing', count: result.cardsMoved.length });
             }
             break;
         }
         case 'removeClearing':
             result.cardsMoved = gameState.clearing;
             gameState.cardsRemovedFromGame.push(...result.cardsMoved);
-            gameState.clearing = [];
+            gameState.clearClearing(player.id, 'effect');
             break;
         case 'takeOne':
         case 'caveTwo': {
@@ -238,7 +238,7 @@ export function drawCardsOneByOne(
     let reported = 0;
     const reportDraws = () => {
         if (!publicDraw || reported === drawn.length) return;
-        gameState.recordMove(player.id, { kind: 'draw', count: drawn.length - reported });
+        gameState.recordMove(player.id, { kind: 'draw', source: 'deck', count: drawn.length - reported });
         reported = drawn.length;
     };
 
@@ -295,6 +295,7 @@ export function revealCardToClearing(gameState: GameState, playerId: string): En
             continue;
         }
         gameState.clearing.push(card);
+        gameState.recordMove(playerId, { kind: 'reveal', cardId: card.cardId });
         return card;
     }
     return undefined;

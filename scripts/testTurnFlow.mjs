@@ -78,6 +78,9 @@ assert.equal(latestAction(moves, 3), moves[3]);
 assert.equal(latestAction(moves, 4), undefined);
 assert.equal(latestAction(undefined, 0), undefined);
 assert.equal(moves[0].kind, 'plant');
+const swept = [moves[0], { kind: 'reveal', seq: 2, cardId: 12 }, { kind: 'clear', seq: 3, cardIds: [12] }];
+assert.equal(latestAction(swept, 0), moves[0]);
+assert.equal(latestAction(swept, 2), swept[2]);
 console.log('Checked turn hints, payments, public move feedback and tied rankings.');
 
 // Detect translated heading drift and broken deep links to split-card artwork.

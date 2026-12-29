@@ -272,14 +272,20 @@ export interface ScoreBreakdown {
     items: ScoreBreakdownItem[];
 }
 
-// Only facts visible at the table. Never put a card object or a private card ID here.
+// Only face-up cards may carry catalogue IDs. Older snapshots lack the optional details.
+type PublicPlacement = { tree: number; paid: number; cardId?: number; paymentCardIds?: number[] };
+type PublicSlot = 'top' | 'bottom' | 'left' | 'right';
+
 export type PublicAction =
-    | { kind: 'plant'; tree: number; count: number; species?: string; paid: number }
-    | { kind: 'place'; tree: number; slot: 'top' | 'bottom' | 'left' | 'right'; species: string; paid: number }
-    | { kind: 'draw'; count: number }
-    | { kind: 'cave'; count: number }
-    | { kind: 'effect'; species: string }
-    | { kind: 'bonus'; species: string }
+    | (PublicPlacement & { kind: 'plant'; count: number; species?: string })
+    | (PublicPlacement & { kind: 'place'; slot: PublicSlot; species: string })
+    | { kind: 'draw'; count: number; source?: 'deck' }
+    | { kind: 'draw'; count: number; source: 'clearing'; cardIds: number[] }
+    | { kind: 'cave'; count: number; source?: 'hand' | 'clearing' }
+    | { kind: 'effect'; species: string; cardId?: number; slot?: PublicSlot }
+    | { kind: 'bonus'; species: string; cardId?: number; slot?: PublicSlot }
+    | { kind: 'reveal'; cardId: number }
+    | { kind: 'clear'; reason: 'limit' | 'effect'; cardIds: number[] }
     | { kind: 'winter'; count: number };
 
 export type PublicMove = PublicAction & {

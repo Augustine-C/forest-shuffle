@@ -90,6 +90,20 @@ dialog.field-panel {
 /* The fixed card reader handles interaction. Floating hints never cover targets. */
 .details-tooltip.dock-preview, .details-tooltip.dock-preview * { pointer-events: none; }
 .field-history p small { color: #526958; display: block; margin-bottom: 3px; }
+.journal-cards { display: flex; gap: 7px; padding: 5px 3px; overflow-x: auto; }
+.journal-cards button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  flex: 0 0 80px;
+  padding: 6px;
+  gap: 4px;
+  font-size: .76rem;
+  line-height: 1.25;
+}
+.journal-cards .field-art.inspection-art { width: 52px; flex: none; border-radius: 4px; }
+.journal-cards .field-art:is([data-slot=left], [data-slot=right]) { width: 26px; }
 .winter-results button.winter-log {
   display: inline-flex;
   gap: 7px;
